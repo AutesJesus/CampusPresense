@@ -113,7 +113,8 @@ $svg = static fn(string $paths): string => '<svg viewBox="0 0 24 24" aria-hidden
 <?php if ($emergency['active']): ?><div class="alert alert-error occ-emergency" role="alert"><strong>Emergency mode is on.</strong> Use <strong>Roll call</strong> to see everyone still on campus and where they were last seen.</div><?php endif; ?>
 
 <section class="history-stats occ-stats" aria-label="Right now">
-    <div class="history-stat"><span class="history-stat-icon tone-info" aria-hidden="true"><?php echo $svg('<path d="M16 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2m6-10a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm12 10v-2a4 4 0 0 0-3-3.9m-1-12a4 4 0 0 1 0 7.8"/>'); ?></span><div><small>On campus now</small><strong data-occ-total><?php echo $snapshot['total']; ?></strong><em data-occ-roles><?php echo $snapshot['byRole']['Student']; ?> students · <?php echo $snapshot['byRole']['Employee']; ?> employees</em><em class="occ-phones" title="People who turned on Count me on campus in the phone app, heard in the last <?php echo PRESENCE_WINDOW_MINUTES; ?> minutes. Anonymous: a total only.">📱 <b data-occ-phones><?php echo (int) $snapshot['phones']; ?></b> phones on campus (app)</em></div></div>
+    <div class="history-stat"><span class="history-stat-icon tone-info" aria-hidden="true"><?php echo $svg('<path d="M16 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2m6-10a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm12 10v-2a4 4 0 0 0-3-3.9m-1-12a4 4 0 0 1 0 7.8"/>'); ?></span><div><small>On campus now</small><strong data-occ-total><?php echo $snapshot['total']; ?></strong><em data-occ-roles><?php echo e(occupancy_people_text($snapshot['byRole'])); ?></em><em class="occ-phones" title="People who turned on Count me on campus in the phone app, heard in the last <?php echo PRESENCE_WINDOW_MINUTES; ?> minutes. Anonymous: a total only.">📱 <b data-occ-phones><?php echo (int) $snapshot['phones']; ?></b> phones on campus (app)</em></div></div>
+    <div class="history-stat"><span class="history-stat-icon tone-muted" aria-hidden="true"><?php echo $svg('<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/>'); ?></span><div><small>Off campus</small><strong data-occ-off><?php echo (int) $snapshot['offCampus']; ?></strong><em data-occ-off-roles><?php echo e(occupancy_people_text($snapshot['offByRole'])); ?></em></div></div>
     <div class="history-stat"><span class="history-stat-icon tone-ok" aria-hidden="true"><?php echo $svg('<path d="M4 21V5a1 1 0 0 1 1-1h9a1 1 0 0 1 1 1v16M15 10h4a1 1 0 0 1 1 1v10M2.5 21h19M8 8h3M8 12h3M8 16h3"/>'); ?></span><div><small>Inside buildings</small><strong data-occ-in><?php echo $snapshot['inBuildings']; ?></strong><em><?php echo count($buildings); ?> building<?php echo count($buildings) === 1 ? '' : 's'; ?> set up</em></div></div>
     <div class="history-stat"><span class="history-stat-icon tone-warn" aria-hidden="true"><?php echo $svg('<path d="M3 20h18M6 20v-4a6 6 0 0 1 12 0v4M12 4v3M5 8l2 2M19 8l-2 2"/>'); ?></span><div><small>On the grounds</small><strong data-occ-grounds><?php echo $snapshot['grounds']; ?></strong><em>Entered campus, not in a building</em></div></div>
     <div class="history-stat"><span class="history-stat-icon tone-danger" aria-hidden="true"><?php echo $svg('<path d="M12 4 21 20H3L12 4Zm0 6v4.5m0 2.5v.5"/>'); ?></span><div><small>Over capacity</small><strong data-occ-over><?php echo $snapshot['overCapacity']; ?></strong><em>Buildings above their limit</em></div></div>
@@ -285,7 +286,12 @@ $svg = static fn(string $paths): string => '<svg viewBox="0 0 24 24" aria-hidden
     // ---------- lists ----------
     function renderTiles() {
         $('[data-occ-total]').textContent = snapshot.total;
-        $('[data-occ-roles]').textContent = `${snapshot.byRole.Student} students · ${snapshot.byRole.Employee} employees`;
+        const peopleText = (roles) => `${roles?.Student ?? 0} student${(roles?.Student ?? 0) === 1 ? '' : 's'} · ${roles?.Employee ?? 0} employee${(roles?.Employee ?? 0) === 1 ? '' : 's'}`;
+        $('[data-occ-roles]').textContent = peopleText(snapshot.byRole);
+        if ($('[data-occ-off]')) {
+            $('[data-occ-off]').textContent = snapshot.offCampus ?? 0;
+            $('[data-occ-off-roles]').textContent = peopleText(snapshot.offByRole);
+        }
         $('[data-occ-in]').textContent = snapshot.inBuildings;
         $('[data-occ-grounds]').textContent = snapshot.grounds;
         $('[data-occ-over]').textContent = snapshot.overCapacity;

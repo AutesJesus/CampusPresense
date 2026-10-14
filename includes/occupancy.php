@@ -148,12 +148,21 @@ function occupancy_snapshot(mysqli $conn, array $buildings, ?int $at = null): ar
     $overCapacity = 0;
     foreach ($buildings as $building) if ($building['capacity'] > 0 && $byBuilding[$building['id']] > $building['capacity']) $overCapacity++;
 
+    // Off campus: everyone else with an account (not deleted), by the same student / employee split.
+    $accounts = ['Student' => 0, 'Employee' => 0];
+    foreach ($conn->query("SELECT account_role = 'student' AS is_student, COUNT(*) AS total FROM users WHERE deleted_at IS NULL GROUP BY is_student") as $row) {
+        $accounts[$row['is_student'] ? 'Student' : 'Employee'] += (int) $row['total'];
+    }
+    $offByRole = ['Student' => max(0, $accounts['Student'] - $byRole['Student']), 'Employee' => max(0, $accounts['Employee'] - $byRole['Employee'])];
+
     return [
         'at' => date('c', $at),
         'total' => count($people),
         'inBuildings' => count($people) - $grounds,
         'grounds' => $grounds,
         'overCapacity' => $overCapacity,
+        'offCampus' => $offByRole['Student'] + $offByRole['Employee'],
+        'offByRole' => $offByRole,
         // Opt-in phone app users heard on campus in the last few minutes (anonymous total).
         'phones' => presence_count($conn),
         'byBuilding' => $byBuilding,
@@ -161,6 +170,14 @@ function occupancy_snapshot(mysqli $conn, array $buildings, ?int $at = null): ar
         'hourly' => $hourly,
         'people' => $people,
     ];
+}
+
+/** "1 student · 3 employees" for the Occupancy cards. */
+function occupancy_people_text(array $byRole): string
+{
+    $students = (int) ($byRole['Student'] ?? 0);
+    $employees = (int) ($byRole['Employee'] ?? 0);
+    return $students . ' student' . ($students === 1 ? '' : 's') . ' · ' . $employees . ' employee' . ($employees === 1 ? '' : 's');
 }
 
 /** Checks a submitted building; returns [data, error or null]. */

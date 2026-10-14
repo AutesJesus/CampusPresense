@@ -49,6 +49,8 @@ echo json_encode([
         'unrecognized' => (int) $metrics['unrecognized'],
         'flagged' => (int) $metrics['flagged'],
         'inside' => $insideCount,
+        // Everyone else with an account (same "not deleted" rule as the dashboard's people count).
+        'outside' => max(0, (int) $conn->query('SELECT COUNT(*) AS total FROM users WHERE deleted_at IS NULL')->fetch_assoc()['total'] - $insideCount),
         'reports' => $openReports,
         'unique' => (int) $metrics['unique_users'],
         'entries' => (int) $directions['entries'],

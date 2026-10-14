@@ -182,7 +182,7 @@ $chartTotalExits = array_sum(array_column($chartDays, 'exit'));
         <span class="dash-kpi-icon"><?php echo $icon($icons['people']); ?></span>
         <span class="dash-kpi-label"><span class="live-dot" aria-hidden="true"></span>On campus now</span>
         <strong data-live-metric="inside"><?php echo $insideCampusCount; ?></strong>
-        <small>Scanned in and not out yet · of <?php echo number_format($userCount); ?> people</small>
+        <small>Scanned in and not out yet · <b data-live-metric="outside"><?php echo number_format(max(0, $userCount - $insideCampusCount)); ?></b> off campus</small>
     </a>
     <?php foreach ($kpis as [$metric, $label, $path, $value, $change, $tone, $href]): ?>
     <<?php echo $href ? 'a href="' . e($href) . '"' : 'div'; ?> class="dash-kpi <?php echo $tone; ?>">

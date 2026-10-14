@@ -6218,6 +6218,12 @@ body.is-app .verify-banner-link { padding: 6px 10px; font-size: 12px; }
     .ca-test-main small { white-space: normal; }
 }
 
+/* ---------- Occupancy: "Off campus" card (five cards in the row) ---------- */
+.tone-muted { --tone: var(--muted); --tone-soft: var(--surface-soft); }
+.occ-stats { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+@media (max-width: 1280px) { .occ-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 760px) { .occ-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
 /* ---------- Anti-flash guard: keep at the very end of the file ---------- */
 :root { --cp-icon: auto; }
 body { opacity: 1; animation: none; }

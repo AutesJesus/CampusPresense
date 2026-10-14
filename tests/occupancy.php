@@ -8,7 +8,7 @@ if (PHP_SAPI !== 'cli') {
 }
 
 $scenarios = ['gate_entry_on_grounds', 'building_entry_inside', 'building_exit_back_to_grounds', 'gate_exit_leaves_campus', 'old_scans_ignored', 'over_capacity',
-    'drrm_can_view', 'security_cannot_view', 'save_building', 'reader_used_once', 'setup_needs_map_permission', 'live_data', 'roll_call_export'];
+    'drrm_can_view', 'security_cannot_view', 'save_building', 'reader_used_once', 'setup_needs_map_permission', 'live_data', 'roll_call_export', 'off_campus_count'];
 $scenario = $argv[1] ?? null;
 
 if ($scenario === null) {
@@ -89,6 +89,20 @@ $_POST = [];
 $page = null;
 
 switch ($scenario) {
+    case 'off_campus_count':
+        $before = $snap();
+        $a = $makeUser('a');
+        $makeUser('b');
+        $makeUser('e', 'employee');
+        $scan($a, 'Main Gate', 'entry', 10);
+        $testCheck = static function () use ($snap, $before, $conn): array {
+            $s = $snap();
+            $accounts = (int) $conn->query('SELECT COUNT(*) FROM users WHERE deleted_at IS NULL')->fetch_row()[0];
+            return [$s['offCampus'] === $before['offCampus'] + 2 && $s['offByRole']['Student'] === $before['offByRole']['Student'] + 1
+                && $s['offByRole']['Employee'] === $before['offByRole']['Employee'] + 1 && $s['total'] + $s['offCampus'] === $accounts,
+                'everyone with an account who is not on campus counts as off campus (on + off = all accounts), split into students and employees'];
+        };
+        break;
     case 'gate_entry_on_grounds':
         $a = $makeUser('a');
         $scan($a, 'Main Gate', 'entry', 30);
