@@ -416,24 +416,21 @@ $deliveryIcons = [
 <section class="card ca-history" id="ca-history" aria-labelledby="ca-history-title">
     <header class="ca-history-head">
         <div>
-            <h3 id="ca-history-title">History</h3>
-            <p data-history-caption>Click an alert to read it or send it again</p>
-        </div>
-        <div class="ca-view-switch" role="tablist" aria-label="History">
-            <button type="button" role="tab" aria-selected="true" aria-controls="ca-history-sent" data-history-view="sent">Sent alerts <b><?php echo count($historyItems); ?></b></button>
-            <button type="button" role="tab" aria-selected="false" aria-controls="ca-history-tests" data-history-view="tests">Test messages <b<?php echo $testFailures ? ' class="is-bad" title="' . $testFailures . ' failed"' : ''; ?>><?php echo count($testHistory); ?></b></button>
+            <h3 id="ca-history-title">Sent alerts</h3>
+            <p data-history-caption>Click one to read it or send it again</p>
         </div>
     </header>
-    <div id="ca-history-sent" role="tabpanel" data-history-panel="sent">
-    <?php if (!$historyItems): ?>
-        <div class="empty-state"><strong>No alerts sent yet</strong><p>Alerts you send will be listed here with their delivery results.</p></div>
-    <?php else: ?>
     <div class="ca-history-tabs" role="tablist" aria-label="Alert type">
         <button type="button" role="tab" aria-selected="true" data-history-filter="all">All <b><?php echo count($historyItems); ?></b></button>
         <?php foreach (ALERT_TYPES as $key => $info): if (empty($historyTypeCounts[$key])) continue; ?>
         <button type="button" role="tab" aria-selected="false" class="is-<?php echo e($key); ?>" data-history-filter="<?php echo e($key); ?>"><?php echo e($info['label']); ?> <b><?php echo (int) $historyTypeCounts[$key]; ?></b></button>
         <?php endforeach; ?>
+        <button type="button" role="tab" aria-selected="false" aria-controls="ca-history-tests" class="is-tests" data-history-view="tests">Test messages <b<?php echo $testFailures ? ' class="is-bad" title="' . $testFailures . ' failed"' : ''; ?>><?php echo count($testHistory); ?></b></button>
     </div>
+    <div id="ca-history-sent" data-history-panel="sent">
+    <?php if (!$historyItems): ?>
+        <div class="empty-state"><strong>No alerts sent yet</strong><p>Alerts you send will be listed here with their delivery results.</p></div>
+    <?php else: ?>
     <div class="ca-history-tools">
         <label class="ca-history-search"><span class="visually-hidden">Search sent alerts</span><input type="search" placeholder="Search title or message" autocomplete="off" data-history-search></label>
         <label><span>Sent by</span><select data-history-channel>
@@ -790,19 +787,21 @@ $deliveryIcons = [
             moreButton.textContent = showAllHistory ? 'Show fewer' : `Show all ${matching}`;
         }
     };
-    const historyViews = document.querySelectorAll('[data-history-view]');
+    // The last tab, "Test messages", swaps the alert list (and its filters) for the list of test messages.
     const showHistoryView = (view) => {
-        historyViews.forEach((tab) => tab.setAttribute('aria-selected', String(tab.dataset.historyView === view)));
         document.querySelectorAll('[data-history-panel]').forEach((panel) => { panel.hidden = panel.dataset.historyPanel !== view; });
         const caption = document.querySelector('[data-history-caption]');
-        if (caption) caption.textContent = view === 'tests' ? 'Every test email, text and push, with its result' : 'Click an alert to read it or send it again';
+        if (caption) caption.textContent = view === 'tests' ? 'Every test email, text and push, with its result' : 'Click one to read it or send it again';
     };
-    historyViews.forEach((tab) => tab.addEventListener('click', () => showHistoryView(tab.dataset.historyView)));
-    if (location.hash === '#test-history') showHistoryView('tests');
+    const historyTabs = document.querySelectorAll('[data-history-filter], [data-history-view]');
+    const selectHistoryTab = (tab) => historyTabs.forEach((other) => other.setAttribute('aria-selected', String(other === tab)));
+    document.querySelectorAll('[data-history-view]').forEach((tab) => tab.addEventListener('click', () => { selectHistoryTab(tab); showHistoryView('tests'); }));
+    if (location.hash === '#test-history') document.querySelector('[data-history-view]')?.click();
     document.querySelectorAll('[data-history-filter]').forEach((tab) => tab.addEventListener('click', () => {
         historyFilter = tab.dataset.historyFilter;
-        document.querySelectorAll('[data-history-filter]').forEach((other) => other.setAttribute('aria-selected', String(other === tab)));
-        syncHistory();
+        selectHistoryTab(tab);
+        showHistoryView('sent');
+        if (historyItems.length) syncHistory();
     }));
     if (historyItems.length) {
         historySearch.addEventListener('input', syncHistory);

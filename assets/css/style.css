@@ -6194,15 +6194,9 @@ body.is-app .verify-banner-link { padding: 6px 10px; font-size: 12px; }
 .app-logout-row button.app-logout-button:hover { background: color-mix(in srgb, var(--danger) 8%, var(--surface)); color: var(--danger); }
 .app-logout-button .nav-icon { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 
-/* ---------- Campus Alerts: "Sent alerts" / "Test messages" switch and the test list ---------- */
+/* ---------- Campus Alerts: the "Test messages" tab (last in the Sent alerts tab row) and its list ---------- */
+.ca-history-tabs [role="tab"] b.is-bad, .ca-history-tabs [role="tab"][aria-selected="true"] b.is-bad { background: color-mix(in srgb, var(--danger) 14%, var(--surface)); color: var(--danger); }
 .ca-history-head { align-items: center; }
-.ca-view-switch { display: inline-flex; gap: 2px; padding: 3px; border-radius: 10px; background: var(--surface-soft); box-shadow: inset 0 0 0 1px var(--line); }
-.ca-view-switch [role="tab"] { display: inline-flex; align-items: center; gap: 7px; min-height: 34px; margin: 0; padding: 0 12px; border: 0; border-radius: 8px; background: transparent; box-shadow: none; color: var(--muted); font-size: 13px; font-weight: 600; cursor: pointer; white-space: nowrap; }
-.ca-view-switch [role="tab"]:hover { background: transparent; color: var(--text); }
-.ca-view-switch [role="tab"][aria-selected="true"] { background: var(--surface); box-shadow: 0 1px 2px rgba(0, 0, 0, .08), inset 0 0 0 1px var(--line); color: var(--text); }
-.ca-view-switch b { min-width: 20px; padding: 0 6px; border-radius: 6px; background: var(--surface-soft); color: var(--muted); font-size: 11px; line-height: 18px; text-align: center; }
-.ca-view-switch [aria-selected="true"] b { background: var(--accent-soft); color: var(--accent); }
-.ca-view-switch b.is-bad { background: color-mix(in srgb, var(--danger) 14%, var(--surface)); color: var(--danger); }
 .ca-test-list { display: grid; margin: 0; padding: 0; list-style: none; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
 .ca-test-list li { display: grid; grid-template-columns: 36px minmax(0, 1fr) auto auto; align-items: center; gap: 12px; padding: 10px 14px; }
 .ca-test-list li + li { border-top: 1px solid var(--line); }
@@ -6219,8 +6213,6 @@ body.is-app .verify-banner-link { padding: 6px 10px; font-size: 12px; }
 .ca-test-list .is-bad .ca-test-status { background: color-mix(in srgb, var(--danger) 14%, var(--surface)); color: var(--danger); }
 .ca-test-list .ca-history-when { text-align: right; }
 @media (max-width: 640px) {
-    .ca-view-switch { width: 100%; }
-    .ca-view-switch [role="tab"] { flex: 1; justify-content: center; }
     .ca-test-list li { grid-template-columns: 32px minmax(0, 1fr) auto; }
     .ca-test-list .ca-history-when { grid-column: 2 / -1; text-align: left; }
     .ca-test-main small { white-space: normal; }
