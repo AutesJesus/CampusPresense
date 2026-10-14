@@ -8,7 +8,7 @@ if (PHP_SAPI !== 'cli') {
     exit;
 }
 
-$scenarios = ['number_formats', 'sms_text_is_short', 'alert_by_sms_only', 'alert_by_email_only', 'alert_by_both', 'sms_skips_people_without_numbers', 'test_text_needs_valid_number', 'opted_out_only_get_emergencies', 'delivery_is_timed', 'delivery_reports_are_collected', 'analytics_shows_delivery'];
+$scenarios = ['number_formats', 'sms_text_is_short', 'alert_by_sms_only', 'alert_by_email_only', 'alert_by_both', 'sms_skips_people_without_numbers', 'test_text_needs_valid_number', 'opted_out_only_get_emergencies', 'delivery_is_timed', 'delivery_reports_are_collected', 'analytics_shows_delivery', 'test_history_tab', 'failed_test_email_is_logged'];
 $scenario = $argv[1] ?? null;
 
 if ($scenario === null) {
@@ -184,5 +184,39 @@ switch ($scenario) {
         $testCheck = static fn() => [$report['speed']['app']['median'] >= 0 && $report['totals']['reached'] >= 1 && $report['speed']['reach']['median'] !== null
             && $report['coverage']['people'] === 2 && $report['coverage']['sms'] === 1 && $report['coverage']['email'] === 1,
             'Analytics reports delivery times, texts that reached phones, and how many accounts each channel can reach'];
+        break;
+    case 'test_history_tab':
+        $conn->query("INSERT INTO admins (username, password_hash, must_change_password, role, is_active) VALUES ('{$prefix}-admin', 'x', 0, 'admin', 1)");
+        $_SESSION['admin'] = ['id' => (int) $conn->insert_id, 'username' => "{$prefix}-admin", 'role' => 'admin'];
+        admin_audit_log($conn, 'campus_alert_sms_test', 'announcement', null, ['ok' => true, 'to' => '•••• 4567', 'provider' => 'Phone gateway']);
+        admin_audit_log($conn, 'campus_alert_email_test', 'announcement', null, ['ok' => false, 'to' => 'zz•••t@example.test', 'host' => 'smtp.example.test', 'stage' => 'SMTP password authentication', 'code' => 535]);
+        $_SERVER['REQUEST_METHOD'] = 'GET';
+        $_SERVER['SCRIPT_NAME'] = '/CampusPresense_2.0/admin/announcements.php';
+        ob_start();
+        require __DIR__ . '/../admin/announcements.php';
+        $html = (string) ob_get_clean();
+        $testCheck = static fn() => [str_contains($html, 'data-history-view="tests"') && str_contains($html, 'to •••• 4567') && str_contains($html, 'Sent to the phone gateway')
+            && str_contains($html, 'Failed at &quot;SMTP password authentication&quot; (SMTP 535)') && str_contains($html, 'class="ca-test-list"'),
+            'Campus Alerts has a Test messages tab listing each test with a masked recipient, the result and the failing step'];
+        break;
+    case 'failed_test_email_is_logged':
+        // A closed local port: sending really fails, and nothing can leave this computer.
+        putenv('CAMPUSPRESENSE_MAIL_ALLOW_CLI=1');
+        putenv('CAMPUSPRESENSE_SMTP_HOST=127.0.0.1');
+        putenv('CAMPUSPRESENSE_SMTP_PORT=9');
+        $conn->query("INSERT INTO admins (username, password_hash, must_change_password, role, is_active) VALUES ('{$prefix}-admin', 'x', 0, 'admin', 1)");
+        $_SESSION['admin'] = ['id' => (int) $conn->insert_id, 'username' => "{$prefix}-admin", 'role' => 'admin'];
+        $_SERVER['REQUEST_METHOD'] = 'POST';
+        $_SERVER['SCRIPT_NAME'] = '/CampusPresense_2.0/admin/announcements.php';
+        $_POST = ['action' => 'test_email', 'test_email' => "{$prefix}@example.test"];
+        $testCheck = static function () use ($conn, $prefix): array {
+            $row = $conn->query("SELECT details FROM admin_audit_logs WHERE action = 'campus_alert_email_test' ORDER BY id DESC LIMIT 1")->fetch_assoc();
+            $raw = (string) ($row['details'] ?? '');
+            $details = json_decode($raw, true) ?: [];
+            return [($details['ok'] ?? null) === false && ($details['stage'] ?? '') === 'connection' && str_contains((string) ($details['to'] ?? ''), '•••') && !str_contains($raw, "{$prefix}@example.test"),
+                'a failed test email is logged with the failing step and a masked address (never the full address)'];
+        };
+        ob_start();
+        require __DIR__ . '/../admin/announcements.php';
         break;
 }

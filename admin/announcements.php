@@ -36,6 +36,13 @@ if (isset($_GET['channel_status'])) {
     exit;
 }
 
+/** "09171234567" → "•••• 4567": enough to recognise a test number in the history without storing it. */
+function alert_test_mask_phone(string $phone): string
+{
+    $digits = preg_replace('/\D/', '', $phone);
+    return strlen($digits) >= 4 ? '•••• ' . substr($digits, -4) : '••••';
+}
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'test_sms') {
     // One test text to a number the admin types in, to check the phone gateway works.
     $testNumber = (string) ($_POST['test_phone'] ?? '');
@@ -44,10 +51,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'test_
     } elseif (campus_sms_number($testNumber) === null) {
         flash('error', 'Enter a mobile number like 09171234567 or +639171234567.');
     } elseif (campus_send_sms($testNumber, 'Campus Presense test message. If you got this, text alerts work.')) {
-        admin_audit_log($conn, 'campus_alert_sms_test', 'announcement', null, ['provider' => campus_sms_provider()]);
+        admin_audit_log($conn, 'campus_alert_sms_test', 'announcement', null, ['ok' => true, 'to' => alert_test_mask_phone($testNumber), 'provider' => campus_sms_provider()]);
         flash('ok', 'Test text sent to the gateway. It should arrive within a minute; if not, check that the phone app shows Online and the SIM has load.');
     } else {
-        flash('error', 'The test text could not be sent: ' . ($GLOBALS['campus_sms_last_error'] ?? 'unknown error') . '.');
+        $smsError = (string) ($GLOBALS['campus_sms_last_error'] ?? 'unknown error');
+        admin_audit_log($conn, 'campus_alert_sms_test', 'announcement', null, ['ok' => false, 'to' => alert_test_mask_phone($testNumber), 'provider' => campus_sms_provider(), 'error' => mb_substr($smsError, 0, 200)]);
+        flash('error', 'The test text could not be sent: ' . $smsError . '.');
     }
     redirect('announcements.php#ca-sms-test');
 }
@@ -61,7 +70,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'test_
     } elseif (!$mailReady) {
         flash('error', 'Email is not set up: the server\'s private config has no SMTP username, password or valid From address (CAMPUSPRESENSE_SMTP_USER, _PASSWORD, _FROM_EMAIL).');
     } elseif (campus_send_email($testEmail, 'Campus Presense test email', "This is a test from Campus Alerts.\n\nIf you got this, sign-up codes, two-step sign-in codes and email alerts can be delivered.")) {
-        admin_audit_log($conn, 'campus_alert_email_test', 'announcement', null, ['ok' => true]);
+        admin_audit_log($conn, 'campus_alert_email_test', 'announcement', null, ['ok' => true, 'to' => campus_mask_email($testEmail), 'host' => campus_mail_setting('HOST')]);
         flash('ok', 'The email service accepted the test email. It should arrive within a minute; if it doesn\'t, look in Spam and in your email provider\'s delivery log.');
     } else {
         $failure = $GLOBALS['campus_mail_last_error'] ?? ['stage' => 'unknown', 'code' => 0];
@@ -77,7 +86,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'test_
             'recipient acceptance' => 'the recipient address was refused.',
             'message acceptance' => 'the email service refused the message. Your account may be paused, unactivated or over its daily limit; check your provider\'s dashboard.',
         ];
-        admin_audit_log($conn, 'campus_alert_email_test', 'announcement', null, ['ok' => false, 'stage' => $failure['stage'], 'code' => $failure['code']]);
+        admin_audit_log($conn, 'campus_alert_email_test', 'announcement', null, ['ok' => false, 'to' => campus_mask_email($testEmail), 'host' => campus_mail_setting('HOST'), 'stage' => $failure['stage'], 'code' => $failure['code']]);
         flash('error', 'The test email failed at "' . $failure['stage'] . '"' . ($failure['code'] ? ' (SMTP code ' . $failure['code'] . ')' : '') . ': ' . ($hints[$failure['stage']] ?? 'see the server error log.'));
     }
     redirect('announcements.php#ca-email-test');
@@ -102,7 +111,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'test_
         } else {
             $test = campus_send_push_many($tokens, 'Campus Presense test', 'If you can see this, push notifications work.');
             foreach ($test['gone'] as $goneToken) campus_push_unregister($conn, $goneToken);
-            admin_audit_log($conn, 'campus_alert_push_test', 'user', (int) $target['id'], ['phones' => $test['tokens'], 'accepted' => $test['accepted']]);
+            admin_audit_log($conn, 'campus_alert_push_test', 'user', (int) $target['id'], ['ok' => $test['accepted'] > 0, 'to' => '@' . $who, 'phones' => $test['tokens'], 'accepted' => $test['accepted'], 'error' => $test['accepted'] > 0 ? null : ($GLOBALS['campus_push_last_error'] ?? null)]);
             if ($test['accepted'] > 0) flash('ok', sprintf('Test push sent to %d %s. It should appear within a few seconds.', $test['accepted'], $test['accepted'] === 1 ? 'phone' : 'phones'));
             else flash('error', 'The test push could not be sent: ' . ($GLOBALS['campus_push_last_error'] ?? 'unknown error'));
         }
@@ -171,6 +180,27 @@ $historyForScript = array_map(static function (array $item): array {
         'when' => date('M j, Y · g:i A', strtotime($item['created_at'])), 'by' => $item['sent_by'] ?: 'An administrator',
     ];
 }, $history);
+
+// Test messages (email, text, push) from the admin audit log, newest first.
+$testHistory = [];
+foreach (run_query($conn, "SELECT l.action, l.details, l.created_at, a.username FROM admin_audit_logs l LEFT JOIN admins a ON a.id = l.admin_id
+    WHERE l.action IN ('campus_alert_email_test', 'campus_alert_sms_test', 'campus_alert_push_test') ORDER BY l.id DESC LIMIT 50")->fetch_all(MYSQLI_ASSOC) as $row) {
+    $details = json_decode((string) $row['details'], true) ?: [];
+    $channel = ['campus_alert_email_test' => 'email', 'campus_alert_sms_test' => 'sms', 'campus_alert_push_test' => 'push'][$row['action']];
+    // Older entries only logged successes (texts) or phone counts (push).
+    $okay = array_key_exists('ok', $details) ? (bool) $details['ok'] : ($channel === 'push' ? (int) ($details['accepted'] ?? 0) > 0 : true);
+    $result = $okay ? match ($channel) {
+        'email' => 'Accepted by ' . ($details['host'] ?? 'the email service'),
+        'sms' => 'Sent to the ' . strtolower((string) ($details['provider'] ?? 'gateway')),
+        'push' => 'Sent to ' . (int) ($details['accepted'] ?? 0) . ' of ' . (int) ($details['phones'] ?? 0) . ' phone' . ((int) ($details['phones'] ?? 0) === 1 ? '' : 's'),
+    } : match ($channel) {
+        'email' => 'Failed at "' . ($details['stage'] ?? 'unknown') . '"' . (!empty($details['code']) ? ' (SMTP ' . (int) $details['code'] . ')' : ''),
+        default => 'Failed' . (!empty($details['error']) ? ': ' . $details['error'] : ''),
+    };
+    $testHistory[] = ['channel' => $channel, 'ok' => $okay, 'to' => (string) ($details['to'] ?? ''), 'result' => $result,
+        'by' => $row['username'] ?: 'An administrator', 'time' => strtotime($row['created_at'])];
+}
+$testFailures = count(array_filter($testHistory, static fn($test) => !$test['ok']));
 
 $error = flash('error');
 $ok = flash('ok');
@@ -383,13 +413,18 @@ $deliveryIcons = [
     'push' => '<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>',
 ];
 ?>
-<section class="card ca-history" aria-labelledby="ca-history-title">
+<section class="card ca-history" id="ca-history" aria-labelledby="ca-history-title">
     <header class="ca-history-head">
         <div>
-            <h3 id="ca-history-title">Sent alerts</h3>
-            <p>Click one to read it or send it again</p>
+            <h3 id="ca-history-title">History</h3>
+            <p data-history-caption>Click an alert to read it or send it again</p>
+        </div>
+        <div class="ca-view-switch" role="tablist" aria-label="History">
+            <button type="button" role="tab" aria-selected="true" aria-controls="ca-history-sent" data-history-view="sent">Sent alerts <b><?php echo count($historyItems); ?></b></button>
+            <button type="button" role="tab" aria-selected="false" aria-controls="ca-history-tests" data-history-view="tests">Test messages <b<?php echo $testFailures ? ' class="is-bad" title="' . $testFailures . ' failed"' : ''; ?>><?php echo count($testHistory); ?></b></button>
         </div>
     </header>
+    <div id="ca-history-sent" role="tabpanel" data-history-panel="sent">
     <?php if (!$historyItems): ?>
         <div class="empty-state"><strong>No alerts sent yet</strong><p>Alerts you send will be listed here with their delivery results.</p></div>
     <?php else: ?>
@@ -455,6 +490,27 @@ $deliveryIcons = [
     </div>
     <button type="button" class="btn-outline btn-sm ca-history-more" data-history-toggle<?php echo count($historyItems) > $recentShown ? '' : ' hidden'; ?>>Show all <?php echo count($historyItems); ?></button>
     <?php endif; ?>
+    </div>
+    <div id="ca-history-tests" role="tabpanel" data-history-panel="tests" hidden>
+        <?php if (!$testHistory): ?>
+            <div class="empty-state"><strong>No test messages yet</strong><p>Use "Send a test email", "Send a test text" or "Send a test push" above; each try is listed here with its result.</p></div>
+        <?php else: ?>
+        <ul class="ca-test-list">
+            <?php foreach ($testHistory as $test): ?>
+            <li class="<?php echo $test['ok'] ? 'is-ok' : 'is-bad'; ?>">
+                <span class="ca-test-icon" title="<?php echo e(['email' => 'Test email', 'sms' => 'Test text (SMS)', 'push' => 'Test push'][$test['channel']]); ?>"><?php echo $svg($deliveryIcons[$test['channel']]); ?></span>
+                <span class="ca-test-main">
+                    <strong><?php echo e(['email' => 'Test email', 'sms' => 'Test text', 'push' => 'Test push'][$test['channel']]); ?><?php if ($test['to'] !== ''): ?> <span>to <?php echo e($test['to']); ?></span><?php endif; ?></strong>
+                    <small><?php echo e($test['result']); ?></small>
+                </span>
+                <span class="ca-test-status"><?php echo $test['ok'] ? 'Sent' : 'Failed'; ?></span>
+                <span class="ca-history-when"><strong><?php echo e(date('M j, g:i A', $test['time'])); ?></strong><small>by <?php echo e($test['by']); ?></small></span>
+            </li>
+            <?php endforeach; ?>
+        </ul>
+        <p class="ca-footnote">"Sent" means the email service, phone gateway or Firebase accepted the message. It doesn't prove it reached the inbox or phone; check there too. Shows the latest 50 tests.</p>
+        <?php endif; ?>
+    </div>
 </section>
 
 <dialog class="report-sheet ca-confirm" id="alert-confirm" aria-labelledby="alert-confirm-title">
@@ -734,6 +790,15 @@ $deliveryIcons = [
             moreButton.textContent = showAllHistory ? 'Show fewer' : `Show all ${matching}`;
         }
     };
+    const historyViews = document.querySelectorAll('[data-history-view]');
+    const showHistoryView = (view) => {
+        historyViews.forEach((tab) => tab.setAttribute('aria-selected', String(tab.dataset.historyView === view)));
+        document.querySelectorAll('[data-history-panel]').forEach((panel) => { panel.hidden = panel.dataset.historyPanel !== view; });
+        const caption = document.querySelector('[data-history-caption]');
+        if (caption) caption.textContent = view === 'tests' ? 'Every test email, text and push, with its result' : 'Click an alert to read it or send it again';
+    };
+    historyViews.forEach((tab) => tab.addEventListener('click', () => showHistoryView(tab.dataset.historyView)));
+    if (location.hash === '#test-history') showHistoryView('tests');
     document.querySelectorAll('[data-history-filter]').forEach((tab) => tab.addEventListener('click', () => {
         historyFilter = tab.dataset.historyFilter;
         document.querySelectorAll('[data-history-filter]').forEach((other) => other.setAttribute('aria-selected', String(other === tab)));

@@ -40,7 +40,7 @@ const AUDIT_ACTIONS = [
     'scan_record_updated' => ['edited a scan record', true], 'scan_record_deleted' => ['deleted a scan record', true], 'scan_record_bulk_deleted' => ['deleted scan records', true],
     'scan_history_exported' => ['exported scan history', true],
     'program_added' => ['added a program', false], 'program_removed' => ['removed a program', false],
-    'campus_alert_sent' => ['sent a campus alert', false], 'campus_alert_sms_test' => ['sent a test text message', false],
+    'campus_alert_sent' => ['sent a campus alert', false], 'campus_alert_sms_test' => ['sent a test text message', false], 'campus_alert_email_test' => ['sent a test email', false], 'campus_alert_push_test' => ['sent a test push notification', false],
     'campus_emergency_started' => ['started emergency mode', true], 'campus_emergency_ended' => ['ended emergency mode', true],
     'campus_marker_added' => ['added a safety place', false], 'campus_marker_updated' => ['updated a safety place', false],
     'campus_marker_moved' => ['moved a safety place', false], 'campus_marker_deleted' => ['deleted a safety place', true],
