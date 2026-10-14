@@ -1,0 +1,290 @@
+// The on-device scan queue: gate taps saved in a SQLite database in this browser (sql.js, kept in IndexedDB)
+// until the server has them. Shared by the RFID Scanner, Scan History and the Offline Scanner, and by every
+// tab: each change opens the saved file, changes it and saves it again while holding a lock, so two tabs
+// never overwrite each other. Tabs tell each other about changes over a BroadcastChannel.
+// A tap's status: pending (yellow) → syncing → synced (green), or failed (red, retried automatically after
+// 15 s, 30 s … up to 10 min; taps the server can never accept wait for a manual retry).
+(() => {
+    if (window.CampusScanQueue) return;
+    const here = document.currentScript ? document.currentScript.src : location.href;
+    const SQLJS = new URL('../vendor/sqljs/', here).href;
+    const SYNC_URL = new URL('../../admin/scan_sync.php', here).href;
+    const IDB_NAME = 'campus-offline-scanner';
+    const FILE = 'scanner.sqlite';
+    const OPEN_KEY = 'campus-scan-queue-open';
+    const BATCH = 50;
+    const ROSTER_EVERY = 10 * 60 * 1000;
+    const REPEAT_IGNORE_MS = 5000;
+    const KEEP_SYNCED_DAYS = 7;
+    const NEVER = Number.MAX_SAFE_INTEGER;
+
+    const listeners = new Set();
+    const channel = 'BroadcastChannel' in window ? new BroadcastChannel('campus-scan-queue') : null;
+    const state = { signedOut: false, syncing: false, lastError: '' };
+    let csrf = '';
+    let sqlPromise = null;
+
+    // ---------- storage ----------
+    const idb = () => new Promise((resolve, reject) => {
+        const open = indexedDB.open(IDB_NAME, 1);
+        open.onupgradeneeded = () => open.result.createObjectStore('files');
+        open.onsuccess = () => resolve(open.result);
+        open.onerror = () => reject(open.error);
+    });
+    const idbGet = async () => {
+        const store = (await idb()).transaction('files').objectStore('files');
+        return new Promise((resolve, reject) => { const r = store.get(FILE); r.onsuccess = () => resolve(r.result); r.onerror = () => reject(r.error); });
+    };
+    const idbPut = async (bytes) => {
+        const tx = (await idb()).transaction('files', 'readwrite');
+        tx.objectStore('files').put(bytes, FILE);
+        return new Promise((resolve, reject) => { tx.oncomplete = resolve; tx.onerror = () => reject(tx.error); });
+    };
+    const loadScript = (src) => new Promise((resolve, reject) => {
+        const tag = document.createElement('script');
+        tag.src = src;
+        tag.onload = resolve;
+        tag.onerror = () => reject(new Error('Could not load ' + src));
+        document.head.appendChild(tag);
+    });
+    const engine = () => sqlPromise || (sqlPromise = (async () => {
+        if (!window.initSqlJs) await loadScript(SQLJS + 'sql-wasm.js');
+        return window.initSqlJs({ locateFile: (file) => SQLJS + file });
+    })());
+    const locked = (name, fn) => navigator.locks ? navigator.locks.request(name, fn) : fn();
+
+    /** Runs fn(db) on the saved database; saves it afterwards when write is true. One at a time across tabs. */
+    const withDb = (write, fn) => locked('campus-scan-db', async () => {
+        const SQL = await engine();
+        const saved = await idbGet();
+        const raw = saved ? new SQL.Database(new Uint8Array(saved)) : new SQL.Database();
+        const db = wrap(raw);
+        try {
+            db.exec(`CREATE TABLE IF NOT EXISTS scans (
+                id TEXT PRIMARY KEY, rfid TEXT NOT NULL, mode TEXT NOT NULL, reader TEXT NOT NULL, at TEXT NOT NULL, created INTEGER NOT NULL,
+                local_name TEXT, local_state TEXT, local_direction TEXT,
+                status TEXT NOT NULL DEFAULT 'pending', attempts INTEGER NOT NULL DEFAULT 0, next_try INTEGER NOT NULL DEFAULT 0, message TEXT,
+                result TEXT, direction TEXT, server_name TEXT, synced_at INTEGER);
+                CREATE INDEX IF NOT EXISTS idx_scans_status ON scans (status, next_try);
+                CREATE TABLE IF NOT EXISTS roster (h TEXT PRIMARY KEY, n TEXT, d TEXT, s TEXT, l TEXT);
+                CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT);`);
+            // How long saving each tap on this device took (ms), for Analytics. Added to older saved files.
+            if (!db.all('PRAGMA table_info(scans)').some((column) => column.name === 'save_ms')) db.exec('ALTER TABLE scans ADD COLUMN save_ms REAL');
+            const result = await fn(db);
+            if (write || !saved) {
+                await idbPut(raw.export());
+                const open = db.one("SELECT COUNT(*) AS n FROM scans WHERE status <> 'synced'").n;
+                try { localStorage.setItem(OPEN_KEY, String(open)); } catch (_) {}
+            }
+            return result;
+        } finally {
+            raw.close();
+        }
+    });
+    const wrap = (raw) => ({
+        exec: (sql) => raw.exec(sql),
+        run: (sql, params = []) => raw.run(sql, params),
+        all: (sql, params = []) => {
+            const statement = raw.prepare(sql);
+            statement.bind(params);
+            const rows = [];
+            while (statement.step()) rows.push(statement.getAsObject());
+            statement.free();
+            return rows;
+        },
+        one(sql, params = []) { return this.all(sql, params)[0] || null; },
+        meta(key, value) {
+            if (value === undefined) return this.one('SELECT v FROM meta WHERE k = ?', [key])?.v ?? null;
+            raw.run('INSERT INTO meta (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v', [key, String(value)]);
+        },
+    });
+
+    const changed = (detail = {}) => {
+        for (const listener of listeners) try { listener(detail); } catch (error) { console.error(error); }
+        if (channel && !detail.remote) channel.postMessage({ ...detail, state });
+    };
+    if (channel) channel.onmessage = (event) => { if (event.data?.state) Object.assign(state, event.data.state); changed({ ...event.data, remote: true }); };
+
+    // ---------- helpers ----------
+    const cardHash = async (rfid) => {
+        const bytes = new TextEncoder().encode('campus-presense-card:' + rfid.trim().toUpperCase());
+        return [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))].map((b) => b.toString(16).padStart(2, '0')).join('');
+    };
+    const backoff = (attempts) => Math.min(10 * 60000, 15000 * 2 ** Math.max(0, attempts - 1));
+    const newId = () => (crypto.randomUUID ? crypto.randomUUID() : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
+        const r = crypto.getRandomValues(new Uint8Array(1))[0] % 16;
+        return (c === 'x' ? r : (r & 3) | 8).toString(16);
+    }));
+
+    // ---------- public ----------
+    const api = {
+        state,
+        newId,
+        onChange(listener) { listeners.add(listener); return () => listeners.delete(listener); },
+        openCount() { try { return Number(localStorage.getItem(OPEN_KEY) || 0); } catch (_) { return 0; } },
+
+        /**
+         * Saves one tap. Returns what the device knows: { id, name, department, state: known|flagged|unknown, direction }
+         * or { ignored: true } for the same card again within 5 seconds. Pass id to reuse one already sent to the server.
+         */
+        async record({ rfid, mode = 'auto', reader = 'Main Gate', id = null }) {
+            rfid = String(rfid || '').trim();
+            if (!rfid || rfid.length > 64) throw new Error('Card number is empty or too long.');
+            const hash = await cardHash(rfid);
+            await engine();
+            const started = performance.now();
+            const tap = await withDb(true, (db) => {
+                const now = Date.now();
+                if (id && db.one('SELECT id FROM scans WHERE id = ?', [id])) return { id, ignored: true };
+                const recent = db.one('SELECT created FROM scans WHERE rfid = ? ORDER BY created DESC LIMIT 1', [rfid]);
+                if (!id && recent && now - recent.created < REPEAT_IGNORE_MS) return { ignored: true };
+                const person = db.one('SELECT n, d, s, l FROM roster WHERE h = ?', [hash]);
+                let direction = mode === 'exit' ? 'exit' : 'entry';
+                if (mode === 'auto') {
+                    const last = db.one('SELECT COALESCE(direction, local_direction) AS dir FROM scans WHERE rfid = ? AND created > ? ORDER BY created DESC LIMIT 1', [rfid, now - 16 * 3600000]);
+                    direction = (last?.dir || person?.l || '') === 'entry' ? 'exit' : 'entry';
+                }
+                const known = person ? (person.s === 'flagged' ? 'flagged' : 'known') : 'unknown';
+                const tapId = id || newId();
+                db.run('INSERT INTO scans (id, rfid, mode, reader, at, created, local_name, local_state, local_direction) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+                    [tapId, rfid, mode, reader || 'Main Gate', new Date(now).toISOString(), now, person?.n || '', known, known === 'known' ? direction : null]);
+                return { id: tapId, name: person?.n || '', department: person?.d || '', state: known, direction, created: now };
+            });
+            if (!tap.ignored) {
+                // Saved (and written to storage): that's the device save time.
+                tap.saveMs = Math.round((performance.now() - started) * 100) / 100;
+                await withDb(true, (db) => db.run('UPDATE scans SET save_ms = ? WHERE id = ?', [tap.saveMs, tap.id]));
+            }
+            if (!tap.ignored) {
+                changed({ type: 'recorded', id: tap.id });
+                if (navigator.onLine) api.sync();
+            }
+            return tap;
+        },
+
+        /** Taps, newest first. filter: all | open (not synced) | pending | failed | synced. */
+        list({ filter = 'all', limit = 150, since = 0 } = {}) {
+            const where = { all: '1 = 1', open: "status <> 'synced'", pending: "status IN ('pending', 'syncing')", failed: "status = 'failed'", synced: "status = 'synced'" }[filter] || '1 = 1';
+            return withDb(false, (db) => db.all(`SELECT * FROM scans WHERE ${where} AND created >= ? ORDER BY created DESC LIMIT ${Number(limit) | 0}`, [since]));
+        },
+        counts() {
+            return withDb(false, (db) => {
+                const counts = { synced: 0, pending: 0, failed: 0 };
+                for (const row of db.all('SELECT status, COUNT(*) AS n FROM scans GROUP BY status')) counts[row.status === 'synced' ? 'synced' : row.status === 'failed' ? 'failed' : 'pending'] += row.n;
+                return counts;
+            });
+        },
+        rosterInfo() { return withDb(false, (db) => ({ at: Number(db.meta('roster_at') || 0), count: Number(db.meta('roster_count') || 0) })); },
+        getMeta(key) { return withDb(false, (db) => db.meta(key)); },
+        setMeta(key, value) { return withDb(true, (db) => db.meta(key, value)); },
+
+        async retry(id) {
+            await withDb(true, (db) => db.run("UPDATE scans SET status = 'pending', next_try = 0 WHERE id = ?", [id]));
+            changed({ type: 'retry' });
+            return api.sync({ manual: true });
+        },
+
+        async refreshState() {
+            const response = await fetch(`${SYNC_URL}?state=1`, { credentials: 'same-origin', cache: 'no-store' });
+            const data = await response.json().catch(() => null);
+            if (response.status === 401 || data?.signedOut) { state.signedOut = true; return false; }
+            if (!response.ok || !data?.ok) throw new Error(data?.message || `Server answered ${response.status}`);
+            state.signedOut = false;
+            csrf = data.csrf;
+            return true;
+        },
+
+        /** Downloads the card list (fingerprints + names) used to show names offline. */
+        async refreshRoster(force = false) {
+            if (!navigator.onLine || state.signedOut) return;
+            const at = Number(await api.getMeta('roster_at') || 0);
+            if (!force && Date.now() - at < ROSTER_EVERY) return;
+            try {
+                const response = await fetch(`${SYNC_URL}?roster=1`, { credentials: 'same-origin', cache: 'no-store' });
+                const data = await response.json();
+                if (!data?.ok) return;
+                await withDb(true, (db) => {
+                    db.exec('BEGIN; DELETE FROM roster;');
+                    for (const p of data.people) db.run('INSERT OR REPLACE INTO roster (h, n, d, s, l) VALUES (?, ?, ?, ?, ?)', [p.h, p.n, p.d, p.s, p.l]);
+                    db.meta('roster_at', Date.now());
+                    db.meta('roster_count', data.people.length);
+                    db.exec('COMMIT;');
+                });
+                changed({ type: 'roster' });
+            } catch (_) { /* try again later */ }
+        },
+
+        /** Sends waiting taps. manual: also retry failed taps now. Only one tab syncs at a time. */
+        sync({ manual = false } = {}) {
+            if (!navigator.onLine) { changed({ type: 'state' }); return Promise.resolve(); }
+            const run = async (lock) => {
+                if (navigator.locks && !lock) return; // another tab is syncing
+                state.syncing = true;
+                changed({ type: 'state' });
+                try {
+                    if (manual) await withDb(true, (db) => db.run("UPDATE scans SET next_try = 0 WHERE status = 'failed' AND next_try < ?", [NEVER]));
+                    if (!csrf || state.signedOut || manual) { if (!(await api.refreshState())) return; }
+                    api.refreshRoster();
+                    for (let round = 0; round < 20; round++) {
+                        const due = await withDb(true, (db) => {
+                            const rows = db.all(`SELECT id, rfid, mode, reader, at, attempts, save_ms FROM scans WHERE status IN ('pending', 'failed') AND next_try <= ? ORDER BY created LIMIT ${BATCH}`, [Date.now()]);
+                            if (rows.length) db.run(`UPDATE scans SET status = 'syncing' WHERE id IN (${rows.map(() => '?').join(',')})`, rows.map((r) => r.id));
+                            return rows;
+                        });
+                        if (!due.length) break;
+                        changed({ type: 'syncing' });
+                        const ids = due.map((r) => r.id);
+                        const putBack = () => withDb(true, (db) => db.run(`UPDATE scans SET status = 'pending' WHERE id IN (${ids.map(() => '?').join(',')}) AND status = 'syncing'`, ids));
+                        const failAll = (message) => withDb(true, (db) => { for (const r of due) db.run("UPDATE scans SET status = 'failed', attempts = attempts + 1, next_try = ?, message = ? WHERE id = ?", [Date.now() + backoff(r.attempts + 1), message, r.id]); });
+                        let response;
+                        try {
+                            const body = new URLSearchParams({ _csrf: csrf, device: navigator.userAgentData?.platform || navigator.platform || '', scans: JSON.stringify(due.map(({ id, rfid, mode, reader, at, save_ms }) => ({ id, rfid, mode, reader, at, saveMs: save_ms }))) });
+                            response = await fetch(SYNC_URL, { method: 'POST', body, credentials: 'same-origin', cache: 'no-store' });
+                        } catch (error) {
+                            await failAll(navigator.onLine ? "Couldn't reach the server" : 'No connection');
+                            break;
+                        }
+                        if (response.status === 419) { await putBack(); if (!(await api.refreshState())) break; continue; }
+                        const data = await response.json().catch(() => null);
+                        if (response.status === 401 || data?.signedOut) { state.signedOut = true; await putBack(); break; }
+                        if (!response.ok || !data?.ok) { await failAll(data?.message || `Server error (${response.status})`); break; }
+                        await withDb(true, (db) => {
+                            const answered = new Set();
+                            for (const item of data.results) {
+                                answered.add(item.id);
+                                const row = due.find((r) => r.id === item.id);
+                                if (item.status === 'synced') db.run("UPDATE scans SET status = 'synced', synced_at = ?, result = ?, direction = ?, server_name = ?, message = NULL WHERE id = ?", [Date.now(), item.result, item.result === 'recognized' ? item.direction : null, item.name || '', item.id]);
+                                else if (item.status === 'rejected') db.run("UPDATE scans SET status = 'failed', attempts = attempts + 1, next_try = ?, message = ? WHERE id = ?", [NEVER, item.message, item.id]);
+                                else db.run("UPDATE scans SET status = 'failed', attempts = attempts + 1, next_try = ?, message = ? WHERE id = ?", [Date.now() + backoff((row?.attempts || 0) + 1), item.message || 'Not saved', item.id]);
+                            }
+                            for (const r of due) if (!answered.has(r.id)) db.run("UPDATE scans SET status = 'failed', attempts = attempts + 1, next_try = ?, message = ? WHERE id = ?", [Date.now() + backoff(r.attempts + 1), 'No answer for this tap', r.id]);
+                        });
+                        changed({ type: 'synced' });
+                    }
+                } catch (error) {
+                    state.lastError = error.message;
+                } finally {
+                    await withDb(true, (db) => {
+                        db.run("UPDATE scans SET status = 'pending' WHERE status = 'syncing'");
+                        db.run("DELETE FROM scans WHERE status = 'synced' AND synced_at < ?", [Date.now() - KEEP_SYNCED_DAYS * 86400000]);
+                    }).catch(() => {});
+                    state.syncing = false;
+                    changed({ type: 'state' });
+                }
+            };
+            return navigator.locks ? navigator.locks.request('campus-scan-sync', { ifAvailable: true }, run) : run(true);
+        },
+
+        /** Keeps syncing in the background (every 10 s and when the connection comes back). Safe to call more than once. */
+        startAutoSync() {
+            if (api.autoStarted) return;
+            api.autoStarted = true;
+            window.addEventListener('online', () => { changed({ type: 'state' }); api.sync(); });
+            window.addEventListener('offline', () => changed({ type: 'state' }));
+            setInterval(() => api.sync(), 10000);
+            if (navigator.storage?.persist) navigator.storage.persist().catch(() => {});
+            api.sync().then(() => api.refreshRoster());
+        },
+    };
+    window.CampusScanQueue = api;
+})();

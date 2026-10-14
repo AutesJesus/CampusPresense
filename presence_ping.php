@@ -1,0 +1,18 @@
+<?php
+/**
+ * "Still on campus" pings from the phone app (POST token=…&inside=1|0). The signed token is the proof, so no
+ * sign-in or form token is needed (the app runs in the background). Nothing about the person is received or
+ * stored: see includes/presence.php.
+ */
+define('CAMPUS_NO_CSRF', true);
+require_once __DIR__ . '/includes/init.php';
+header('Content-Type: application/json');
+header('Cache-Control: no-store');
+if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'POST') {
+    http_response_code(405);
+    echo json_encode(['ok' => false]);
+    exit;
+}
+$result = presence_ping($conn, (string) ($_POST['token'] ?? ''), ($_POST['inside'] ?? '1') !== '0');
+if ($result === 'invalid') http_response_code(403);
+echo json_encode(['ok' => $result !== 'invalid', 'result' => $result]);

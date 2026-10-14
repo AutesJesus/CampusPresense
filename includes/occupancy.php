@@ -1,0 +1,184 @@
+<?php
+/**
+ * Building occupancy and campus monitoring.
+ *
+ * Readers (the "reader location" a scan was made at) can be assigned to a building as its door readers.
+ * Every other reader is a campus gate. Replaying the recent scans of each person then tells us whether
+ * they're on campus and, if they last scanned into a building, which one:
+ *   gate entry      → on campus, on the grounds        gate exit     → off campus
+ *   building entry  → on campus, inside that building  building exit → on campus, back on the grounds
+ * Without any building readers this matches the "on campus now" rule used elsewhere (latest scan an
+ * entry within ALERT_PRESENCE_HOURS).
+ */
+
+const OCCUPANCY_WINDOW_HOURS = 16;
+
+/** Configured buildings, with their door readers decoded. */
+function occupancy_buildings(mysqli $conn): array
+{
+    $rows = $conn->query('SELECT id, name, capacity, readers_json, polygon_geojson, updated_at FROM campus_buildings ORDER BY name')->fetch_all(MYSQLI_ASSOC);
+    return array_map(static fn($row) => [
+        'id' => (int) $row['id'],
+        'name' => $row['name'],
+        'capacity' => (int) $row['capacity'],
+        'readers' => array_values(array_filter((array) json_decode((string) $row['readers_json'], true), 'is_string')),
+        'polygon' => json_decode((string) $row['polygon_geojson'], true),
+        'updatedAt' => $row['updated_at'],
+    ], $rows);
+}
+
+/** Reader location → building id, for readers that are building doors. */
+function occupancy_reader_map(array $buildings): array
+{
+    $map = [];
+    foreach ($buildings as $building) foreach ($building['readers'] as $reader) $map[mb_strtolower(trim($reader))] = $building['id'];
+    return $map;
+}
+
+/** Reader locations seen in the last 90 days (plus any assigned to a building), with today's counts. */
+function occupancy_readers(mysqli $conn, array $buildings): array
+{
+    $rows = $conn->query("SELECT COALESCE(NULLIF(TRIM(reader_location), ''), 'Main Gate') AS reader,
+            SUM(scanned_at >= CURDATE() AND result = 'recognized' AND COALESCE(direction, 'entry') = 'entry') AS entries_today,
+            SUM(scanned_at >= CURDATE() AND result = 'recognized' AND direction = 'exit') AS exits_today,
+            MAX(scanned_at) AS last_scan
+        FROM rfid_scans WHERE scanned_at >= NOW() - INTERVAL 90 DAY GROUP BY reader ORDER BY reader")->fetch_all(MYSQLI_ASSOC);
+    $readers = [];
+    foreach ($rows as $row) $readers[mb_strtolower($row['reader'])] = ['name' => $row['reader'], 'entriesToday' => (int) $row['entries_today'], 'exitsToday' => (int) $row['exits_today'], 'lastScan' => $row['last_scan']];
+    foreach ($buildings as $building) foreach ($building['readers'] as $reader) {
+        $key = mb_strtolower(trim($reader));
+        $readers[$key] ??= ['name' => trim($reader), 'entriesToday' => 0, 'exitsToday' => 0, 'lastScan' => null];
+    }
+    $map = occupancy_reader_map($buildings);
+    $names = array_column($buildings, 'name', 'id');
+    foreach ($readers as $key => &$reader) {
+        $reader['buildingId'] = $map[$key] ?? null;
+        $reader['kind'] = isset($map[$key]) ? 'building' : 'gate';
+        $reader['buildingName'] = isset($map[$key]) ? $names[$map[$key]] : null;
+    }
+    unset($reader);
+    usort($readers, static fn($a, $b) => [$a['kind'], $a['name']] <=> [$b['kind'], $b['name']]);
+    return $readers;
+}
+
+/**
+ * Who is on campus at $at (default now) and where. Also returns an hourly on-campus count for today.
+ * People: user id, name, role, department, buildingId (null = on the grounds), last seen time and reader.
+ */
+function occupancy_snapshot(mysqli $conn, array $buildings, ?int $at = null): array
+{
+    $at ??= time();
+    $readerMap = occupancy_reader_map($buildings);
+    $dayStart = strtotime('today', $at);
+    $from = date('Y-m-d H:i:s', min($dayStart, $at) - OCCUPANCY_WINDOW_HOURS * 3600);
+    $until = date('Y-m-d H:i:s', $at);
+    $stmt = $conn->prepare("SELECT s.user_id, s.direction, s.scanned_at, COALESCE(NULLIF(TRIM(s.reader_location), ''), 'Main Gate') AS reader
+        FROM rfid_scans s WHERE s.result = 'recognized' AND s.user_id IS NOT NULL AND s.scanned_at >= ? AND s.scanned_at <= ?
+        ORDER BY s.scanned_at, s.id");
+    $stmt->bind_param('ss', $from, $until);
+    $stmt->execute();
+    $scans = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+    $stmt->close();
+
+    $state = [];
+    $hourly = array_fill(0, (int) date('G', $at) + 1, 0);
+    $nextHour = $dayStart + 3600;
+    $countOnCampus = static function (array $state, int $moment): int {
+        $count = 0;
+        foreach ($state as $person) if ($person['onCampus'] && $moment - $person['seenAt'] <= OCCUPANCY_WINDOW_HOURS * 3600) $count++;
+        return $count;
+    };
+    foreach ($scans as $scan) {
+        $time = strtotime($scan['scanned_at']);
+        // Hourly totals: the count at the end of each finished hour of today.
+        while ($time >= $nextHour && $nextHour <= $at) {
+            $hour = (int) date('G', $nextHour - 1);
+            if ($nextHour - 1 >= $dayStart) $hourly[$hour] = $countOnCampus($state, $nextHour - 1);
+            $nextHour += 3600;
+        }
+        $id = (int) $scan['user_id'];
+        $isEntry = ($scan['direction'] ?? 'entry') !== 'exit';
+        $buildingId = $readerMap[mb_strtolower($scan['reader'])] ?? null;
+        $person = $state[$id] ?? ['onCampus' => false, 'buildingId' => null];
+        if ($buildingId !== null) {
+            // Going into a building means being on campus; leaving it means being back on the grounds.
+            $person = ['onCampus' => $isEntry || $person['onCampus'], 'buildingId' => $isEntry ? $buildingId : null];
+        } else {
+            $person = ['onCampus' => $isEntry, 'buildingId' => null];
+        }
+        $person['seenAt'] = $time;
+        $person['reader'] = $scan['reader'];
+        $state[$id] = $person;
+    }
+    while ($nextHour <= $at) {
+        $hourly[(int) date('G', $nextHour - 1)] = $countOnCampus($state, $nextHour - 1);
+        $nextHour += 3600;
+    }
+    $hourly[(int) date('G', $at)] = $countOnCampus($state, $at);
+
+    $present = array_filter($state, static fn($p) => $p['onCampus'] && $at - $p['seenAt'] <= OCCUPANCY_WINDOW_HOURS * 3600);
+    $people = [];
+    if ($present) {
+        $ids = implode(',', array_map('intval', array_keys($present)));
+        $users = $conn->query("SELECT id, username, id_number, first_name, last_name, account_role, department_course, profile_picture FROM users WHERE id IN ({$ids}) AND deleted_at IS NULL")->fetch_all(MYSQLI_ASSOC);
+        foreach ($users as $user) {
+            $person = $present[(int) $user['id']];
+            $people[] = [
+                'id' => (int) $user['id'],
+                'name' => trim($user['first_name'] . ' ' . $user['last_name']) ?: $user['username'],
+                'username' => $user['username'],
+                'idNumber' => (string) ($user['id_number'] ?? ''),
+                'role' => $user['account_role'] === 'student' ? 'Student' : 'Employee',
+                'department' => (string) $user['department_course'],
+                'buildingId' => $person['buildingId'],
+                'seenAt' => date('c', $person['seenAt']),
+                'reader' => $person['reader'],
+            ];
+        }
+        usort($people, static fn($a, $b) => strcmp($b['seenAt'], $a['seenAt']));
+    }
+
+    $byBuilding = array_fill_keys(array_column($buildings, 'id'), 0);
+    $byRole = ['Student' => 0, 'Employee' => 0];
+    $grounds = 0;
+    foreach ($people as $person) {
+        $byRole[$person['role']]++;
+        if ($person['buildingId'] !== null && isset($byBuilding[$person['buildingId']])) $byBuilding[$person['buildingId']]++; else $grounds++;
+    }
+    $overCapacity = 0;
+    foreach ($buildings as $building) if ($building['capacity'] > 0 && $byBuilding[$building['id']] > $building['capacity']) $overCapacity++;
+
+    return [
+        'at' => date('c', $at),
+        'total' => count($people),
+        'inBuildings' => count($people) - $grounds,
+        'grounds' => $grounds,
+        'overCapacity' => $overCapacity,
+        // Opt-in phone app users heard on campus in the last few minutes (anonymous total).
+        'phones' => presence_count($conn),
+        'byBuilding' => $byBuilding,
+        'byRole' => $byRole,
+        'hourly' => $hourly,
+        'people' => $people,
+    ];
+}
+
+/** Checks a submitted building; returns [data, error or null]. */
+function occupancy_building_input(array $post): array
+{
+    $name = mb_substr(trim(preg_replace('/\s+/u', ' ', (string) ($post['name'] ?? ''))), 0, 100);
+    $capacity = max(0, min(100000, (int) ($post['capacity'] ?? 0)));
+    $readers = [];
+    foreach ((array) ($post['readers'] ?? []) as $reader) {
+        $reader = mb_substr(trim((string) $reader), 0, 120);
+        if ($reader !== '' && !in_array(mb_strtolower($reader), array_map('mb_strtolower', $readers), true)) $readers[] = $reader;
+    }
+    $polygon = json_decode((string) ($post['polygon'] ?? ''), true);
+    $ring = $polygon['coordinates'][0] ?? null;
+    $validRing = ($polygon['type'] ?? '') === 'Polygon' && is_array($ring) && count($ring) >= 4 && count($ring) <= 2000
+        && !array_filter($ring, static fn($p) => !is_array($p) || count($p) < 2 || !is_numeric($p[0]) || !is_numeric($p[1]) || abs($p[0]) > 180 || abs($p[1]) > 90);
+    $data = ['name' => $name, 'capacity' => $capacity, 'readers' => $readers, 'polygon' => $validRing ? ['type' => 'Polygon', 'coordinates' => [array_map(static fn($p) => [(float) $p[0], (float) $p[1]], $ring)]] : null];
+    if ($name === '') return [$data, 'Give the building a name.'];
+    if (!$validRing) return [$data, 'Pick the building on the map first.'];
+    return [$data, null];
+}

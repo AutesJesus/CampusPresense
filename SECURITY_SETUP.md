@@ -1,0 +1,48 @@
+# Secure administrator setup
+
+The application no longer creates a shared `admin` / `admin` account.
+
+For a new installation, set these environment variables in the PowerShell window used to run the setup command, then clear them after setup:
+
+    $env:CAMPUSPRESENSE_ADMIN_USERNAME = 'campus-admin'
+    $env:CAMPUSPRESENSE_ADMIN_PASSWORD = 'use-a-unique-password-at-least-12-characters'
+    & C:\xampp\php\php.exe scripts\bootstrap_admin.php
+    Remove-Item Env:CAMPUSPRESENSE_ADMIN_USERNAME
+    Remove-Item Env:CAMPUSPRESENSE_ADMIN_PASSWORD
+
+Choose a unique password rather than using the example value. The database host, username, password, and database name can also be set with `CAMPUSPRESENSE_DB_HOST`, `CAMPUSPRESENSE_DB_USER`, `CAMPUSPRESENSE_DB_PASSWORD`, and `CAMPUSPRESENSE_DB_NAME`.
+
+On an upgraded installation, the legacy `admin` / `admin` account is forced to change its password the next time it signs in. Set a password of at least 12 characters in Admin Settings before continuing.
+
+## AWS message delivery
+
+Email verification codes, password reset links, security alerts, and campus announcements use Amazon SES SMTP. Set these environment variables for Apache or the PHP service (never put credentials in files inside the website's public directory):
+
+- `CAMPUSPRESENSE_AWS_REGION` = the AWS region used for messaging (default `ap-southeast-1`)
+- `CAMPUSPRESENSE_SES_SMTP_USER` = the SES SMTP username for that region
+- `CAMPUSPRESENSE_SES_SMTP_PASSWORD` = the SES SMTP password for that region (not an AWS secret access key)
+- `CAMPUSPRESENSE_SES_FROM_EMAIL` = a sender address or domain verified in SES in that region
+- `CAMPUSPRESENSE_SES_FROM_NAME` = `Campus Presence` (optional)
+- `CAMPUSPRESENSE_SES_SMTP_HOST` = `email-smtp.<region>.amazonaws.com` (optional; derived from region)
+- `CAMPUSPRESENSE_SES_SMTP_PORT` = `587` (optional)
+- `CAMPUSPRESENSE_BASE_URL` = the deployed site URL, without a trailing slash
+
+SES SMTP credentials are region-specific and separate from AWS account sign-in credentials. Verify the sender identity and request production sending access in SES before sending to arbitrary recipients; a new SES account may be restricted to verified recipients. Restart Apache after changing its environment.
+
+If you prefer a PHP secrets file, store it outside the web document root (for example, `/etc/campus-presence/secrets.php` on Lightsail) and set `CAMPUSPRESENSE_PRIVATE_CONFIG` in Apache/the PHP service to its absolute path. The file should return an associative array containing the keys above. Example structure:
+
+```php
+<?php
+return [
+    'CAMPUSPRESENSE_AWS_REGION' => 'ap-southeast-1',
+    'CAMPUSPRESENSE_SES_SMTP_USER' => 'your-ses-smtp-username',
+    'CAMPUSPRESENSE_SES_SMTP_PASSWORD' => 'your-ses-smtp-password',
+    'CAMPUSPRESENSE_SES_FROM_EMAIL' => 'your-verified-sender@example.com',
+];
+```
+
+Restrict the file so only the server administrator and PHP/Apache account can read it. Do not commit or upload it with the site. Values already set in the server environment take precedence over this file.
+
+The app also provides `campus_send_sms($phoneNumber, $message)` through Amazon SNS. No current screen or workflow sends SMS yet. Before calling it, configure `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, and, for temporary credentials, `AWS_SESSION_TOKEN`; grant only the SNS publish permission needed by the application. Phone numbers must be in E.164 format (for example, `+639...`). SMS sending can incur per-message charges and may require AWS account, country, or sender registration setup. Set AWS spend limits before enabling SMS workflows.
+
+Email notification opt-in is for campus/security announcements; authentication codes and password reset messages are sent when requested regardless of that preference. The old Brevo SMTP key was present in the local application config; revoke/rotate that key in Brevo.

@@ -1,0 +1,31 @@
+# Campus Presense: never commit secrets, keys or real people's data.
+# Settings and passwords live outside this folder (/etc/campuspresense/secrets.php, C:\xampp\private\).
+
+# Runtime keys, tokens and backups (created by the site on each server)
+storage/*
+!storage/.htaccess
+
+# Uploaded photos of real users and staff (personal data)
+uploads/profile/*
+uploads/team/*
+!uploads/profile/.gitkeep
+!uploads/team/.gitkeep
+
+# Firebase / Google credentials, if one is ever dropped in here by mistake
+*firebase-adminsdk*.json
+google-services.json
+*.keystore
+*.pem
+*.key
+
+# Database dumps and backup files
+*.sql
+*.cpbackup
+*.bak
+
+# Local scratch files, editor and OS clutter
+zz_*
+.vscode/
+.idea/
+Thumbs.db
+.DS_Store

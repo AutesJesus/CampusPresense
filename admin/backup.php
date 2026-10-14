@@ -1,0 +1,480 @@
+<?php
+require_once __DIR__ . '/../includes/init.php';
+require_once __DIR__ . '/../includes/backup.php';
+require_admin();
+require_permission('backup.manage');
+
+$adminId = (int) current_admin()['id'];
+$adminUsername = (string) current_admin()['username'];
+$action = $_POST['action'] ?? '';
+
+/** Sends a file to the browser as a download and stops. */
+function backup_send(string $contents, string $filename): void
+{
+    // Drop anything printed before the file (a stray notice would corrupt it).
+    if (ob_get_level() > 0) ob_clean();
+    header('Content-Type: application/octet-stream');
+    header('Content-Disposition: attachment; filename="' . $filename . '"');
+    header('Content-Length: ' . strlen($contents));
+    header('Cache-Control: no-store');
+    header('X-Content-Type-Options: nosniff');
+    echo $contents;
+    exit;
+}
+
+/** The uploaded backup file's contents, or an error message. */
+function backup_uploaded_file(): string
+{
+    $upload = $_FILES['backup_file'] ?? null;
+    $code = $upload['error'] ?? UPLOAD_ERR_NO_FILE;
+    if ($code === UPLOAD_ERR_NO_FILE) throw new BackupError('Choose a backup file first.');
+    if ($code === UPLOAD_ERR_INI_SIZE) throw new BackupError('That file is larger than this server accepts (' . ini_get('upload_max_filesize') . 'B). Ask the server administrator to raise the PHP upload limit.');
+    if ($code === UPLOAD_ERR_FORM_SIZE || ($upload['size'] ?? 0) > BACKUP_MAX_BYTES) throw new BackupError('That file is larger than ' . backup_size_text(BACKUP_MAX_BYTES) . '.');
+    if ($code !== UPLOAD_ERR_OK || !is_uploaded_file($upload['tmp_name']) && PHP_SAPI !== 'cli') throw new BackupError('The file did not upload completely. Please try again.');
+    return (string) file_get_contents($upload['tmp_name']);
+}
+
+$checkAccountPassword = static function (string $password) use ($conn, $adminId): bool {
+    $stmt = $conn->prepare('SELECT password_hash FROM admins WHERE id = ? LIMIT 1');
+    $stmt->bind_param('i', $adminId);
+    $stmt->execute();
+    $hash = $stmt->get_result()->fetch_assoc()['password_hash'] ?? '';
+    $stmt->close();
+    return $hash !== '' && password_verify($password, $hash);
+};
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    // Large backups are built and read in memory and take a while: lift PHP's per-request limits for this page.
+    @ini_set('memory_limit', '-1');
+    set_time_limit(0);
+    ignore_user_abort(true);
+
+    // ---------- create and download ----------
+    if ($action === 'create') {
+        $password = (string) ($_POST['backup_password'] ?? '');
+        if (strlen($password) < BACKUP_MIN_PASSWORD || strlen($password) > 200) {
+            flash('error', 'Choose a backup password of at least ' . BACKUP_MIN_PASSWORD . ' characters.');
+            redirect('backup.php');
+        }
+        if (!hash_equals($password, (string) ($_POST['backup_password_confirm'] ?? ''))) {
+            flash('error', 'The two backup passwords do not match.');
+            redirect('backup.php');
+        }
+        $includeFiles = !empty($_POST['include_files']);
+        $payload = backup_collect($conn, $includeFiles, $adminUsername);
+        $file = backup_encrypt($payload, $password);
+        $summary = backup_summary($payload);
+        admin_audit_log($conn, 'backup_created', 'backup', null, ['users' => $summary['tables']['users'], 'scans' => $summary['tables']['rfid_scans'], 'photos' => $summary['files'], 'size' => backup_size_text(strlen($file))]);
+        backup_send($file, 'campus-presense-backup-' . date('Y-m-d-Hi') . '.' . BACKUP_EXTENSION);
+    }
+
+    // ---------- check a file without restoring (JSON for the page script) ----------
+    if ($action === 'inspect') {
+        header('Content-Type: application/json');
+        try {
+            $payload = backup_decrypt(backup_uploaded_file(), (string) ($_POST['backup_password'] ?? ''));
+            echo json_encode(['ok' => true, 'summary' => backup_summary($payload)]);
+        } catch (BackupError $error) {
+            echo json_encode(['ok' => false, 'error' => $error->getMessage()]);
+        }
+        exit;
+    }
+
+    // ---------- restore ----------
+    if ($action === 'restore') {
+        try {
+            if (empty($_POST['confirm_replace'])) throw new BackupError('Tick the box to confirm that the current data will be replaced.');
+            if (auth_attempt_limited($conn, 'restore', $adminUsername)) throw new BackupError('Too many failed attempts. Wait 15 minutes and try again.');
+            if (!$checkAccountPassword((string) ($_POST['account_password'] ?? ''))) {
+                record_auth_attempt($conn, 'restore', $adminUsername, false);
+                throw new BackupError('Your account password is not correct.');
+            }
+            $backupPassword = (string) ($_POST['backup_password'] ?? '');
+            $payload = backup_decrypt(backup_uploaded_file(), $backupPassword);
+            $safetyCopy = backup_save_safety_copy($conn, $backupPassword, $adminUsername);
+            $summary = backup_restore($conn, $payload);
+        } catch (BackupError $error) {
+            flash('error', $error->getMessage());
+            redirect('backup.php');
+        }
+
+        // The restored data may not contain this administrator (or may give the id to someone else).
+        $stmt = $conn->prepare('SELECT id FROM admins WHERE id = ? AND username = ? LIMIT 1');
+        $stmt->bind_param('is', $adminId, $adminUsername);
+        $stmt->execute();
+        $stillHere = (bool) $stmt->get_result()->fetch_assoc();
+        $stmt->close();
+        $details = ['backup_made' => $summary['created'], 'users' => $summary['tables']['users'], 'scans' => $summary['tables']['rfid_scans'], 'photos' => $summary['files'], 'safety_copy' => $safetyCopy];
+        if (!$stillHere) {
+            $_SESSION['admin']['id'] = null;
+            admin_audit_log($conn, 'backup_restored', 'backup', null, $details + ['restored_by' => $adminUsername]);
+            unset($_SESSION['admin']);
+            flash('ok', 'The backup was restored. Your account is not in it, so sign in with an account from the backup.');
+            redirect('login.php');
+        }
+        admin_audit_log($conn, 'backup_restored', 'backup', null, $details);
+        flash('ok', sprintf('Backup restored: %s users, %s scans and %s photos. The data from before the restore was saved as a safety copy below.', number_format($summary['tables']['users']), number_format($summary['tables']['rfid_scans']), number_format($summary['files'])));
+        redirect('backup.php');
+    }
+
+    // ---------- data reset: unlock with the account password first ----------
+    if ($action === 'reset_unlock') {
+        // Wrong passwords count toward the usual sign-in pause, so this can't be used to guess.
+        $guard = auth_guard_status($conn, 'data_reset', $adminUsername);
+        if ($guard['locked']) {
+            flash('error', auth_lock_message($guard, 'data_reset'));
+            redirect('backup.php#reset');
+        }
+        if (!$checkAccountPassword((string) ($_POST['password'] ?? ''))) {
+            record_auth_attempt($conn, 'data_reset', $adminUsername, false);
+            flash('error', auth_failure_message($conn, 'data_reset', $adminUsername, 'That password is not correct.'));
+            redirect('backup.php#reset');
+        }
+        record_auth_attempt($conn, 'data_reset', $adminUsername, true);
+        $_SESSION['data_reset_unlock'] = ['admin' => $adminId, 'until' => time() + DATA_RESET_UNLOCK_SECONDS];
+        admin_audit_log($conn, 'system_reset_unlocked', 'admin', $adminId, []);
+        redirect('backup.php#reset');
+    }
+    if ($action === 'reset_lock') {
+        unset($_SESSION['data_reset_unlock']);
+        redirect('backup.php#reset');
+    }
+    if ($action === 'reset') {
+        if (!data_reset_unlocked($adminId)) {
+            flash('error', 'Reset data closed after ' . (DATA_RESET_UNLOCK_SECONDS / 60) . ' minutes. Enter your password again to continue.');
+            redirect('backup.php#reset');
+        }
+        $groups = data_reset_expand(array_map('strval', (array) ($_POST['groups'] ?? [])));
+        $password = (string) ($_POST['password'] ?? '');
+        if (!$groups) {
+            flash('error', 'Choose at least one kind of data to reset.');
+            redirect('backup.php#reset');
+        }
+        if (strtoupper(trim((string) ($_POST['confirm_text'] ?? ''))) !== DATA_RESET_PHRASE) {
+            flash('error', 'Type ' . DATA_RESET_PHRASE . ' in the box to confirm the reset.');
+            redirect('backup.php#reset');
+        }
+        $guard = auth_guard_status($conn, 'data_reset', $adminUsername);
+        if ($guard['locked'] || !$checkAccountPassword($password)) {
+            if (!$guard['locked']) record_auth_attempt($conn, 'data_reset', $adminUsername, false);
+            flash('error', $guard['locked'] ? auth_lock_message($guard, 'data_reset') : auth_failure_message($conn, 'data_reset', $adminUsername, 'That password is not correct, so nothing was reset.'));
+            redirect('backup.php#reset');
+        }
+        try {
+            // A safety copy of everything comes first, encrypted with this admin's password.
+            $safetyCopy = backup_save_safety_copy($conn, $password, $adminUsername, 'reset');
+            $removed = data_reset_run($conn, $groups);
+        } catch (Throwable $error) {
+            error_log('Data reset failed: ' . $error->getMessage());
+            flash('error', $error instanceof BackupError ? $error->getMessage() : 'The reset could not be finished, so nothing was changed. Try again, or check the server log.');
+            redirect('backup.php#reset');
+        }
+        $labels = array_map(static fn($key) => DATA_RESET_GROUPS[$key]['label'], $groups);
+        admin_audit_log($conn, 'system_data_reset', 'admin', $adminId, ['reset' => implode(', ', $labels), 'rows_removed' => array_sum($removed), 'safety_copy' => $safetyCopy]);
+        flash('ok', 'Reset finished: ' . implode(', ', $labels) . ' (' . number_format(array_sum($removed)) . ' records removed). A safety copy was saved below, protected with your account password.');
+        redirect('backup.php#reset');
+    }
+
+    // ---------- download a safety copy ----------
+    if ($action === 'download_copy') {
+        $name = (string) ($_POST['name'] ?? '');
+        $copy = current(array_filter(backup_safety_copies(), static fn($c) => hash_equals($c['name'], $name)));
+        if (!$copy) {
+            flash('error', 'That safety copy no longer exists.');
+            redirect('backup.php');
+        }
+        admin_audit_log($conn, 'backup_copy_downloaded', 'backup', null, ['file' => $copy['name']]);
+        backup_send((string) file_get_contents(backup_safety_dir() . '/' . $copy['name']), $copy['name']);
+    }
+    redirect('backup.php');
+}
+
+$error = flash('error');
+$ok = flash('ok');
+$current = [];
+foreach (BACKUP_TABLES as $table) $current[$table] = (int) $conn->query("SELECT COUNT(*) AS c FROM `{$table}`")->fetch_assoc()['c'];
+$photoCount = count(glob(backup_root() . '/uploads/profile/*') ?: []);
+$safetyCopies = backup_safety_copies();
+$resetUnlocked = data_reset_unlocked($adminId);
+$resetUntil = (int) ($_SESSION['data_reset_unlock']['until'] ?? 0);
+$resetCounts = $resetUnlocked ? data_reset_counts($conn) : [];
+$adminCount = (int) $conn->query('SELECT COUNT(*) AS n FROM admins')->fetch_assoc()['n'];
+$databaseBytes = (int) ($conn->query('SELECT COALESCE(SUM(data_length + index_length), 0) AS bytes FROM information_schema.tables WHERE table_schema = DATABASE()')->fetch_assoc()['bytes'] ?? 0);
+$latestReset = $conn->query("SELECT a.created_at, ad.username FROM admin_audit_logs a LEFT JOIN admins ad ON ad.id = a.admin_id WHERE a.action = 'system_data_reset' ORDER BY a.id DESC LIMIT 1")->fetch_assoc();
+$lastBackup = $conn->query("SELECT a.created_at, ad.username, ad.first_name, ad.last_name FROM admin_audit_logs a LEFT JOIN admins ad ON ad.id = a.admin_id WHERE a.action = 'backup_created' ORDER BY a.created_at DESC, a.id DESC LIMIT 1")->fetch_assoc();
+$tableLabels = [
+    'users' => 'Users', 'rfid_scans' => 'Scans', 'admins' => 'Administrators', 'security_reports' => 'Security reports', 'user_notifications' => 'User notifications',
+    'campus_announcements' => 'Campus alerts', 'campus_map_markers' => 'Safety places', 'campus_hazard_zones' => 'Danger areas', 'campus_emergency_presets' => 'Emergency setups', 'emergency_hotlines' => 'Emergency hotlines', 'role_permissions' => 'Role permissions', 'campus_buildings' => 'Buildings',
+    'campus_geofences' => 'Campus map', 'campus_emergency_state' => 'Emergency status', 'admin_audit_logs' => 'Audit events', 'admin_notification_dismissals' => 'Dismissed alerts',
+];
+
+$activeNav = 'backup';
+$pageTitle = 'Backup & Restore | Campus Presense';
+$pageHeading = 'Backup & Restore';
+require __DIR__ . '/../includes/admin_layout_start.php';
+$svg = static fn(string $path): string => '<svg viewBox="0 0 24 24" aria-hidden="true">' . $path . '</svg>';
+$icons = [
+    'download' => '<path d="M12 3v12m0 0-4.5-4.5M12 15l4.5-4.5M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/>',
+    'upload' => '<path d="M12 21V9m0 0-4.5 4.5M12 9l4.5 4.5M4 7V5a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v2"/>',
+    'lock' => '<rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3M12 15v2"/>',
+    'history' => '<path d="M3 12a9 9 0 1 0 2.6-6.4L3 8"/><path d="M3 3v5h5m4-1v5l3 2"/>',
+    'file' => '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8l-5-5Z"/><path d="M14 3v5h5"/>',
+    'trash' => '<path d="M4 7h16M10 11v6m4-6v6M6 7l1 13h10l1-13M9 7V4h6v3"/>',
+    'shield' => '<path d="M12 22s8-4 8-11V5l-8-3-8 3v6c0 7 8 11 8 11Z"/><path d="m9 12 2 2 4-4"/>',
+];
+?>
+<div class="dashboard-head">
+    <div><h2>Backup &amp; restore</h2><p class="page-subtitle">Save an encrypted copy of all campus data to your computer, or bring one back</p></div>
+</div>
+<?php if ($error): ?><div class="alert alert-error" role="alert"><?php echo e($error); ?></div><?php endif; ?>
+<?php if ($ok): ?><div class="alert alert-ok" role="status"><?php echo e($ok); ?></div><?php endif; ?>
+
+<div class="backup-layout">
+    <div class="backup-column">
+    <section class="settings-card" aria-labelledby="backup-create-title">
+        <header class="settings-card-head"><span class="settings-card-icon"><?php echo $svg($icons['download']); ?></span><div><h3 id="backup-create-title">Create a backup</h3><p>Downloads one file to this computer. It can only be opened with the password you choose here.</p></div></header>
+        <ul class="backup-contents">
+            <li><strong><?php echo number_format($current['users']); ?></strong><span>users</span></li>
+            <li><strong><?php echo number_format($current['rfid_scans']); ?></strong><span>scans</span></li>
+            <li><strong><?php echo number_format($current['security_reports']); ?></strong><span>reports</span></li>
+            <li><strong><?php echo number_format($current['admin_audit_logs']); ?></strong><span>audit log</span></li>
+            <li><strong><?php echo number_format($photoCount); ?></strong><span>photos</span></li>
+        </ul>
+        <form method="post" action="backup.php" class="backup-form" data-native data-backup-create>
+            <input type="hidden" name="_csrf" value="<?php echo e(csrf_token()); ?>">
+            <input type="hidden" name="action" value="create">
+            <div class="settings-fields">
+                <div><label for="backup_password">Backup password</label><input id="backup_password" name="backup_password" type="password" minlength="<?php echo BACKUP_MIN_PASSWORD; ?>" maxlength="200" required autocomplete="new-password" placeholder="At least <?php echo BACKUP_MIN_PASSWORD; ?> characters"></div>
+                <div><label for="backup_password_confirm">Confirm password</label><input id="backup_password_confirm" name="backup_password_confirm" type="password" maxlength="200" required autocomplete="new-password" data-backup-confirm></div>
+                <label class="backup-check settings-field-wide"><input type="checkbox" name="include_files" value="1" checked><span><strong>Include profile and cover photos</strong><small>Makes the file larger (about <?php echo e(backup_size_text(array_sum(array_map('filesize', glob(backup_root() . '/uploads/profile/*') ?: [])) * 4 / 3)); ?>)</small></span></label>
+            </div>
+            <p class="backup-warning"><?php echo $svg($icons['lock']); ?><span>Write the password down somewhere safe. <strong>It cannot be recovered</strong> — without it, the backup can't be restored by anyone.</span></p>
+            <div class="backup-actions">
+                <small class="muted"><?php if ($lastBackup): ?>Last backup <?php echo e(friendly_time($lastBackup['created_at'])); ?> by <?php echo e(trim(($lastBackup['first_name'] ?? '') . ' ' . ($lastBackup['last_name'] ?? '')) ?: ($lastBackup['username'] ?? 'a deleted admin')); ?><?php else: ?>No backup has been made yet<?php endif; ?></small>
+                <button type="submit"><?php echo $svg($icons['download']); ?>Download backup</button>
+            </div>
+        </form>
+    </section>
+    <section class="settings-card backup-copies" aria-labelledby="backup-copies-title">
+    <header class="settings-card-head"><span class="settings-card-icon"><?php echo $svg($icons['history']); ?></span><div><h3 id="backup-copies-title">Safety copies</h3><p>Saved automatically before each restore or data reset; the newest five are kept. To use one, restore it like a backup with the password used at the time.</p></div></header>
+    <?php if (!$safetyCopies): ?>
+        <p class="muted backup-empty">None yet.</p>
+    <?php else: ?>
+    <ul class="backup-copy-list">
+        <?php foreach ($safetyCopies as $copy): ?>
+        <li><?php echo $svg($icons['file']); ?><div><strong><?php echo e(friendly_time(date('Y-m-d H:i:s', $copy['time']))); ?></strong><small><?php echo e($copy['name']); ?> · <?php echo e(backup_size_text($copy['size'])); ?></small></div>
+            <form method="post" action="backup.php" data-native><input type="hidden" name="_csrf" value="<?php echo e(csrf_token()); ?>"><input type="hidden" name="action" value="download_copy"><input type="hidden" name="name" value="<?php echo e($copy['name']); ?>"><button type="submit" class="btn-outline btn-sm">Download</button></form>
+        </li>
+        <?php endforeach; ?>
+    </ul>
+    <?php endif; ?>
+</section>
+    </div>
+
+    <section class="settings-card backup-restore-card" aria-labelledby="backup-restore-title">
+        <header class="settings-card-head"><span class="settings-card-icon"><?php echo $svg($icons['upload']); ?></span><div><h3 id="backup-restore-title">Restore from a backup</h3><p>Replaces <strong>all</strong> current users, scans, reports, map and audit data with the backup's.</p></div></header>
+        <form method="post" action="backup.php" enctype="multipart/form-data" class="backup-form" data-native data-backup-restore>
+            <input type="hidden" name="_csrf" value="<?php echo e(csrf_token()); ?>">
+            <input type="hidden" name="action" value="restore">
+            <label class="backup-drop" data-backup-drop>
+                <input type="file" name="backup_file" accept=".<?php echo BACKUP_EXTENSION; ?>" required data-backup-file>
+                <?php echo $svg($icons['file']); ?>
+                <span data-backup-file-name><strong>Choose a backup file</strong><small>.<?php echo BACKUP_EXTENSION; ?> file, up to <?php echo e(backup_size_text(BACKUP_MAX_BYTES)); ?> · or drop it here</small></span>
+            </label>
+            <div class="settings-fields">
+                <div class="settings-field-wide"><label for="restore_backup_password">Backup password</label><input id="restore_backup_password" name="backup_password" type="password" maxlength="200" required autocomplete="new-password" data-lpignore="true" placeholder="The password used when the backup was made"></div>
+            </div>
+            <div class="backup-actions backup-actions-start"><button type="button" class="btn-outline" data-backup-inspect>Check file</button><small class="muted">Opens the backup and shows what's inside without changing anything.</small></div>
+            <div class="backup-check-result" data-backup-result hidden></div>
+
+            <fieldset class="backup-confirm">
+                <legend>Confirm the restore</legend>
+                <div class="settings-fields">
+                    <div class="settings-field-wide"><label for="account_password">Your account password</label><input id="account_password" name="account_password" type="password" maxlength="200" required autocomplete="current-password"></div>
+                    <label class="backup-check settings-field-wide"><input type="checkbox" name="confirm_replace" value="1" required><span><strong>Replace the current data with this backup</strong><small>A safety copy of the current data is saved on this server first, protected with the same backup password.</small></span></label>
+                </div>
+                <div class="backup-actions"><button type="submit" class="btn-danger"><?php echo $svg($icons['upload']); ?>Restore backup</button></div>
+            </fieldset>
+        </form>
+    </section>
+</div>
+
+
+
+<section class="settings-card adv-danger" id="reset" aria-labelledby="adv-reset-title">
+    <header class="settings-card-head"><span class="settings-card-icon"><?php echo $svg($icons['lock']); ?></span><div><h3 id="adv-reset-title">Advanced database settings</h3><p>Database tools that can permanently remove data, such as resetting it to start the pilot fresh. Admins only, and your admin password is required to open them.</p></div></header>
+    <?php if (!$resetUnlocked): ?>
+        <div class="adv-unlock">
+            <span class="adv-unlock-icon"><?php echo $svg($icons['lock']); ?></span>
+            <div class="adv-unlock-copy"><h3>Enter your admin password</h3><p>Stays open for <?php echo DATA_RESET_UNLOCK_SECONDS / 60; ?> minutes on this browser once you confirm it's you.</p></div>
+            <form method="post" action="backup.php#reset" class="adv-unlock-form" data-native>
+                <input type="hidden" name="_csrf" value="<?php echo e(csrf_token()); ?>">
+                <input type="hidden" name="action" value="reset_unlock">
+                <label for="adv-password" class="visually-hidden">Admin password</label>
+                <input id="adv-password" name="password" type="password" required autocomplete="current-password" placeholder="Admin password">
+                <button type="submit">Open</button>
+            </form>
+        </div>
+    <?php else: ?>
+        <div class="adv-session" role="status">
+            <?php echo $svg($icons['shield']); ?>
+            <span>Advanced database settings are open until <strong><?php echo e(date('g:i A', $resetUntil)); ?></strong>. Everything done here is recorded in the audit log.</span>
+            <form method="post" action="backup.php#reset" data-native><input type="hidden" name="_csrf" value="<?php echo e(csrf_token()); ?>"><input type="hidden" name="action" value="reset_lock"><button type="submit" class="btn-outline btn-sm">Lock now</button></form>
+        </div>
+        <ul class="adv-stats">
+            <li><strong><?php echo number_format($resetCounts['accounts']); ?></strong><span>student &amp; employee accounts</span></li>
+            <li><strong><?php echo number_format($adminCount); ?></strong><span>admin &amp; staff accounts (kept)</span></li>
+            <li><strong><?php echo e(backup_size_text($databaseBytes)); ?></strong><span>database size</span></li>
+        </ul>
+        <?php if ($latestReset): ?><p class="adv-note">Last reset <?php echo e(friendly_time($latestReset['created_at'])); ?> by <?php echo e($latestReset['username'] ?? 'a deleted admin'); ?>.</p><?php endif; ?>
+        <div class="adv-subhead"><span><?php echo $svg($icons['trash']); ?></span><div><h4>Reset data</h4><p>Permanently remove the kinds of data you tick. <strong>Admin and staff accounts are always kept</strong>, so you can still sign in afterwards.</p></div></div>
+        <form method="post" action="backup.php#reset" class="adv-reset-form" data-native data-adv-reset>
+            <input type="hidden" name="_csrf" value="<?php echo e(csrf_token()); ?>">
+            <input type="hidden" name="action" value="reset">
+            <div class="adv-reset-tools">
+                <button type="button" class="btn-outline btn-sm" data-adv-select="all">Select everything</button>
+                <button type="button" class="btn-outline btn-sm" data-adv-select="none">Clear</button>
+                <span class="muted" data-adv-summary aria-live="polite">Nothing selected</span>
+            </div>
+            <div class="adv-groups">
+                <?php foreach (DATA_RESET_GROUPS as $key => $group): ?>
+                    <label class="adv-group">
+                        <input type="checkbox" name="groups[]" value="<?php echo e($key); ?>" data-adv-group data-requires="<?php echo e(implode(' ', $group['requires'] ?? [])); ?>" data-count="<?php echo (int) $resetCounts[$key]; ?>">
+                        <span class="adv-group-text"><strong><?php echo e($group['label']); ?></strong><small><?php echo e($group['hint']); ?></small><em data-adv-required hidden>Included because of student &amp; employee accounts</em></span>
+                        <span class="adv-group-count"><?php echo number_format($resetCounts[$key]); ?></span>
+                    </label>
+                <?php endforeach; ?>
+            </div>
+            <fieldset class="adv-confirm">
+                <legend>Confirm the reset</legend>
+                <p class="adv-note"><?php echo $svg($icons['shield']); ?><span>Before anything is removed, a <strong>safety copy of all data</strong> is saved in Safety copies above, encrypted with your account password. Restore it like any backup if this was a mistake.</span></p>
+                <div class="settings-fields">
+                    <div><label for="adv-reset-password">Admin password</label><input id="adv-reset-password" name="password" type="password" required autocomplete="current-password"></div>
+                    <div><label for="adv-confirm-text">Type <strong><?php echo DATA_RESET_PHRASE; ?></strong> to confirm</label><input id="adv-confirm-text" name="confirm_text" type="text" required autocomplete="off" spellcheck="false" autocapitalize="characters" pattern="[Rr][Ee][Ss][Ee][Tt]" placeholder="<?php echo DATA_RESET_PHRASE; ?>"></div>
+                </div>
+                <div class="backup-actions"><button type="submit" class="btn-danger" data-adv-submit disabled><?php echo $svg($icons['trash']); ?>Reset selected data</button></div>
+            </fieldset>
+        </form>
+    <?php endif; ?>
+</section>
+
+<script>
+(() => {
+    // Reset data: groups that others need (accounts need their scans) are ticked and locked while required.
+    const form = document.querySelector('[data-adv-reset]');
+    if (!form || form.dataset.ready) return;
+    form.dataset.ready = '1';
+    const boxes = [...form.querySelectorAll('[data-adv-group]')];
+    const summary = form.querySelector('[data-adv-summary]');
+    const submit = form.querySelector('[data-adv-submit]');
+    const sync = () => {
+        const required = new Set();
+        boxes.forEach((box) => { if (box.checked && !box.dataset.forced) box.dataset.requires.split(' ').filter(Boolean).forEach((key) => required.add(key)); });
+        boxes.forEach((box) => {
+            const forced = required.has(box.value);
+            if (forced) { if (!box.checked) box.dataset.forced = '1'; box.checked = true; }
+            else if (box.dataset.forced) { box.checked = false; delete box.dataset.forced; }
+            box.disabled = forced && !!box.dataset.forced;
+            box.closest('.adv-group').querySelector('[data-adv-required]').hidden = !(forced && box.dataset.forced);
+            box.closest('.adv-group').classList.toggle('is-checked', box.checked);
+        });
+        const chosen = boxes.filter((box) => box.checked);
+        const records = chosen.reduce((sum, box) => sum + Number(box.dataset.count || 0), 0);
+        summary.textContent = chosen.length ? `${chosen.length} selected · about ${records.toLocaleString()} records` : 'Nothing selected';
+        submit.disabled = !chosen.length;
+    };
+    boxes.forEach((box) => box.addEventListener('change', () => { delete box.dataset.forced; sync(); }));
+    form.querySelectorAll('[data-adv-select]').forEach((button) => button.addEventListener('click', () => {
+        boxes.forEach((box) => { box.checked = button.dataset.advSelect === 'all'; delete box.dataset.forced; });
+        sync();
+    }));
+    // Locked (disabled) boxes aren't sent, so send them as hidden copies.
+    form.addEventListener('submit', (event) => {
+        if (!confirm('Permanently reset the selected data? A safety copy is saved first.')) { event.preventDefault(); return; }
+        boxes.filter((box) => box.disabled && box.checked).forEach((box) => {
+            const copy = document.createElement('input');
+            copy.type = 'hidden'; copy.name = 'groups[]'; copy.value = box.value;
+            form.appendChild(copy);
+        });
+    });
+    sync();
+})();
+</script>
+
+<script>
+(() => {
+    const createForm = document.querySelector('[data-backup-create]');
+    const restoreForm = document.querySelector('[data-backup-restore]');
+    if (!createForm || !restoreForm) return;
+    const labels = <?php echo json_encode($tableLabels); ?>;
+    const now = <?php echo json_encode($current + ['files' => $photoCount]); ?>;
+
+    // Passwords must match; the fields are cleared once the download starts so the password isn't left on screen.
+    const confirm = createForm.querySelector('[data-backup-confirm]');
+    const check = () => confirm.setCustomValidity(confirm.value && confirm.value !== createForm.backup_password.value ? 'The passwords do not match.' : '');
+    createForm.addEventListener('input', check);
+    createForm.addEventListener('submit', () => { if (createForm.checkValidity()) setTimeout(() => { createForm.backup_password.value = ''; confirm.value = ''; }, 300); });
+
+    const fileInput = restoreForm.querySelector('[data-backup-file]');
+    const fileName = restoreForm.querySelector('[data-backup-file-name]');
+    const drop = restoreForm.querySelector('[data-backup-drop]');
+    const result = restoreForm.querySelector('[data-backup-result]');
+    const escapeHtml = (text) => String(text).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    const sizeText = (bytes) => bytes >= 1048576 ? (bytes / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(bytes / 1024)) + ' KB';
+    const showFile = () => {
+        const file = fileInput.files[0];
+        drop.classList.toggle('has-file', !!file);
+        fileName.innerHTML = file ? `<strong>${escapeHtml(file.name)}</strong><small>${sizeText(file.size)} · choose another</small>` : '<strong>Choose a backup file</strong><small>or drop it here</small>';
+        result.hidden = true;
+    };
+    fileInput.addEventListener('change', showFile);
+    ['dragenter', 'dragover'].forEach((type) => drop.addEventListener(type, (event) => { event.preventDefault(); drop.classList.add('is-over'); }));
+    ['dragleave', 'drop'].forEach((type) => drop.addEventListener(type, () => drop.classList.remove('is-over')));
+    drop.addEventListener('drop', (event) => { event.preventDefault(); if (event.dataTransfer.files.length) { fileInput.files = event.dataTransfer.files; showFile(); } });
+
+    const inspect = restoreForm.querySelector('[data-backup-inspect]');
+    inspect.addEventListener('click', async () => {
+        if (!fileInput.files[0]) { fileInput.reportValidity(); return; }
+        if (!restoreForm.backup_password.value) { restoreForm.backup_password.reportValidity(); return; }
+        const data = new FormData();
+        data.append('_csrf', restoreForm._csrf.value);
+        data.append('action', 'inspect');
+        data.append('backup_file', fileInput.files[0]);
+        data.append('backup_password', restoreForm.backup_password.value);
+        inspect.disabled = true;
+        inspect.textContent = 'Checking…';
+        try {
+            const response = await fetch('backup.php', { method: 'POST', body: data, credentials: 'same-origin' });
+            const reply = await response.json();
+            result.hidden = false;
+            if (!reply.ok) {
+                result.className = 'backup-check-result is-error';
+                result.innerHTML = `<strong>${escapeHtml(reply.error)}</strong>`;
+                return;
+            }
+            const s = reply.summary;
+            const made = s.created ? new Date(s.created).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : 'an unknown date';
+            const rows = Object.entries(labels).filter(([table]) => (s.tables[table] || 0) + (now[table] || 0) > 0)
+                .map(([table, label]) => `<tr><th>${label}</th><td>${(s.tables[table] || 0).toLocaleString()}</td><td>${(now[table] || 0).toLocaleString()}</td></tr>`).join('');
+            result.className = 'backup-check-result is-ok';
+            result.innerHTML = `<strong>Password correct · backup made ${escapeHtml(made)}${s.createdBy ? ' by @' + escapeHtml(s.createdBy) : ''}</strong>
+                <div class="backup-compare"><table><thead><tr><th></th><th>In backup</th><th>Now</th></tr></thead><tbody>${rows}
+                <tr><th>Photos</th><td>${s.files.toLocaleString()}</td><td>${now.files.toLocaleString()}</td></tr></tbody></table></div>`;
+        } catch (error) {
+            result.hidden = false;
+            result.className = 'backup-check-result is-error';
+            result.innerHTML = '<strong>The file could not be checked. Reload the page and try again.</strong>';
+        } finally {
+            inspect.disabled = false;
+            inspect.textContent = 'Check file';
+        }
+    });
+    restoreForm.addEventListener('submit', (event) => {
+        if (!restoreForm.checkValidity()) return;
+        const button = restoreForm.querySelector('button[type="submit"]');
+        button.disabled = true;
+        button.lastChild.textContent = 'Restoring…';
+    });
+})();
+</script>
+<?php require __DIR__ . '/../includes/admin_layout_end.php'; ?>

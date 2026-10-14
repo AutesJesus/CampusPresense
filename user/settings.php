@@ -1,0 +1,636 @@
+<?php
+require_once __DIR__ . '/../includes/init.php';
+require_user();
+
+$profile = user_profile($conn);
+$error = flash('error');
+$ok = flash('ok');
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    if (($_POST['action'] ?? '') === 'save_theme') {
+        $theme = $_POST['ui_theme'] ?? 'light';
+        if (!in_array($theme, ['light', 'dark'], true)) {
+            flash('error', 'Choose a valid appearance.');
+        } else {
+            $themeUpdate = $conn->prepare('UPDATE users SET ui_theme = ? WHERE id = ?');
+            $themeUserId = (int) current_user()['id'];
+            $themeUpdate->bind_param('si', $theme, $themeUserId);
+            $themeUpdate->execute();
+            $themeUpdate->close();
+            flash('ok', 'Appearance preference saved.');
+        }
+        redirect('settings.php');
+    }
+    if (($_POST['action'] ?? '') === 'save_notifications') {
+        $enabled = isset($_POST['receive_email_notifications']) ? 1 : 0;
+        $texts = isset($_POST['receive_sms_notifications']) ? 1 : 0;
+        $pushes = isset($_POST['receive_push_notifications']) ? 1 : 0;
+        $save = $conn->prepare('UPDATE users SET receive_email_notifications = ?, receive_sms_notifications = ?, receive_push_notifications = ? WHERE id = ?');
+        $uid = (int) current_user()['id']; $save->bind_param('iiii', $enabled, $texts, $pushes, $uid); $save->execute(); $save->close();
+        flash('ok', 'Notification preferences saved.'); redirect('settings.php');
+    }
+    if (($_POST['action'] ?? '') === 'set_email_2fa') {
+        $uid = (int) current_user()['id'];
+        if (!isset($_POST['enable_email_2fa'])) {
+            $off = $conn->prepare('UPDATE users SET email_2fa_enabled = 0 WHERE id = ?'); $off->bind_param('i', $uid); $off->execute(); $off->close();
+            flash('ok', 'Email two-step sign-in disabled.'); redirect('settings.php');
+        }
+        if (!empty($profile['email_2fa_enabled'])) { flash('ok', 'Email two-step sign-in is already enabled.'); redirect('settings.php'); }
+        if (!campus_mail_ready()) { flash('error', 'Email delivery is not set up yet, so two-step sign-in is unavailable for now. Ask an administrator.'); redirect('settings.php'); }
+        if (campus_email_code($conn, $uid, $profile['email'], 'enable_2fa', 'Confirm two-step sign-in', 'Use this code to enable email two-step sign-in.')) {
+            $_SESSION['pending_2fa_setup_user'] = $uid; flash('ok', 'We sent a verification code to your account email.'); redirect('verify_email.php?purpose=enable');
+        }
+        flash('error', 'A code was recently sent, or the email could not be delivered. Wait a minute and try again.'); redirect('settings.php');
+    }
+    if (($_POST['action'] ?? '') === 'recover_lost_id') {
+        $userId = (int) current_user()['id'];
+        $reportId = filter_input(INPUT_POST, 'report_id', FILTER_VALIDATE_INT);
+        $choice = $_POST['recovery_choice'] ?? '';
+        $newRfid = trim($_POST['replacement_rfid_number'] ?? '');
+        if (!$reportId || !in_array($choice, ['previous', 'replace'], true)) {
+            flash('error', 'Choose how you want to use your ID.');
+            redirect('settings.php');
+        }
+        db_begin($conn);
+        try {
+            $reportQuery = $conn->prepare("SELECT id, rfid_number FROM security_reports WHERE id = ? AND user_id = ? AND report_type = 'lost_id' AND recovered_at IS NULL LIMIT 1 FOR UPDATE");
+            $reportQuery->bind_param('ii', $reportId, $userId);
+            $reportQuery->execute();
+            $lostReport = $reportQuery->get_result()->fetch_assoc();
+            $reportQuery->close();
+            if (!$lostReport) {
+                throw new RuntimeException('This missing ID report is no longer active.');
+            }
+            if ($choice === 'previous') {
+                $rfidToUse = (string) ($lostReport['rfid_number'] ?? '');
+                if ($rfidToUse === '') {
+                    throw new RuntimeException('There is no previous RFID number to restore. Enter a replacement number.');
+                }
+                $replacementNumber = null;
+                $disableOldCard = 0;
+            } else {
+                if ($newRfid === '' || strlen($newRfid) > 64 || $newRfid === (string) ($lostReport['rfid_number'] ?? '')) {
+                    throw new RuntimeException('Enter a different replacement RFID number (up to 64 characters).');
+                }
+                $rfidToUse = $newRfid;
+                $replacementNumber = $newRfid;
+                $disableOldCard = 1;
+            }
+            $duplicate = $conn->prepare('SELECT id FROM users WHERE rfid_number = ? AND id <> ? LIMIT 1');
+            $duplicate->bind_param('si', $rfidToUse, $userId);
+            $duplicate->execute();
+            $rfidInUse = (bool) $duplicate->get_result()->fetch_assoc();
+            $duplicate->close();
+            if ($rfidInUse) {
+                throw new RuntimeException('That RFID number is already assigned to another account.');
+            }
+
+            $updateUser = $conn->prepare('UPDATE users SET rfid_number = ? WHERE id = ?');
+            $updateUser->bind_param('si', $rfidToUse, $userId);
+            $updateUser->execute();
+            $updateUser->close();
+            $updateReport = $conn->prepare("UPDATE security_reports SET status = 'resolved', resolved_at = CURRENT_TIMESTAMP, recovered_at = CURRENT_TIMESTAMP, card_disabled = ?, replacement_rfid_number = ? WHERE id = ? AND user_id = ?");
+            $updateReport->bind_param('isii', $disableOldCard, $replacementNumber, $reportId, $userId);
+            $updateReport->execute();
+            $updateReport->close();
+            db_commit($conn);
+        } catch (Throwable $exception) {
+            db_rollback($conn);
+            flash('error', $exception instanceof RuntimeException ? $exception->getMessage() : 'The ID status could not be updated. Please try again.');
+            redirect('settings.php');
+        }
+        flash('ok', $choice === 'previous' ? 'Your previous RFID number is active again.' : 'Your replacement RFID number is active. The reported missing number remains blocked.');
+        redirect('settings.php');
+    }
+
+    if (($_POST['action'] ?? '') === 'report_lost_id') {
+        $userId = (int) current_user()['id'];
+        $details = trim($_POST['lost_id_note'] ?? '');
+        $lostDate = trim($_POST['lost_date'] ?? '');
+        $disableCard = isset($_POST['disable_card']) ? 1 : 0;
+        $parsedLostDate = DateTimeImmutable::createFromFormat('!Y-m-d', $lostDate);
+        if (!$parsedLostDate || $parsedLostDate->format('Y-m-d') !== $lostDate || $lostDate > date('Y-m-d')) {
+            flash('error', 'Enter a valid date when the ID was lost.');
+            redirect('settings.php');
+        }
+        if ($details === '' || strlen($details) > 2000) {
+            flash('error', 'Add a note of up to 2,000 characters explaining the missing ID.');
+            redirect('settings.php');
+        }
+        $activeReportCheck = $conn->prepare("SELECT id FROM security_reports WHERE user_id = ? AND report_type = 'lost_id' AND recovered_at IS NULL ORDER BY created_at DESC, id DESC LIMIT 1");
+        $activeReportCheck->bind_param('i', $userId);
+        $activeReportCheck->execute();
+        $hasActiveReport = (bool) $activeReportCheck->get_result()->fetch_assoc();
+        $activeReportCheck->close();
+        if ($hasActiveReport) {
+            flash('error', 'You already have a missing ID report. Use “Found the ID?” to update it.');
+            redirect('settings.php');
+        }
+        $type = 'lost_id';
+        $rfidNumber = $profile['rfid_number'];
+        $note = $details;
+        db_begin($conn);
+        try {
+            $report = $conn->prepare('INSERT INTO security_reports (user_id, report_type, rfid_number, details, lost_date, card_disabled) VALUES (?, ?, ?, ?, ?, ?)');
+            $report->bind_param('issssi', $userId, $type, $rfidNumber, $note, $lostDate, $disableCard);
+            $report->execute();
+            $report->close();
+            if ($disableCard) {
+                $unlink = $conn->prepare('UPDATE users SET rfid_number = NULL WHERE id = ?');
+                $unlink->bind_param('i', $userId);
+                $unlink->execute();
+                $unlink->close();
+            }
+            db_commit($conn);
+        } catch (Throwable $exception) {
+            db_rollback($conn);
+            flash('error', 'The missing ID report could not be saved. Please try again.');
+            redirect('settings.php');
+        }
+        flash('ok', $disableCard ? 'Missing ID reported. The card has been disabled on your account.' : 'Missing ID reported. The card remains active.');
+        redirect('settings.php');
+    }
+
+    $firstName = trim($_POST['first_name'] ?? '');
+    $lastName = trim($_POST['last_name'] ?? '');
+    $noMiddleName = isset($_POST['no_middle_name']);
+    $middleName = $noMiddleName ? '' : trim($_POST['middle_name'] ?? '');
+    $email = trim($_POST['email'] ?? '');
+    $phone = trim($_POST['phone'] ?? '');
+    $department = trim($_POST['department_course'] ?? '');
+    $rfidSupportedInput = $_POST['rfid_supported'] ?? '';
+    if (!in_array($rfidSupportedInput, ['0', '1'], true)) {
+        flash('error', 'Choose whether your ID supports RFID.');
+        redirect('settings.php');
+    }
+    $rfidSupported = (int) $rfidSupportedInput;
+    $rfidNumber = trim($_POST['rfid_number'] ?? '');
+    if (!$rfidSupported) {
+        $rfidNumber = '';
+    }
+    $newPassword = $_POST['new_password'] ?? '';
+    $confirmPassword = $_POST['confirm_password'] ?? '';
+    $theme = $_POST['ui_theme'] ?? 'light';
+    $receiveNotifications = isset($_POST['receive_email_notifications']) ? 1 : 0;
+    $receiveTexts = isset($_POST['receive_sms_notifications']) ? 1 : 0;
+    $receivePushes = isset($_POST['receive_push_notifications']) ? 1 : 0;
+    $wantsEmail2fa = isset($_POST['enable_email_2fa']);
+
+    if (!in_array($theme, ['light', 'dark'], true)) {
+        flash('error', 'Choose a valid appearance.');
+        redirect('settings.php');
+    }
+
+    if ($firstName === '' || $lastName === '' || $email === '' || $phone === '' || $department === '') {
+        flash('error', 'Please complete all required fields.');
+        redirect('settings.php');
+    }
+    if (!program_value_ok($conn, $department, ($profile['account_role'] ?? 'student') === 'employee' ? 'employee' : 'student', (string) $profile['department_course'])) {
+        flash('error', 'Choose your program or department from the list.');
+        redirect('settings.php');
+    }
+
+    if (!$noMiddleName && $middleName === '') {
+        flash('error', 'Enter a middle name or check that you do not have one.');
+        redirect('settings.php');
+    }
+
+    if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
+        flash('error', 'Enter a valid email address.');
+        redirect('settings.php');
+    }
+
+    $userId = (int) current_user()['id'];
+    // The school ID number can be added once here; after that only an administrator changes it.
+    $newIdNumber = id_number_normalize((string) ($_POST['id_number'] ?? ''));
+    if ($newIdNumber !== '' && empty($profile['id_number'])) {
+        $idLabel = id_number_label(($profile['account_role'] ?? 'student') === 'student' ? 'student' : 'employee');
+        if (!id_number_valid($newIdNumber)) {
+            flash('error', $idLabel . ' should be 4–30 letters, numbers or dashes, as printed on your school ID.');
+            redirect('settings.php');
+        }
+        if (id_number_conflict($conn, $newIdNumber, $userId)) {
+            flash('error', 'That ' . strtolower($idLabel) . ' is already registered to another account. Ask an administrator for help.');
+            redirect('settings.php');
+        }
+        $setId = $conn->prepare('UPDATE users SET id_number = ? WHERE id = ? AND id_number IS NULL');
+        $setId->bind_param('si', $newIdNumber, $userId);
+        $setId->execute();
+        $setId->close();
+    }
+    $check = $conn->prepare('SELECT id FROM users WHERE email = ? AND id != ? LIMIT 1');
+    $check->bind_param('si', $email, $userId);
+    $check->execute();
+    $check->store_result();
+    if ($check->num_rows > 0) {
+        $check->close();
+        flash('error', 'That email is already in use.');
+        redirect('settings.php');
+    }
+    $check->close();
+
+    if ($newPassword !== '' || $confirmPassword !== '') {
+        if ($newPassword !== $confirmPassword) {
+            flash('error', 'New password and confirmation do not match.');
+            redirect('settings.php');
+        }
+        if (strlen($newPassword) < 12 || strlen($newPassword) > 72) {
+            flash('error', 'Password must be between 12 and 72 characters.');
+            redirect('settings.php');
+        }
+    }
+
+    if (strlen($rfidNumber) > 64) {
+        flash('error', 'RFID number must be 64 characters or fewer.');
+        redirect('settings.php');
+    }
+
+    $userId = (int) current_user()['id'];
+    if ($rfidNumber !== '') {
+        $rfidCheck = $conn->prepare('SELECT id FROM users WHERE rfid_number = ? AND id != ? LIMIT 1');
+        $rfidCheck->bind_param('si', $rfidNumber, $userId);
+        $rfidCheck->execute();
+        $rfidCheck->store_result();
+        if ($rfidCheck->num_rows > 0) {
+            $rfidCheck->close();
+            flash('error', 'That RFID number is already registered to another account.');
+            redirect('settings.php');
+        }
+        $rfidCheck->close();
+        $retiredCard = $conn->prepare("SELECT card_disabled FROM security_reports WHERE rfid_number = ? AND report_type = 'lost_id' ORDER BY created_at DESC, id DESC LIMIT 1");
+        $retiredCard->bind_param('s', $rfidNumber);
+        $retiredCard->execute();
+        $cardStatus = $retiredCard->get_result()->fetch_assoc();
+        $retiredCard->close();
+        if ($cardStatus && !empty($cardStatus['card_disabled'])) {
+            flash('error', 'That RFID number is blocked because it was reported missing. Use “Found the ID?” to reactivate it.');
+            redirect('settings.php');
+        }
+    }
+
+    $profilePicture = $profile['profile_picture'] ?? null;
+    $coverPicture = $profile['cover_picture'] ?? null;
+    try {
+        $profilePicture = save_profile_image_upload('profile_picture') ?? $profilePicture;
+        $coverPicture = save_profile_image_upload('cover_picture') ?? $coverPicture;
+    } catch (RuntimeException $uploadError) {
+        flash('error', $uploadError->getMessage());
+        redirect('settings.php');
+    }
+
+    $hasMiddle = $noMiddleName ? 0 : 1;
+    $emailChanged = $email !== (string) $profile['email'];
+    $savedEmail2fa = $wantsEmail2fa && !empty($profile['email_2fa_enabled']) && !$emailChanged ? 1 : 0;
+    $update = $conn->prepare('
+        UPDATE users
+        SET first_name = ?, last_name = ?, middle_name = ?, has_middle_name = ?, email = ?, phone = ?, department_course = ?, rfid_supported = ?, rfid_number = NULLIF(?, \'\'), profile_picture = ?, cover_picture = ?, ui_theme = ?, receive_email_notifications = ?, receive_sms_notifications = ?, receive_push_notifications = ?, email_2fa_enabled = ?
+        WHERE id = ?
+    ');
+    $update->bind_param(
+        'sssisssissssiiiii',
+        $firstName,
+        $lastName,
+        $middleName,
+        $hasMiddle,
+        $email,
+        $phone,
+        $department,
+        $rfidSupported,
+        $rfidNumber,
+        $profilePicture,
+        $coverPicture,
+        $theme,
+        $receiveNotifications,
+        $receiveTexts,
+        $receivePushes,
+        $savedEmail2fa,
+        $userId
+    );
+    $update->execute();
+    $update->close();
+    if ($emailChanged) {
+        $securityUpdate = $conn->prepare('UPDATE users SET email_verified_at = NULL WHERE id = ?');
+        $securityUpdate->bind_param('i', $userId); $securityUpdate->execute(); $securityUpdate->close();
+    }
+
+    if ($newPassword !== '') {
+        $hash = password_hash($newPassword, PASSWORD_DEFAULT);
+        $passUpdate = $conn->prepare('UPDATE users SET password_hash = ? WHERE id = ?');
+        $passUpdate->bind_param('si', $hash, $userId);
+        $passUpdate->execute();
+        $passUpdate->close();
+        // Other remembered devices must sign in again with the new password; this one stays remembered.
+        remember_forget_all($conn, $userId);
+    }
+
+    $_SESSION['user']['first_name'] = $firstName;
+    $_SESSION['user']['last_name'] = $lastName;
+
+    if ($wantsEmail2fa && !$savedEmail2fa) {
+        if (!campus_mail_ready()) {
+            flash('error', 'Your profile changes were saved. Two-step sign-in needs email, which is not set up yet. Ask an administrator.');
+            redirect('settings.php');
+        }
+        if (campus_email_code($conn, $userId, $email, 'enable_2fa', 'Confirm two-step sign-in', 'Use this code to enable email two-step sign-in.')) {
+            $_SESSION['pending_2fa_setup_user'] = $userId;
+            flash('ok', 'Your profile changes were saved. We sent a verification code to enable email two-step sign-in.');
+            redirect('verify_email.php?purpose=enable');
+        }
+        flash('error', 'Your profile changes were saved, but a verification code could not be sent. Wait a minute and try again.');
+        redirect('settings.php');
+    }
+
+    flash('ok', 'Your changes have been saved.');
+    redirect('settings.php');
+}
+
+$userId = (int) current_user()['id'];
+$activeLostQuery = $conn->prepare("SELECT id, rfid_number, details, lost_date, card_disabled, created_at FROM security_reports WHERE user_id = ? AND report_type = 'lost_id' AND recovered_at IS NULL ORDER BY created_at DESC, id DESC LIMIT 1");
+$activeLostQuery->bind_param('i', $userId);
+$activeLostQuery->execute();
+$activeMissingReport = $activeLostQuery->get_result()->fetch_assoc();
+$activeLostQuery->close();
+
+$activeNav = 'profile';
+$pageTitle = 'Profile | Campus Presense';
+$pageHeading = 'Profile';
+require __DIR__ . '/../includes/user_layout_start.php';
+$fullName = trim(($profile['first_name'] ?? '') . ' ' . ($profile['last_name'] ?? ''));
+$initials = strtoupper(substr($profile['first_name'] ?? 'U', 0, 1) . substr($profile['last_name'] ?? '', 0, 1));
+$rfidSupported = !empty($profile['rfid_supported']);
+if ($activeMissingReport) {
+    $cardChip = ['tone-danger', 'Card reported missing'];
+} elseif (!empty($profile['rfid_number'])) {
+    $cardChip = ['tone-ok', 'RFID card linked'];
+} elseif ($rfidSupported) {
+    $cardChip = ['tone-warn', 'Card number missing'];
+} else {
+    $cardChip = ['tone-info', 'ID without RFID'];
+}
+$icons = [
+    'person' => '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
+    'card' => '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18M7 15h4"/>',
+    'lock' => '<rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3M12 15v2"/>',
+    'sliders' => '<path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/>',
+    'alert' => '<path d="M12 4 21 20H3L12 4Zm0 6v4.5m0 2.5v.5"/>',
+    'camera' => '<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>',
+];
+$icon = static fn(string $name): string => '<svg viewBox="0 0 24 24" aria-hidden="true">' . $icons[$name] . '</svg>';
+?>
+<div class="settings-page">
+<?php if ($error): ?><div class="alert alert-error" role="alert"><?php echo e($error); ?></div><?php endif; ?>
+<?php if ($ok): ?><div class="alert alert-ok" role="status"><?php echo e($ok); ?></div><?php endif; ?>
+<?php if (($profile['role_request_status'] ?? 'approved') === 'pending'): ?>
+    <div class="role-request-notice role-request-pending" role="status"><strong>Requested role pending approval</strong><p>Your request for the <?php echo e(ucfirst($profile['requested_role'])); ?> role is being reviewed by an administrator. Until it is approved, your account remains a Student account.</p></div>
+<?php elseif (($profile['role_request_status'] ?? '') === 'rejected'): ?>
+    <div class="role-request-notice role-request-rejected" role="status"><strong>Role request not approved</strong><p>Your request for the <?php echo e(ucfirst($profile['requested_role'])); ?> role was rejected. Your account is set to Student. Contact an administrator if you have questions.</p></div>
+<?php endif; ?>
+
+<form id="profile-settings-form" class="settings-form" method="post" action="settings.php" enctype="multipart/form-data" data-settings-form>
+    <input type="hidden" name="action" value="save_profile">
+
+    <section class="settings-hero" aria-labelledby="profile-settings-heading">
+        <div class="settings-cover" data-crop-preview="cover_picture"><?php if (!empty($profile['cover_picture'])): ?><img src="../<?php echo e($profile['cover_picture']); ?>" alt="Your cover photo"><?php endif; ?></div>
+        <label class="settings-cover-button" for="cover_picture"><?php echo $icon('camera'); ?><span><?php echo !empty($profile['cover_picture']) ? 'Change cover' : 'Add cover'; ?></span></label>
+        <input class="profile-crop-input" id="cover_picture" name="cover_picture" type="file" accept="image/jpeg,image/png,image/webp" data-crop-kind="cover">
+        <div class="settings-hero-body">
+            <div class="settings-avatar">
+                <div class="settings-avatar-image" data-crop-preview="profile_picture"><?php if (!empty($profile['profile_picture'])): ?><img src="../<?php echo e($profile['profile_picture']); ?>" alt="Your profile photo"><?php else: ?><span><?php echo e($initials); ?></span><?php endif; ?></div>
+                <label class="settings-avatar-button" for="profile_picture" title="Change profile photo"><?php echo $icon('camera'); ?><span class="visually-hidden">Change profile photo</span></label>
+                <input class="profile-crop-input" id="profile_picture" name="profile_picture" type="file" accept="image/jpeg,image/png,image/webp" data-crop-kind="avatar">
+            </div>
+            <div class="settings-identity">
+                <h2 id="profile-settings-heading"><?php echo e($fullName !== '' ? $fullName : $profile['username']); ?></h2>
+                <p><span class="settings-role"><?php echo e(ucfirst($profile['account_role'] ?? 'student')); ?></span><span>@<?php echo e($profile['username']); ?></span><?php if (!empty($profile['department_course'])): ?><span><?php echo e($profile['department_course']); ?></span><?php endif; ?></p>
+            </div>
+            <a class="settings-status-chip <?php echo $cardChip[0]; ?>" href="#campus-id"><i aria-hidden="true"></i><?php echo e($cardChip[1]); ?></a>
+        </div>
+    </section>
+    <p class="settings-photo-help">Photos: JPG, PNG or WebP up to 5 MB. You can drag and zoom to position them before saving.</p>
+
+    <div class="settings-layout">
+        <nav class="settings-nav" aria-label="Profile sections" data-settings-nav>
+            <a href="#personal"><?php echo $icon('person'); ?>Personal info</a>
+            <a href="#campus-id"><?php echo $icon('card'); ?>Campus ID</a>
+            <a href="#security"><?php echo $icon('lock'); ?>Security</a>
+            <a href="#notification-settings"><?php echo $icon('sliders'); ?>Preferences</a>
+            <a href="#missing-id-settings"><?php echo $icon('alert'); ?>Missing ID</a>
+        </nav>
+
+        <div class="settings-sections">
+            <section class="settings-card" id="personal" aria-labelledby="personal-title">
+                <header class="settings-card-head"><span class="settings-card-icon"><?php echo $icon('person'); ?></span><div><h3 id="personal-title">Personal information</h3><p>Your name and contact details, as administrators see them.</p></div></header>
+                <div class="settings-fields">
+                    <div class="settings-field-wide"><span class="settings-label">Username</span><div class="settings-readonly">@<?php echo e($profile['username']); ?><small>Usernames can't be changed</small></div></div>
+                    <?php $idLabel = id_number_label(($profile['account_role'] ?? 'student') === 'student' ? 'student' : 'employee'); ?>
+                    <?php if (!empty($profile['id_number'])): ?>
+                    <div class="settings-field-wide"><span class="settings-label"><?php echo e($idLabel); ?></span><div class="settings-readonly settings-mono"><?php echo e($profile['id_number']); ?><small>You can sign in with it · ask an administrator if it needs correcting</small></div></div>
+                    <?php else: ?>
+                    <div class="settings-field-wide"><label for="id_number"><?php echo e($idLabel); ?> <span class="settings-optional">add once</span></label><input id="id_number" name="id_number" type="text" maxlength="30" autocomplete="off" autocapitalize="characters" spellcheck="false" class="settings-mono" placeholder="As printed on your school ID, e.g. 2023-12345"><small class="settings-hint">After saving it can only be changed by an administrator. You'll be able to sign in with it.</small></div>
+                    <?php endif; ?>
+                    <div><label for="first_name">First name</label><input id="first_name" name="first_name" type="text" required autocomplete="given-name" value="<?php echo e($profile['first_name']); ?>"></div>
+                    <div><label for="last_name">Last name</label><input id="last_name" name="last_name" type="text" required autocomplete="family-name" value="<?php echo e($profile['last_name']); ?>"></div>
+                    <div class="settings-field-wide">
+                        <label for="middle_name">Middle name</label>
+                        <input id="middle_name" name="middle_name" type="text" autocomplete="additional-name" value="<?php echo e($profile['middle_name'] ?? ''); ?>">
+                        <label class="settings-check" for="no_middle_name"><input id="no_middle_name" name="no_middle_name" type="checkbox" <?php echo empty($profile['has_middle_name']) ? 'checked' : ''; ?>> I don't have a middle name</label>
+                    </div>
+                    <div><label for="email">Email</label><input id="email" name="email" type="email" required autocomplete="email" value="<?php echo e($profile['email']); ?>"><small class="settings-help">Changing it means verifying the new address.</small></div>
+                    <div><label for="phone">Phone number</label><input id="phone" name="phone" type="tel" required autocomplete="tel" value="<?php echo e($profile['phone']); ?>"></div>
+                    <?php $isEmployee = ($profile['account_role'] ?? 'student') === 'employee'; ?>
+                    <div class="settings-field-wide"><label for="department_course"><?php echo $isEmployee ? 'Department' : 'Program'; ?></label><select id="department_course" name="department_course" required><?php echo program_options($conn, (string) $profile['department_course'], [$isEmployee ? 'employee' : 'student']); ?></select></div>
+                </div>
+            </section>
+
+            <section class="settings-card" id="campus-id" aria-labelledby="campus-id-title">
+                <header class="settings-card-head"><span class="settings-card-icon"><?php echo $icon('card'); ?></span><div><h3 id="campus-id-title">Campus ID</h3><p>The RFID card you tap at the campus gates.</p></div></header>
+                <fieldset class="settings-options">
+                    <legend>Does your ID have RFID?</legend>
+                    <label class="settings-option"><input type="radio" name="rfid_supported" value="1" <?php echo $rfidSupported ? 'checked' : ''; ?>><span><strong>Yes, it has RFID</strong><small>I tap it at the gates</small></span></label>
+                    <label class="settings-option"><input type="radio" name="rfid_supported" value="0" <?php echo $rfidSupported ? '' : 'checked'; ?>><span><strong>No RFID</strong><small>My ID can't be scanned</small></span></label>
+                </fieldset>
+                <div class="settings-fields">
+                    <div class="settings-field-wide" id="rfid-number-field" <?php echo $rfidSupported ? '' : 'hidden'; ?>>
+                        <label for="rfid_number">RFID card number</label>
+                        <input id="rfid_number" name="rfid_number" type="text" maxlength="64" autocomplete="off" spellcheck="false" class="settings-mono" value="<?php echo e($profile['rfid_number'] ?? ''); ?>" placeholder="Printed on your card, or ask the registrar">
+                    </div>
+                    <p class="settings-note settings-field-wide" id="rfid-status" <?php echo $rfidSupported ? 'hidden' : ''; ?>>Your ID isn't linked to the gate scanners. You can add a card number here later.</p>
+                </div>
+            </section>
+
+            <section class="settings-card" id="security" aria-labelledby="security-title">
+                <header class="settings-card-head"><span class="settings-card-icon"><?php echo $icon('lock'); ?></span><div><h3 id="security-title">Security</h3><p>Your password and how you sign in.</p></div></header>
+                <div class="settings-fields">
+                    <div><label for="new_password">New password</label><input id="new_password" name="new_password" type="password" minlength="12" maxlength="72" autocomplete="new-password" placeholder="At least 12 characters" data-password></div>
+                    <div><label for="confirm_password">Confirm new password</label><input id="confirm_password" name="confirm_password" type="password" maxlength="72" autocomplete="new-password" data-password-confirm></div>
+                    <div class="settings-field-wide settings-password-feedback">
+                        <div class="settings-meter" data-password-meter data-level="0" aria-hidden="true"><span></span><span></span><span></span><span></span></div>
+                        <small data-password-hint aria-live="polite"></small><small class="settings-match" data-password-match aria-live="polite"></small>
+                    </div>
+                </div>
+                <div class="settings-divider"></div>
+                <label class="settings-switch" for="enable_email_2fa">
+                    <span><strong>Two-step sign-in by email</strong><small><?php echo !empty($profile['email_2fa_enabled']) ? 'On. A one-time code is emailed each time you sign in.' : 'Off. Turning it on sends a verification code when you save.'; ?></small></span>
+                    <input id="enable_email_2fa" name="enable_email_2fa" type="checkbox" role="switch" value="1" <?php echo !empty($profile['email_2fa_enabled']) ? 'checked' : ''; ?>>
+                </label>
+            </section>
+
+            <section class="settings-card" id="notification-settings" aria-labelledby="preferences-title">
+                <header class="settings-card-head"><span class="settings-card-icon"><?php echo $icon('sliders'); ?></span><div><h3 id="preferences-title">Preferences</h3><p>How the portal looks, and how we notify you.</p></div></header>
+                <fieldset class="settings-options settings-theme-options">
+                    <legend>Appearance</legend>
+                    <label class="settings-option settings-theme"><input type="radio" name="ui_theme" value="light" <?php echo ($profile['ui_theme'] ?? 'light') === 'light' ? 'checked' : ''; ?>><span class="settings-theme-preview is-light" aria-hidden="true"><i></i><i></i><i></i></span><span><strong>Light</strong><small>Bright and neutral</small></span></label>
+                    <label class="settings-option settings-theme"><input type="radio" name="ui_theme" value="dark" <?php echo ($profile['ui_theme'] ?? 'light') === 'dark' ? 'checked' : ''; ?>><span class="settings-theme-preview is-dark" aria-hidden="true"><i></i><i></i><i></i></span><span><strong>Dark</strong><small>Easier on the eyes at night</small></span></label>
+                </fieldset>
+                <div class="settings-divider"></div>
+                <label class="settings-switch" for="receive_email_notifications">
+                    <span><strong>Email notifications</strong><small>Campus alerts, security notices and emergencies, sent to <?php echo e($profile['email']); ?>. Sign-in codes and password resets are always sent.</small></span>
+                    <input id="receive_email_notifications" name="receive_email_notifications" type="checkbox" role="switch" value="1" <?php echo !empty($profile['receive_email_notifications']) ? 'checked' : ''; ?>>
+                </label>
+                <?php $textNumber = campus_sms_number((string) ($profile['phone'] ?? '')); ?>
+                <label class="settings-switch" for="receive_sms_notifications">
+                    <span><strong>Text message (SMS) alerts</strong><small><?php if ($textNumber): ?>Campus alerts by text to <?php echo e($profile['phone']); ?>. <?php else: ?>Add a mobile number above to get texts. <?php endif; ?>Emergency alerts are always texted, even when this is off.</small></span>
+                    <input id="receive_sms_notifications" name="receive_sms_notifications" type="checkbox" role="switch" value="1" <?php echo !isset($profile['receive_sms_notifications']) || !empty($profile['receive_sms_notifications']) ? 'checked' : ''; ?>>
+                </label>
+                <label class="settings-switch" for="receive_push_notifications">
+                    <span><strong>Push notifications</strong><small>Campus alerts and updates pop up on phones where you're signed in to the Campus Presense app. Emergency alerts always come through, even when this is off.</small><small class="settings-push-blocked" data-push-blocked hidden>Android is blocking notifications from this app. <button type="button" class="settings-inline-link" data-push-allow>Allow notifications</button></small></span>
+                    <input id="receive_push_notifications" name="receive_push_notifications" type="checkbox" role="switch" value="1" <?php echo !isset($profile['receive_push_notifications']) || !empty($profile['receive_push_notifications']) ? 'checked' : ''; ?>>
+                </label>
+                <?php if (is_user_app()): ?>
+                <script>
+                    (() => {
+                        // In the app: say so when Android itself blocks this app's notifications, and offer to allow them.
+                        const app = window.CampusApp, note = document.querySelector('[data-push-blocked]');
+                        if (!app || !app.notificationsAllowed || !note) return;
+                        const update = () => { note.hidden = app.notificationsAllowed() || !document.getElementById('receive_push_notifications').checked; };
+                        note.querySelector('[data-push-allow]').addEventListener('click', () => app.allowNotifications());
+                        document.getElementById('receive_push_notifications').addEventListener('change', update);
+                        document.addEventListener('visibilitychange', () => { if (!document.hidden) update(); });
+                        window.campusNotificationsChanged = update;
+                        update();
+                    })();
+                </script>
+                <label class="settings-switch" for="campus-presence" data-presence-row>
+                    <span><strong>Count me on campus</strong><small>While you're inside the campus fence, this phone adds 1 to the anonymous "on campus now" count, about once a minute. Your location is checked only on this phone and is never sent; no name or account is attached. Android keeps a small, silent note in the notification list while it's on (on Android 13 and newer you can swipe it away).</small></span>
+                    <input id="campus-presence" type="checkbox" role="switch" data-no-dirty>
+                </label>
+                <script>
+                    (() => {
+                        const box = document.getElementById('campus-presence');
+                        if (!box) return;
+                        if (!window.CampusApp) { box.closest('[data-presence-row]').hidden = true; return; }
+                        box.checked = window.CampusApp.presenceOn();
+                        box.addEventListener('change', () => { box.disabled = true; window.CampusApp.setPresence(box.checked); });
+                        window.campusPresenceChanged = (on) => { box.checked = on; box.disabled = false; };
+                    })();
+                </script>
+                <?php endif; ?>
+            </section>
+
+            <section class="settings-card settings-card-danger" id="missing-id-settings" aria-labelledby="missing-id-title">
+                <header class="settings-card-head"><span class="settings-card-icon"><?php echo $icon('alert'); ?></span><div><h3 id="missing-id-title"><?php echo $activeMissingReport ? 'Missing ID report' : 'Lost your ID?'; ?></h3>
+                    <p><?php if ($activeMissingReport): ?>Reported <?php echo e(friendly_time($activeMissingReport['created_at'])); ?>. <?php echo !empty($activeMissingReport['card_disabled']) ? 'The card is blocked, so any scan of it is flagged.' : 'The card is still active.'; ?><?php elseif (!empty($profile['rfid_number'])): ?>Report it so nobody else can use your card at the gates.<?php else: ?>No card is linked, but you can still let an administrator know.<?php endif; ?></p></div></header>
+                <div class="settings-danger-row">
+                    <?php if ($activeMissingReport): ?>
+                        <?php if (!empty($activeMissingReport['rfid_number'])): ?><span class="settings-readonly settings-mono">Card <?php echo e($activeMissingReport['rfid_number']); ?></span><?php endif; ?>
+                        <button type="button" id="open-recovery-dialog">Found it or got a new one?</button>
+                    <?php else: ?>
+                        <span class="settings-note">Reporting is quick and you can undo it when you find the card.</span>
+                        <button type="button" class="btn-outline-danger" id="open-lost-id-dialog">Report missing ID</button>
+                    <?php endif; ?>
+                </div>
+            </section>
+        </div>
+    </div>
+
+    <div class="settings-savebar<?php echo $error ? ' is-error' : ($ok ? ' is-ok' : ''); ?>" data-save-bar>
+        <span class="settings-save-status" id="profile-change-status" role="status" aria-live="polite" data-save-status><?php echo e($error ?: ($ok ?: 'All changes saved')); ?></span>
+        <button type="button" class="btn-outline" data-discard hidden>Discard</button>
+        <button type="submit" id="save-profile-changes" data-save-button disabled>Save changes</button>
+    </div>
+</form>
+<?php if (is_user_app()): ?>
+<form class="app-logout-row" method="post" action="/CampusPresense_2.0/logout.php"><button class="sidebar-logout app-logout-button" type="submit"><svg class="nav-icon" aria-hidden="true"><use href="#icon-logout"/></svg>Log out</button></form>
+<?php endif; ?>
+</div>
+
+<?php if ($activeMissingReport): ?>
+<dialog id="recovery-dialog" class="report-sheet settings-dialog" aria-labelledby="recovery-title">
+    <form method="post" action="settings.php">
+        <input type="hidden" name="action" value="recover_lost_id"><input type="hidden" name="report_id" value="<?php echo (int) $activeMissingReport['id']; ?>">
+        <header class="report-sheet-head"><span class="settings-card-icon"><?php echo $icon('card'); ?></span><div class="report-sheet-title"><h2 id="recovery-title">Update your ID</h2><p>Use the card you found, or switch to a replacement. A replaced card stays blocked.</p></div></header>
+        <div class="report-sheet-body">
+            <fieldset class="settings-options">
+                <legend>Which card will you use?</legend>
+                <?php if (!empty($activeMissingReport['rfid_number'])): ?><label class="settings-option"><input type="radio" name="recovery_choice" value="previous" checked><span><strong>I found my card</strong><small>Unblock <?php echo e($activeMissingReport['rfid_number']); ?></small></span></label><?php endif; ?>
+                <label class="settings-option"><input type="radio" name="recovery_choice" value="replace" <?php echo empty($activeMissingReport['rfid_number']) ? 'checked' : ''; ?>><span><strong>I have a new card</strong><small>The old one stays blocked</small></span></label>
+            </fieldset>
+            <div id="replacement-rfid-field" <?php echo !empty($activeMissingReport['rfid_number']) ? 'hidden' : ''; ?>><label for="replacement_rfid_number">New card number</label><input id="replacement_rfid_number" name="replacement_rfid_number" type="text" maxlength="64" autocomplete="off" class="settings-mono" placeholder="Enter the new card number"></div>
+        </div>
+        <footer class="report-sheet-foot"><span></span><div class="report-sheet-actions"><button type="button" class="btn-outline" id="cancel-recovery">Cancel</button><button type="submit">Update ID</button></div></footer>
+    </form>
+</dialog>
+<?php else: ?>
+<dialog id="lost-id-dialog" class="report-sheet settings-dialog" aria-labelledby="lost-id-dialog-title">
+    <form method="post" action="settings.php">
+        <input type="hidden" name="action" value="report_lost_id">
+        <header class="report-sheet-head"><span class="settings-card-icon settings-card-icon-danger"><?php echo $icon('alert'); ?></span><div class="report-sheet-title"><h2 id="lost-id-dialog-title">Report a missing ID</h2><p>An administrator is notified. You can undo this when you find it.</p></div></header>
+        <div class="report-sheet-body">
+            <div><label for="lost_date">When did you lose it?</label><input id="lost_date" name="lost_date" type="date" max="<?php echo e(date('Y-m-d')); ?>" value="<?php echo e(date('Y-m-d')); ?>" required></div>
+            <div><label for="lost_id_note">What happened?</label><textarea id="lost_id_note" name="lost_id_note" rows="3" maxlength="2000" required placeholder="Example: Probably left it in the library around noon."></textarea></div>
+            <label class="settings-switch" for="disable_card"><span><strong>Block the card now</strong><small>Recommended. Anyone who taps it will be flagged.</small></span><input id="disable_card" name="disable_card" type="checkbox" role="switch" value="1" checked></label>
+        </div>
+        <footer class="report-sheet-foot"><span></span><div class="report-sheet-actions"><button type="button" class="btn-outline" id="cancel-lost-id">Cancel</button><button type="submit" class="btn-danger">Report missing ID</button></div></footer>
+    </form>
+</dialog>
+<?php endif; ?>
+<dialog class="image-crop-dialog" id="profile-image-crop" aria-labelledby="image-crop-title"><div class="image-crop-content"><div><p class="kicker">Photo adjustment</p><h2 id="image-crop-title">Position your photo</h2><p class="muted">Drag the image to choose what appears in the frame.</p></div><div class="image-crop-frame" data-crop-frame><img alt="Image crop preview" draggable="false"></div><label class="image-crop-zoom">Zoom <input type="range" min="1" max="3" step="0.01" value="1" data-crop-zoom data-no-dirty></label><div class="dialog-actions"><button type="button" class="btn btn-outline" data-crop-cancel>Cancel</button><button type="button" data-crop-apply>Use this crop</button></div></div></dialog>
+<script>
+(() => {
+    const noMiddle = document.getElementById('no_middle_name');
+    const middle = document.getElementById('middle_name');
+    function syncMiddleName() {
+        middle.disabled = noMiddle.checked;
+        middle.required = !noMiddle.checked;
+        if (noMiddle.checked) middle.value = '';
+    }
+    noMiddle.addEventListener('change', syncMiddleName);
+    syncMiddleName();
+
+    const rfidNumberField = document.getElementById('rfid-number-field');
+    const rfidNumberInput = document.getElementById('rfid_number');
+    const rfidStatus = document.getElementById('rfid-status');
+    function syncRfidSupport() {
+        const supported = document.querySelector('input[name="rfid_supported"]:checked')?.value === '1';
+        rfidNumberField.hidden = !supported;
+        rfidNumberInput.disabled = !supported;
+        rfidStatus.hidden = supported;
+        if (!supported) rfidNumberInput.value = '';
+    }
+    document.querySelectorAll('input[name="rfid_supported"]').forEach((input) => input.addEventListener('change', syncRfidSupport));
+    syncRfidSupport();
+
+    const lostIdDialog = document.getElementById('lost-id-dialog');
+    if (lostIdDialog) {
+        document.getElementById('open-lost-id-dialog').addEventListener('click', () => lostIdDialog.showModal());
+        document.getElementById('cancel-lost-id').addEventListener('click', () => lostIdDialog.close());
+    }
+    const recoveryDialog = document.getElementById('recovery-dialog');
+    if (recoveryDialog) {
+        const replacementField = document.getElementById('replacement-rfid-field');
+        const replacementInput = document.getElementById('replacement_rfid_number');
+        function syncReplacementField() {
+            const needsReplacement = recoveryDialog.querySelector('input[name="recovery_choice"]:checked')?.value === 'replace';
+            replacementField.hidden = !needsReplacement;
+            replacementInput.required = needsReplacement;
+        }
+        recoveryDialog.querySelectorAll('input[name="recovery_choice"]').forEach((input) => input.addEventListener('change', syncReplacementField));
+        syncReplacementField();
+        document.getElementById('open-recovery-dialog').addEventListener('click', () => recoveryDialog.showModal());
+        document.getElementById('cancel-recovery').addEventListener('click', () => recoveryDialog.close());
+    }
+})();
+</script>
+<script src="../assets/js/settings-page.js?v=<?php echo (int) filemtime(__DIR__ . '/../assets/js/settings-page.js'); ?>"></script>
+<script src="../assets/js/profile-crop.js?v=<?php echo (int) filemtime(__DIR__ . '/../assets/js/profile-crop.js'); ?>"></script>
+<?php require __DIR__ . '/../includes/user_layout_end.php'; ?>

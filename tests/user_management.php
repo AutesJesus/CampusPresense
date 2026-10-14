@@ -1,0 +1,163 @@
+<?php
+// Exercises admin/users.php against synthetic accounts inside a transaction that is always rolled back.
+// Usage: php tests/user_management.php            (runs every scenario in its own process)
+//        php tests/user_management.php <scenario> (internal: one page request per process)
+if (PHP_SAPI !== 'cli') {
+    http_response_code(404);
+    exit;
+}
+
+$scenarios = ['list_search', 'filter_role', 'filter_no_rfid', 'filter_banned', 'sort_last_scan', 'sort_newest', 'dialog', 'update_profile', 'bulk_flag', 'set_status', 'delete_guard'];
+$scenario = $argv[1] ?? null;
+
+if ($scenario === null) {
+    $failed = 0;
+    foreach ($scenarios as $name) {
+        $output = [];
+        exec(escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg(__FILE__) . ' ' . escapeshellarg($name) . ' 2>&1', $output, $code);
+        $line = trim(implode(' ', $output));
+        $passed = $code === 0 && str_starts_with($line, 'PASS');
+        if (!$passed) $failed++;
+        fwrite(STDOUT, ($passed ? '  ok   ' : '  FAIL ') . $name . ($passed ? '' : ' — ' . substr($line, 0, 400)) . "\n");
+    }
+    fwrite($failed ? STDERR : STDOUT, $failed ? "{$failed} user management check(s) failed.\n" : "All user management checks passed.\n");
+    exit($failed ? 1 : 0);
+}
+
+if (!in_array($scenario, $scenarios, true)) {
+    fwrite(STDERR, "Unknown scenario {$scenario}\n");
+    exit(2);
+}
+
+require_once __DIR__ . '/../includes/init.php';
+
+$testPrefix = 'zz-uitest-' . bin2hex(random_bytes(3));
+$conn->begin_transaction();
+// App code nests savepoints inside this instead of committing it (see db_begin()).
+$GLOBALS['campus_db_outer_transaction'] = true;
+
+$testHash = password_hash(bin2hex(random_bytes(16)), PASSWORD_DEFAULT);
+$insertAdmin = $conn->prepare('INSERT INTO admins (username, password_hash, must_change_password) VALUES (?, ?, 0)');
+$testAdminName = $testPrefix . '-admin';
+$insertAdmin->bind_param('ss', $testAdminName, $testHash);
+$insertAdmin->execute();
+$_SESSION['admin'] = ['id' => (int) $conn->insert_id, 'username' => $testAdminName, 'must_change_password' => 0];
+$insertAdmin->close();
+
+$testUserIds = [];
+$insertUser = $conn->prepare("INSERT INTO users (username, password_hash, first_name, last_name, email, phone, department_course, rfid_number, account_role) VALUES (?, ?, ?, ?, ?, '0000000000', 'Test Department', ?, ?)");
+foreach ([['alpha', 'Alpha', 'student', true], ['bravo', 'Bravo', 'employee', false]] as [$suffix, $first, $role, $hasCard]) {
+    $username = $testPrefix . '-' . $suffix;
+    $email = $username . '@example.test';
+    $rfid = $hasCard ? strtoupper($testPrefix) . '-CARD' : null;
+    $last = 'Tester';
+    $insertUser->bind_param('sssssss', $username, $testHash, $first, $last, $email, $rfid, $role);
+    $insertUser->execute();
+    $testUserIds[$suffix] = (int) $conn->insert_id;
+}
+$insertUser->close();
+
+function test_fetch_user(mysqli $conn, int $id): ?array
+{
+    $stmt = $conn->prepare('SELECT first_name, account_role, year_level, is_banned, is_flagged, flag_note FROM users WHERE id = ?');
+    $stmt->bind_param('i', $id);
+    $stmt->execute();
+    return $stmt->get_result()->fetch_assoc() ?: null;
+}
+
+$testHtml = '';
+$testCheck = static fn(): array => [false, 'scenario did not finish'];
+// Saves end with redirect()'s exit, so verification and rollback happen in a shutdown hook.
+register_shutdown_function(static function () use (&$testCheck, &$testHtml, $conn): void {
+    while (ob_get_level() > 0) $testHtml .= (string) ob_get_clean();
+    try {
+        [$passed, $message] = $testCheck();
+    } catch (Throwable $error) {
+        [$passed, $message] = [false, get_class($error) . ': ' . $error->getMessage()];
+    }
+    $lastError = error_get_last();
+    if ($lastError && in_array($lastError['type'], [E_ERROR, E_PARSE, E_CORE_ERROR, E_COMPILE_ERROR], true)) {
+        [$passed, $message] = [false, 'Fatal: ' . $lastError['message'] . ' line ' . $lastError['line']];
+    }
+    $conn->rollback();
+    fwrite($passed ? STDOUT : STDERR, ($passed ? 'PASS ' : 'FAIL ') . $message . "\n");
+    exit($passed ? 0 : 1);
+});
+
+$alphaName = $testPrefix . '-alpha';
+$bravoName = $testPrefix . '-bravo';
+$shows = static fn(string $needle): bool => str_contains($GLOBALS['testHtml'], $needle);
+$_SERVER['SCRIPT_NAME'] = '/CampusPresense_2.0/admin/users.php';
+$_SERVER['PHP_SELF'] = $_SERVER['SCRIPT_NAME'];
+$_SERVER['REQUEST_METHOD'] = 'GET';
+$_GET = ['q' => $testPrefix];
+$_POST = [];
+$testPost = static function (array $fields) use ($testPrefix): void {
+    $_SERVER['REQUEST_METHOD'] = 'POST';
+    $_GET = [];
+    $_POST = $fields + ['return_query' => 'q=' . $testPrefix];
+};
+
+switch ($scenario) {
+    case 'list_search':
+        $testCheck = static fn() => [$shows($alphaName) && $shows($bravoName) && $shows('Showing 1–2 of 2') && !$shows('id="user-manage-dialog"'), 'search lists both synthetic users'];
+        break;
+    case 'filter_role':
+        $_GET['role'] = 'employee';
+        $testCheck = static fn() => [$shows($bravoName) && !$shows($alphaName), 'role filter keeps only employees'];
+        break;
+    case 'filter_no_rfid':
+        $_GET['status'] = 'no_rfid';
+        $testCheck = static fn() => [$shows($bravoName) && !$shows($alphaName), 'No RFID filter keeps only users without a card'];
+        break;
+    case 'filter_banned':
+        $_GET['status'] = 'banned';
+        $testCheck = static fn() => [$shows('No users found'), 'banned filter is empty for unbanned users'];
+        break;
+    case 'sort_last_scan':
+        $_GET['sort'] = 'last_scan';
+        $testCheck = static fn() => [$shows($alphaName) && $shows($bravoName), 'last-scan sort query runs'];
+        break;
+    case 'sort_newest':
+        $_GET['sort'] = 'newest';
+        $testCheck = static fn() => [$shows($alphaName) && strpos($GLOBALS['testHtml'], $bravoName) < strpos($GLOBALS['testHtml'], $alphaName), 'newest sort lists the later account first'];
+        break;
+    case 'dialog':
+        $_GET['id'] = (string) $testUserIds['alpha'];
+        $testCheck = static fn() => [$shows('id="user-manage-dialog"') && $shows('name="account_role"') && $shows('data-delete-confirm="' . $alphaName . '"') && $shows('id="user-panel-history"'), 'manage dialog renders all three tabs'];
+        break;
+    case 'update_profile':
+        $id = $testUserIds['alpha'];
+        $testPost(['action' => 'update_user', 'user_id' => (string) $id, 'username' => $alphaName, 'first_name' => 'Renamed', 'middle_name' => '', 'last_name' => 'Tester', 'phone' => '0000000000', 'department_course' => 'Test Department', 'rfid_number' => strtoupper($testPrefix) . '-CARD', 'account_role' => 'student', 'year_level' => '3']);
+        $testCheck = static function () use ($conn, $id): array {
+            $user = test_fetch_user($conn, $id);
+            return [$user['first_name'] === 'Renamed' && $user['account_role'] === 'student' && (int) $user['year_level'] === 3, 'profile save updates name, role and year level'];
+        };
+        break;
+    case 'bulk_flag':
+        $ids = array_values($testUserIds);
+        $testPost(['action' => 'bulk_status', 'bulk_op' => 'flag', 'user_ids' => array_map('strval', $ids)]);
+        $testCheck = static function () use ($conn, $ids): array {
+            $flagged = array_sum(array_map(static fn($id) => (int) test_fetch_user($conn, $id)['is_flagged'], $ids));
+            return [$flagged === 2 && str_contains($_SESSION['flash']['ok'] ?? '', '2 users were flagged'), 'bulk action flags every selected user'];
+        };
+        break;
+    case 'set_status':
+        $id = $testUserIds['bravo'];
+        $testPost(['action' => 'set_status', 'user_id' => (string) $id, 'is_banned' => '1', 'is_flagged' => '1', 'flag_note' => 'Needs review']);
+        $testCheck = static function () use ($conn, $id): array {
+            $user = test_fetch_user($conn, $id);
+            return [(int) $user['is_banned'] === 1 && (int) $user['is_flagged'] === 1 && $user['flag_note'] === 'Needs review', 'access tab saves ban, flag and note'];
+        };
+        break;
+    case 'delete_guard':
+        $id = $testUserIds['bravo'];
+        $testPost(['action' => 'delete_user', 'user_id' => (string) $id, 'confirm_username' => 'wrong-name']);
+        $testCheck = static function () use ($conn, $id): array {
+            return [test_fetch_user($conn, $id) !== null && str_contains($_SESSION['flash']['error'] ?? '', 'Type the username'), 'delete is refused without the exact username'];
+        };
+        break;
+}
+
+ob_start();
+require __DIR__ . '/../admin/users.php';

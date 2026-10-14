@@ -1,0 +1,18 @@
+# Fast repeat visits: CSS/JS/images are linked with ?v=<file time>, so a changed file always gets a new
+# address. Browsers may therefore keep a versioned file for a year without ever showing a stale one.
+<IfModule mod_headers.c>
+    <If "%{QUERY_STRING} =~ /(^|&)v=/">
+        Header set Cache-Control "public, max-age=31536000, immutable"
+    </If>
+    <Else>
+        Header set Cache-Control "public, max-age=86400"
+    </Else>
+</IfModule>
+
+# Send text files compressed (style.css shrinks from ~400 KB to ~60 KB).
+<IfModule mod_deflate.c>
+    AddOutputFilterByType DEFLATE text/css text/javascript application/javascript image/svg+xml
+</IfModule>
+
+# The offline scanner's SQLite engine (sql.js).
+AddType application/wasm .wasm

@@ -1,0 +1,104 @@
+<?php
+require_once __DIR__ . '/../includes/init.php';
+
+if (current_admin()) {
+    redirect('dashboard.php');
+}
+
+$error = flash('error');
+$lockSeconds = auth_lock_remaining('admin');
+$lastUsername = (string) ($_SESSION['auth_last_username']['admin'] ?? '');
+$showCaptcha = !empty($_SESSION['captcha_login']['admin']) || captcha_always_for_login();
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    $usernameInput = $_POST['username'] ?? '';
+    $passwordInput = $_POST['password'] ?? '';
+    $username = is_string($usernameInput) ? substr(trim($usernameInput), 0, 50) : '';
+    $password = is_string($passwordInput) ? $passwordInput : '';
+
+    if ($username === '' || $password === '') {
+        flash('error', 'Enter both username and password.');
+        redirect('login.php');
+    }
+
+    $_SESSION['auth_last_username']['admin'] = $username;
+    $guard = auth_guard_status($conn, 'admin', $username);
+    if ($guard['locked']) {
+        flash('error', auth_lock_message($guard, 'admin'));
+        redirect('login.php');
+    }
+    // After 2 wrong passwords the robot check is required. If Cloudflare is unreachable, sign-in still
+    // works: the attempt limits above keep protecting the account.
+    [$humanOk, $humanMessage] = captcha_verify('login_admin', captcha_needed_for_login($guard), true, 0);
+    if (!$humanOk) {
+        $_SESSION['captcha_login']['admin'] = true;
+        flash('error', $humanMessage);
+        redirect('login.php');
+    }
+
+    $stmt = $conn->prepare('SELECT id, username, password_hash, must_change_password, role, is_active FROM admins WHERE username = ? LIMIT 1');
+    $stmt->bind_param('s', $username);
+    $stmt->execute();
+    $admin = $stmt->get_result()->fetch_assoc();
+    $stmt->close();
+
+    if (!$admin || !password_verify($password, $admin['password_hash'])) {
+        record_auth_attempt($conn, 'admin', $username, false);
+        if (captcha_needed_for_login(auth_guard_status($conn, 'admin', $username))) $_SESSION['captcha_login']['admin'] = true;
+        $message = auth_failure_message($conn, 'admin', $username, 'Invalid username or password.');
+        // A staff sign-in pause is worth knowing about: record when one starts.
+        if (auth_guard_status($conn, 'admin', $username)['locked']) {
+            admin_audit_log($conn, 'admin_login_locked', 'admin', $admin ? (int) $admin['id'] : null, ['username' => $username, 'known_account' => (bool) $admin]);
+        }
+        flash('error', $message);
+        redirect('login.php');
+    }
+    unset($_SESSION['auth_last_username']['admin'], $_SESSION['auth_lock_until']['admin'], $_SESSION['captcha_login']['admin']);
+
+    if (empty($admin['is_active'])) {
+        flash('error', 'This staff account has been turned off. Contact an administrator.');
+        redirect('login.php');
+    }
+    // Lockdown (Advanced settings): only Admins may use the staff console.
+    if ($admin['role'] !== 'admin' && lockdown_on($conn, 'lockdown.staff_admins_only')) {
+        flash('error', 'The staff console is limited to Admins right now. Contact an administrator.');
+        redirect('login.php');
+    }
+
+    record_auth_attempt($conn, 'admin', $username, true);
+    session_regenerate_id(true);
+    unset($_SESSION['_csrf_token']);
+    $_SESSION['admin'] = [
+        'id' => (int) $admin['id'],
+        'username' => $admin['username'],
+        'must_change_password' => (int) $admin['must_change_password'],
+        'role' => (string) $admin['role'],
+    ];
+    admin_audit_log($conn, 'admin_login', 'admin', (int) $admin['id'], []);
+
+    redirect('dashboard.php');
+}
+?>
+<?php require_once __DIR__ . '/../includes/auth_layout.php'; auth_page_start('Admin sign in', ['base' => '../', 'portal' => 'admin']); ?>
+<header class="auth-head">
+    <span class="auth-badge"><?php echo auth_icon('shield'); ?>Admin console</span>
+    <h2>Staff sign in</h2>
+    <p>For administrators, security and DRRM staff.</p>
+</header>
+<?php auth_alerts($error); auth_lock_notice($lockSeconds); ?>
+<form class="auth-form" method="post" action="login.php" data-login-loader="Opening the console">
+    <input type="hidden" name="_csrf" value="<?php echo e(csrf_token()); ?>">
+    <div class="auth-field">
+        <label for="username">Admin username</label>
+        <div class="auth-input"><?php echo auth_icon('user'); ?><input id="username" name="username" type="text" maxlength="50" autocomplete="username" autocapitalize="none" spellcheck="false" required <?php echo $lastUsername === '' ? 'autofocus' : ''; ?> value="<?php echo e($lastUsername); ?>" placeholder="Admin username"></div>
+    </div>
+    <div class="auth-field">
+        <label for="password">Password</label>
+        <div class="auth-input"><?php echo auth_icon('lock'); ?><input id="password" name="password" type="password" maxlength="72" autocomplete="current-password" required <?php echo $lastUsername !== '' ? 'autofocus' : ''; ?> placeholder="Your password"></div>
+    </div>
+    <?php echo captcha_fields('login_admin', $showCaptcha); ?>
+<button type="submit" class="auth-submit">Sign in to console <?php echo auth_icon('arrow'); ?></button>
+</form>
+<p class="auth-note"><?php echo auth_icon('shield'); ?>Sign-ins are recorded in the admin audit log. Too many failed attempts lock the account for 15 minutes.</p>
+<?php if (!is_staff_app()): ?><p class="auth-switch">Not staff? <a href="../login.php">Go to the campus sign in</a></p><?php endif; ?>
+<?php auth_page_end('../'); ?>

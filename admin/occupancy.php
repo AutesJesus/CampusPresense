@@ -1,0 +1,478 @@
+<?php
+require_once __DIR__ . '/../includes/init.php';
+require_admin();
+require_permission('occupancy.view');
+
+$adminId = (int) current_admin()['id'];
+$canSetup = admin_can('map.manage');
+$buildings = occupancy_buildings($conn);
+
+// ---------- live data for the page script ----------
+if (isset($_GET['data'])) {
+    header('Content-Type: application/json');
+    header('Cache-Control: no-store');
+    $snapshot = occupancy_snapshot($conn, $buildings);
+    echo json_encode(['snapshot' => $snapshot, 'readers' => occupancy_readers($conn, $buildings), 'emergency' => safety_emergency($conn)['active']], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT);
+    exit;
+}
+
+// ---------- roll call export ----------
+if (($_GET['export'] ?? '') === 'csv') {
+    $snapshot = occupancy_snapshot($conn, $buildings);
+    $names = array_column($buildings, 'name', 'id');
+    admin_audit_log($conn, 'occupancy_roll_call_exported', 'campus_building', null, ['people' => $snapshot['total']]);
+    header('Content-Type: text/csv; charset=utf-8');
+    header('Content-Disposition: attachment; filename="on-campus-roll-call-' . date('Y-m-d-Hi') . '.csv"');
+    $out = fopen('php://output', 'w');
+    fputcsv($out, ['Name', 'Username', 'Student / employee number', 'Role', 'Department / course', 'Where', 'Last scan', 'Reader']);
+    foreach ($snapshot['people'] as $person) {
+        fputcsv($out, [$person['name'], $person['username'], $person['idNumber'], $person['role'], $person['department'], $person['buildingId'] ? ($names[$person['buildingId']] ?? 'Building') : 'On the grounds', date('Y-m-d H:i', strtotime($person['seenAt'])), $person['reader']]);
+    }
+    fclose($out);
+    exit;
+}
+
+// ---------- setting up buildings (JSON replies) ----------
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    require_permission('map.manage', true);
+    header('Content-Type: application/json');
+    $reply = static function (array $data, int $status = 200): void {
+        http_response_code($status);
+        echo json_encode($data + ['ok' => $status < 400], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT);
+        exit;
+    };
+    $action = $_POST['action'] ?? '';
+    $id = (int) ($_POST['id'] ?? 0);
+    $existing = $id ? (array_values(array_filter($buildings, static fn($b) => $b['id'] === $id))[0] ?? null) : null;
+    if ($id && !$existing) $reply(['message' => 'That building no longer exists. Reload the page.'], 404);
+
+    if ($action === 'save_building') {
+        [$data, $error] = occupancy_building_input($_POST);
+        if ($error) $reply(['message' => $error], 422);
+        // A reader can only be the door of one building.
+        foreach ($buildings as $other) {
+            if ($other['id'] === $id) continue;
+            $taken = array_intersect(array_map('mb_strtolower', $data['readers']), array_map('mb_strtolower', $other['readers']));
+            if ($taken) $reply(['message' => '"' . $data['readers'][array_key_first($taken)] . "\" is already a reader for {$other['name']}."], 422);
+        }
+        $readers = json_encode($data['readers'], JSON_UNESCAPED_UNICODE);
+        $polygon = json_encode($data['polygon']);
+        if ($existing) {
+            $stmt = $conn->prepare('UPDATE campus_buildings SET name = ?, capacity = ?, readers_json = ?, polygon_geojson = ?, updated_by_admin_id = ? WHERE id = ?');
+            $stmt->bind_param('sissii', $data['name'], $data['capacity'], $readers, $polygon, $adminId, $id);
+        } else {
+            $stmt = $conn->prepare('INSERT INTO campus_buildings (name, capacity, readers_json, polygon_geojson, updated_by_admin_id) VALUES (?, ?, ?, ?, ?)');
+            $stmt->bind_param('sissi', $data['name'], $data['capacity'], $readers, $polygon, $adminId);
+        }
+        $stmt->execute();
+        $savedId = $existing ? $id : (int) $conn->insert_id;
+        $stmt->close();
+        admin_audit_log($conn, 'occupancy_building_saved', 'campus_building', $savedId, ['name' => $data['name'], 'capacity' => $data['capacity'], 'readers' => implode(', ', $data['readers']) ?: 'none']);
+        $reply(['buildings' => occupancy_buildings($conn), 'savedId' => $savedId]);
+    }
+    if ($action === 'delete_building' && $existing) {
+        $stmt = $conn->prepare('DELETE FROM campus_buildings WHERE id = ?');
+        $stmt->bind_param('i', $id);
+        $stmt->execute();
+        $stmt->close();
+        admin_audit_log($conn, 'occupancy_building_deleted', 'campus_building', $id, ['name' => $existing['name']]);
+        $reply(['buildings' => occupancy_buildings($conn)]);
+    }
+    $reply(['message' => 'Unknown action.'], 400);
+}
+
+$setup = $conn->query('SELECT boundary_geojson, osm_features_geojson FROM campus_geofences WHERE id = 1')->fetch_assoc() ?: [];
+$fence = !empty($setup['boundary_geojson']) ? json_decode($setup['boundary_geojson'], true) : null;
+$osmBuildings = [];
+foreach ((json_decode((string) ($setup['osm_features_geojson'] ?? ''), true)['features'] ?? []) as $feature) {
+    if (!empty($feature['properties']['building']) && ($feature['geometry']['type'] ?? '') === 'Polygon') {
+        $osmBuildings[] = ['name' => (string) ($feature['properties']['name'] ?? ''), 'polygon' => $feature['geometry']];
+    }
+}
+$snapshot = occupancy_snapshot($conn, $buildings);
+$readers = occupancy_readers($conn, $buildings);
+$emergency = safety_emergency($conn);
+$jsonFlags = JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
+
+$activeNav = 'occupancy';
+$pageTitle = 'Occupancy | Campus Presense';
+$pageHeading = 'Occupancy';
+// The map library's stylesheet goes in <head>, so the map never shows unstyled while loading.
+$layoutHead = page_head_leaflet('../', false);
+require __DIR__ . '/../includes/admin_layout_start.php';
+$svg = static fn(string $paths): string => '<svg viewBox="0 0 24 24" aria-hidden="true">' . $paths . '</svg>';
+?>
+<div class="dashboard-head">
+    <div><h2>Building occupancy</h2><p class="page-subtitle">Who is on campus right now, and in which building</p></div>
+    <div class="dashboard-head-actions">
+        <span class="occ-live" data-occ-live><span class="live-dot" aria-hidden="true"></span><span data-occ-updated>Live</span></span>
+        <a class="btn btn-outline" href="occupancy.php?export=csv" data-native><?php echo $svg('<path d="M12 3v12m0 0-4.5-4.5M12 15l4.5-4.5M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/>'); ?>Roll call CSV</a>
+        <?php if ($canSetup): ?><button type="button" class="btn-outline" data-occ-setup aria-pressed="false"><?php echo $svg('<path d="M4 21V5a1 1 0 0 1 1-1h9a1 1 0 0 1 1 1v16M15 10h4a1 1 0 0 1 1 1v10M2.5 21h19M8 8h3M8 12h3"/>'); ?><span>Set up buildings</span></button><?php endif; ?>
+    </div>
+</div>
+<?php if ($emergency['active']): ?><div class="alert alert-error occ-emergency" role="alert"><strong>Emergency mode is on.</strong> Use <strong>Roll call</strong> to see everyone still on campus and where they were last seen.</div><?php endif; ?>
+
+<section class="history-stats occ-stats" aria-label="Right now">
+    <div class="history-stat"><span class="history-stat-icon tone-info" aria-hidden="true"><?php echo $svg('<path d="M16 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2m6-10a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm12 10v-2a4 4 0 0 0-3-3.9m-1-12a4 4 0 0 1 0 7.8"/>'); ?></span><div><small>On campus now</small><strong data-occ-total><?php echo $snapshot['total']; ?></strong><em data-occ-roles><?php echo $snapshot['byRole']['Student']; ?> students · <?php echo $snapshot['byRole']['Employee']; ?> employees</em><em class="occ-phones" title="People who turned on Count me on campus in the phone app, heard in the last <?php echo PRESENCE_WINDOW_MINUTES; ?> minutes. Anonymous: a total only.">📱 <b data-occ-phones><?php echo (int) $snapshot['phones']; ?></b> phones on campus (app)</em></div></div>
+    <div class="history-stat"><span class="history-stat-icon tone-ok" aria-hidden="true"><?php echo $svg('<path d="M4 21V5a1 1 0 0 1 1-1h9a1 1 0 0 1 1 1v16M15 10h4a1 1 0 0 1 1 1v10M2.5 21h19M8 8h3M8 12h3M8 16h3"/>'); ?></span><div><small>Inside buildings</small><strong data-occ-in><?php echo $snapshot['inBuildings']; ?></strong><em><?php echo count($buildings); ?> building<?php echo count($buildings) === 1 ? '' : 's'; ?> set up</em></div></div>
+    <div class="history-stat"><span class="history-stat-icon tone-warn" aria-hidden="true"><?php echo $svg('<path d="M3 20h18M6 20v-4a6 6 0 0 1 12 0v4M12 4v3M5 8l2 2M19 8l-2 2"/>'); ?></span><div><small>On the grounds</small><strong data-occ-grounds><?php echo $snapshot['grounds']; ?></strong><em>Entered campus, not in a building</em></div></div>
+    <div class="history-stat"><span class="history-stat-icon tone-danger" aria-hidden="true"><?php echo $svg('<path d="M12 4 21 20H3L12 4Zm0 6v4.5m0 2.5v.5"/>'); ?></span><div><small>Over capacity</small><strong data-occ-over><?php echo $snapshot['overCapacity']; ?></strong><em>Buildings above their limit</em></div></div>
+</section>
+
+<div class="occ-layout">
+    <section class="card geo-map-card occ-map-card">
+        <div class="geo-map-toolbar">
+            <span class="geo-map-message" data-occ-message><?php echo $osmBuildings || $buildings ? 'Buildings are coloured by how full they are. Click one for details.' : 'Load buildings and roads in the Map Manager first, then set up buildings here.'; ?></span>
+        </div>
+        <div class="occ-map-stage">
+            <div id="occ-map" class="campus-map geo-map occ-map" role="application" aria-label="Building occupancy map"></div>
+            <div class="occ-legend" aria-label="Legend">
+                <span><i style="--c:#8f98a3"></i>Empty</span><span><i style="--c:#1f8a4c"></i>Under 50%</span><span><i style="--c:#c98500"></i>50–80%</span><span><i style="--c:#e2531e"></i>80–100%</span><span><i style="--c:#b3261e"></i>Over</span><span><i style="--c:#2f5fd0"></i>No limit set</span>
+            </div>
+        </div>
+    </section>
+
+    <aside class="card occ-side">
+        <div class="occ-tabs" role="tablist" aria-label="Occupancy details">
+            <button type="button" role="tab" id="occ-tab-buildings" aria-controls="occ-panel-buildings" aria-selected="true">Buildings</button>
+            <button type="button" role="tab" id="occ-tab-people" aria-controls="occ-panel-people" aria-selected="false">Roll call <span class="tab-count" data-occ-people-count><?php echo $snapshot['total']; ?></span></button>
+            <button type="button" role="tab" id="occ-tab-readers" aria-controls="occ-panel-readers" aria-selected="false">Readers</button>
+        </div>
+        <div role="tabpanel" id="occ-panel-buildings" aria-labelledby="occ-tab-buildings" class="occ-panel">
+            <ul class="occ-buildings" data-occ-buildings></ul>
+        </div>
+        <div role="tabpanel" id="occ-panel-people" aria-labelledby="occ-tab-people" class="occ-panel" hidden>
+            <div class="occ-people-tools">
+                <div class="history-search"><?php echo $svg('<circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 5 5"/>'); ?><label class="visually-hidden" for="occ-search">Search people</label><input id="occ-search" type="search" placeholder="Name, student number or course" data-occ-search autocomplete="off"></div>
+                <div class="occ-filter-row">
+                    <label class="visually-hidden" for="occ-where">Where</label>
+                    <select id="occ-where" data-occ-where><option value="">Everywhere</option><option value="grounds">On the grounds</option></select>
+                    <div class="ca-segment" role="radiogroup" aria-label="Role">
+                        <label><input type="radio" name="occ_role" value="" checked><span>All</span></label>
+                        <label><input type="radio" name="occ_role" value="Student"><span>Students</span></label>
+                        <label><input type="radio" name="occ_role" value="Employee"><span>Employees</span></label>
+                    </div>
+                </div>
+            </div>
+            <ul class="occ-people" data-occ-people></ul>
+        </div>
+        <div role="tabpanel" id="occ-panel-readers" aria-labelledby="occ-tab-readers" class="occ-panel" hidden>
+            <p class="occ-panel-note">Readers not assigned to a building count as campus gates. <?php echo $canSetup ? 'Assign readers to a building with <strong>Set up buildings</strong>.' : ''; ?></p>
+            <ul class="occ-readers" data-occ-readers></ul>
+        </div>
+    </aside>
+</div>
+
+<section class="card occ-chart-card" aria-labelledby="occ-chart-title">
+    <header class="occ-chart-head"><h3 id="occ-chart-title">On campus today</h3><small class="muted" data-occ-peak></small></header>
+    <div class="occ-chart" data-occ-chart></div>
+</section>
+
+<?php if ($canSetup): ?>
+<dialog class="report-sheet occ-dialog" id="occ-building-dialog" aria-labelledby="occ-dialog-title">
+    <form class="occ-dialog-form" data-occ-form>
+        <input type="hidden" name="id" value="0">
+        <input type="hidden" name="polygon" value="">
+        <header class="report-sheet-head">
+            <span class="occ-dialog-icon" aria-hidden="true"><?php echo $svg('<path d="M4 21V5a1 1 0 0 1 1-1h9a1 1 0 0 1 1 1v16M15 10h4a1 1 0 0 1 1 1v10M2.5 21h19M8 8h3M8 12h3M8 16h3"/>'); ?></span>
+            <div class="report-sheet-title"><h2 id="occ-dialog-title">Set up building</h2><p>Occupancy counts people who scan in at this building's door readers.</p></div>
+            <button type="button" class="user-manage-close" data-dialog-close aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+        </header>
+        <div class="report-sheet-body">
+            <div class="settings-fields">
+                <div><label for="occ-name">Name</label><input id="occ-name" name="name" maxlength="100" required placeholder="e.g. IT Building"></div>
+                <div><label for="occ-capacity">Capacity <span class="settings-optional">people</span></label><input id="occ-capacity" name="capacity" type="number" min="0" max="100000" placeholder="0 = no limit"></div>
+            </div>
+            <fieldset class="occ-reader-pick">
+                <legend>Door readers <small>Scans at these readers count as going in or out of this building</small></legend>
+                <div data-occ-reader-options></div>
+                <div class="occ-reader-add"><label class="visually-hidden" for="occ-new-reader">Add a reader name</label><input id="occ-new-reader" placeholder="Add a reader name, e.g. IT Building Door" data-occ-new-reader><button type="button" class="btn-outline btn-sm" data-occ-add-reader>Add</button></div>
+                <p class="occ-reader-hint">Use the same name as the <strong>Reader location</strong> on the RFID scanner at that door. A building with no readers stays at 0.</p>
+            </fieldset>
+            <p class="occ-dialog-error" data-occ-error hidden></p>
+        </div>
+        <footer class="report-sheet-foot">
+            <button type="button" class="btn-outline is-danger-text" data-occ-delete hidden>Remove building</button>
+            <div class="report-sheet-actions"><button type="button" class="btn-outline" data-dialog-close>Cancel</button><button type="submit">Save building</button></div>
+        </footer>
+    </form>
+</dialog>
+<?php endif; ?>
+
+<script src="../assets/vendor/leaflet/leaflet.js"></script>
+<script>
+(() => {
+    const mapBox = document.getElementById('occ-map');
+    if (!mapBox) return;
+    const fence = <?php echo json_encode($fence, $jsonFlags); ?>;
+    const osmBuildings = <?php echo json_encode($osmBuildings, $jsonFlags); ?>;
+    let buildings = <?php echo json_encode($buildings, $jsonFlags); ?>;
+    let snapshot = <?php echo json_encode($snapshot, $jsonFlags); ?>;
+    let readers = <?php echo json_encode($readers, $jsonFlags); ?>;
+    const canSetup = <?php echo $canSetup ? 'true' : 'false'; ?>;
+    const csrf = document.querySelector('meta[name="csrf-token"]').content;
+    const $ = (selector, root = document) => root.querySelector(selector);
+    const esc = (text) => String(text ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    const say = (text) => { $('[data-occ-message]').textContent = text; };
+    const ago = (iso) => {
+        const seconds = Math.max(0, (Date.now() - new Date(iso).getTime()) / 1000);
+        if (seconds < 60) return 'just now';
+        if (seconds < 3600) return `${Math.floor(seconds / 60)} min ago`;
+        return new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+    };
+    // Colour by how full a building is (blue when no limit is set).
+    const level = (count, capacity) => {
+        if (!count) return { color: '#8f98a3', label: 'Empty' };
+        if (!capacity) return { color: '#2f5fd0', label: 'No limit set' };
+        const ratio = count / capacity;
+        if (ratio > 1) return { color: '#b3261e', label: 'Over capacity' };
+        if (ratio >= .8) return { color: '#e2531e', label: 'Nearly full' };
+        if (ratio >= .5) return { color: '#c98500', label: 'Busy' };
+        return { color: '#1f8a4c', label: 'Room to spare' };
+    };
+    const nameOf = (id) => (buildings.find((b) => b.id === id) || {}).name || 'Building';
+
+    // ---------- map ----------
+    if (!window.L) { say('The map could not load (no internet?). The lists still work.'); }
+    const map = window.L ? L.map(mapBox, { zoomControl: true }) : null;
+    let buildingLayer = null, osmLayer = null, setupMode = false;
+    if (map) {
+        L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 20, maxNativeZoom: 19, attribution: '&copy; OpenStreetMap contributors' }).addTo(map);
+        if (fence) L.geoJSON(fence, { style: { color: '#b85f66', weight: 2.5, fillOpacity: 0.05, interactive: false } }).addTo(map);
+        osmLayer = L.layerGroup().addTo(map);
+        buildingLayer = L.layerGroup().addTo(map);
+        const all = [fence, ...osmBuildings.map((b) => b.polygon), ...buildings.map((b) => b.polygon)].filter(Boolean);
+        if (all.length) map.fitBounds(L.geoJSON({ type: 'FeatureCollection', features: all.map((g) => ({ type: 'Feature', geometry: g, properties: {} })) }).getBounds(), { padding: [20, 20] });
+        else map.setView([12.8797, 121.774], 5);
+    }
+    const centroid = (polygon) => { const ring = polygon.coordinates[0]; return ring.reduce((sum, [lng, lat]) => [sum[0] + lat / ring.length, sum[1] + lng / ring.length], [0, 0]); };
+    // An OSM outline that is already set up as a building (same spot) isn't drawn twice.
+    const isSetUp = (polygon) => { const [lat, lng] = centroid(polygon); return buildings.some((b) => { const [blat, blng] = centroid(b.polygon); return Math.abs(blat - lat) < 0.00004 && Math.abs(blng - lng) < 0.00004; }); };
+
+    function drawMap() {
+        if (!map) return;
+        osmLayer.clearLayers();
+        buildingLayer.clearLayers();
+        osmBuildings.forEach((item) => {
+            if (isSetUp(item.polygon)) return;
+            const layer = L.geoJSON(item.polygon, { style: { color: '#8f98a3', weight: 1, dashArray: setupMode ? '4 3' : null, fillColor: '#c9ced4', fillOpacity: setupMode ? 0.45 : 0.18 }, interactive: setupMode });
+            if (setupMode) {
+                layer.bindTooltip(`${esc(item.name || 'Unnamed building')} · click to set up`, { sticky: true });
+                layer.on('click', () => openSetup({ id: 0, name: item.name, capacity: 0, readers: [], polygon: item.polygon }));
+            }
+            layer.addTo(osmLayer);
+        });
+        buildings.forEach((building) => {
+            const count = snapshot.byBuilding[building.id] || 0;
+            const { color, label } = level(count, building.capacity);
+            const layer = L.geoJSON(building.polygon, { style: { color, weight: 2.5, fillColor: color, fillOpacity: count ? 0.55 : 0.22 } });
+            layer.bindTooltip(`<strong>${esc(building.name)}</strong><br>${count}${building.capacity ? ` / ${building.capacity}` : ''} people · ${label}`, { sticky: true });
+            layer.on('click', () => setupMode ? openSetup(building) : focusBuilding(building.id));
+            layer.addTo(buildingLayer);
+            const [lat, lng] = centroid(building.polygon);
+            L.marker([lat, lng], { interactive: false, icon: L.divIcon({ className: 'occ-label', html: `<span style="--c:${color}">${count}</span>`, iconSize: null }) }).addTo(buildingLayer);
+        });
+    }
+    function focusBuilding(id) {
+        const building = buildings.find((b) => b.id === id);
+        if (!building || !map) return;
+        map.flyToBounds(L.geoJSON(building.polygon).getBounds(), { padding: [80, 80], maxZoom: 19, duration: 0.6 });
+        document.querySelectorAll('[data-building-row]').forEach((row) => row.classList.toggle('is-focused', Number(row.dataset.buildingRow) === id));
+        const count = snapshot.byBuilding[id] || 0;
+        say(`${building.name}: ${count}${building.capacity ? ` of ${building.capacity}` : ''} people inside. ${count ? 'See them in Roll call.' : ''}`);
+    }
+
+    // ---------- lists ----------
+    function renderTiles() {
+        $('[data-occ-total]').textContent = snapshot.total;
+        $('[data-occ-roles]').textContent = `${snapshot.byRole.Student} students · ${snapshot.byRole.Employee} employees`;
+        $('[data-occ-in]').textContent = snapshot.inBuildings;
+        $('[data-occ-grounds]').textContent = snapshot.grounds;
+        $('[data-occ-over]').textContent = snapshot.overCapacity;
+        if ($('[data-occ-phones]')) $('[data-occ-phones]').textContent = snapshot.phones ?? 0;
+        $('[data-occ-people-count]').textContent = snapshot.total;
+        $('[data-occ-updated]').textContent = `Live · ${new Date(snapshot.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`;
+    }
+    function renderBuildings() {
+        const list = $('[data-occ-buildings]');
+        if (!buildings.length) {
+            list.innerHTML = `<li class="occ-empty"><strong>No buildings set up yet</strong><span>${canSetup ? 'Click <b>Set up buildings</b>, then click a building on the map.' : 'Ask an administrator or DRRM to set up buildings.'}</span></li>`;
+            return;
+        }
+        const rows = buildings.map((b) => ({ ...b, count: snapshot.byBuilding[b.id] || 0 })).sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+        list.innerHTML = rows.map((b) => {
+            const { color, label } = level(b.count, b.capacity);
+            const width = b.capacity ? Math.min(100, Math.round(b.count / b.capacity * 100)) : (b.count ? 100 : 0);
+            return `<li><button type="button" class="occ-building" data-building-row="${b.id}" style="--c:${color}">
+                <span class="occ-building-main"><strong>${esc(b.name)}</strong><small>${label}${b.readers.length ? '' : ' · no door readers yet'}</small></span>
+                <span class="occ-building-count"><b>${b.count}</b>${b.capacity ? `<small>/ ${b.capacity}</small>` : ''}</span>
+                <span class="occ-bar" aria-hidden="true"><i style="width:${width}%"></i></span></button></li>`;
+        }).join('');
+        list.querySelectorAll('[data-building-row]').forEach((row) => row.addEventListener('click', () => {
+            focusBuilding(Number(row.dataset.buildingRow));
+            const where = $('[data-occ-where]');
+            where.value = row.dataset.buildingRow;
+            renderPeople();
+        }));
+        // The roll call filter lists the buildings too.
+        const where = $('[data-occ-where]'), chosen = where.value;
+        where.innerHTML = '<option value="">Everywhere</option><option value="grounds">On the grounds</option>' + buildings.map((b) => `<option value="${b.id}">${esc(b.name)}</option>`).join('');
+        where.value = chosen;
+    }
+    function renderPeople() {
+        const q = $('[data-occ-search]').value.toLowerCase().trim();
+        const where = $('[data-occ-where]').value;
+        const role = $('input[name="occ_role"]:checked').value;
+        const shown = snapshot.people.filter((p) => (!role || p.role === role)
+            && (!where || (where === 'grounds' ? p.buildingId === null : p.buildingId === Number(where)))
+            && (!q || `${p.name} ${p.username} ${p.idNumber} ${p.department}`.toLowerCase().includes(q)));
+        const list = $('[data-occ-people]');
+        if (!shown.length) { list.innerHTML = `<li class="occ-empty"><strong>${snapshot.people.length ? 'Nobody matches' : 'Nobody is on campus right now'}</strong></li>`; return; }
+        list.innerHTML = shown.slice(0, 300).map((p) => {
+            const initials = p.name.split(/\s+/).map((part) => part[0] || '').join('').slice(0, 2).toUpperCase();
+            return `<li class="occ-person"><span class="occ-avatar is-${p.role.toLowerCase()}">${esc(initials)}</span>
+                <span class="occ-person-main"><strong>${esc(p.name)}</strong><small>${p.idNumber ? `${esc(p.idNumber)} · ` : ''}${esc(p.role)}${p.department ? ` · ${esc(p.department)}` : ''}</small></span>
+                <span class="occ-person-where"><b class="${p.buildingId ? 'is-building' : ''}">${esc(p.buildingId ? nameOf(p.buildingId) : 'On the grounds')}</b><small>${ago(p.seenAt)} · ${esc(p.reader)}</small></span></li>`;
+        }).join('') + (shown.length > 300 ? `<li class="occ-empty"><span>Showing 300 of ${shown.length}. Search or filter to narrow down, or export the CSV.</span></li>` : '');
+    }
+    function renderReaders() {
+        const list = $('[data-occ-readers]');
+        if (!readers.length) { list.innerHTML = '<li class="occ-empty"><strong>No scans yet</strong></li>'; return; }
+        list.innerHTML = readers.map((r) => `<li class="occ-reader"><span class="occ-reader-kind is-${r.kind}">${r.kind === 'gate' ? 'Gate' : 'Door'}</span>
+            <span class="occ-person-main"><strong>${esc(r.name)}</strong><small>${r.kind === 'gate' ? 'Campus entry and exit' : esc(r.buildingName)}</small></span>
+            <span class="occ-reader-counts"><b>${r.entriesToday}</b> in · <b>${r.exitsToday}</b> out<small>today</small></span></li>`).join('');
+    }
+    function renderChart() {
+        const hours = snapshot.hourly;
+        const peak = Math.max(1, ...hours);
+        const peakHour = hours.indexOf(Math.max(...hours));
+        const label = (h) => new Date(2000, 0, 1, h).toLocaleTimeString([], { hour: 'numeric' });
+        $('[data-occ-peak]').textContent = Math.max(...hours) ? `Peak ${Math.max(...hours)} people around ${label(peakHour)}` : 'No one has been on campus yet today';
+        $('[data-occ-chart]').innerHTML = Array.from({ length: 24 }, (_, h) => {
+            const value = hours[h];
+            const future = value === undefined;
+            return `<div class="occ-col${future ? ' is-future' : ''}${h === hours.length - 1 ? ' is-now' : ''}" title="${label(h)}: ${future ? '—' : `${value} on campus`}">
+                <span class="occ-col-bar" style="height:${future ? 0 : Math.max(value ? 4 : 0, value / peak * 100)}%"><b>${future || !value ? '' : value}</b></span><small>${h % 3 === 0 ? label(h) : ''}</small></div>`;
+        }).join('');
+    }
+    function renderAll() { renderTiles(); renderBuildings(); renderPeople(); renderReaders(); renderChart(); drawMap(); }
+    ['input', 'change'].forEach((type) => document.querySelector('#occ-panel-people').addEventListener(type, renderPeople));
+
+    // ---------- tabs ----------
+    const tabs = [...document.querySelectorAll('.occ-tabs [role="tab"]')];
+    tabs.forEach((tab) => tab.addEventListener('click', () => tabs.forEach((other) => {
+        other.setAttribute('aria-selected', String(other === tab));
+        document.getElementById(other.getAttribute('aria-controls')).hidden = other !== tab;
+    })));
+
+    // ---------- live updates every 20 seconds (paused while the tab is hidden) ----------
+    async function refresh() {
+        if (document.hidden || !document.body.contains(mapBox)) return;
+        try {
+            const response = await fetch('occupancy.php?data=1', { credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json' } });
+            if (!response.ok) return;
+            const data = await response.json();
+            snapshot = data.snapshot;
+            readers = data.readers;
+            renderAll();
+        } catch (_) { /* offline for a moment: try again next time */ }
+    }
+    if (window.campusOccTimer) clearInterval(window.campusOccTimer);
+    window.campusOccTimer = setInterval(refresh, 20000);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
+
+    // ---------- setting up buildings ----------
+    const setupButton = $('[data-occ-setup]');
+    const dialog = document.getElementById('occ-building-dialog');
+    function openSetup(building) {
+        if (!dialog) return;
+        const form = $('[data-occ-form]', dialog);
+        form.reset();
+        form.elements.id.value = building.id || 0;
+        form.elements.polygon.value = JSON.stringify(building.polygon);
+        form.elements.name.value = building.name || '';
+        form.elements.capacity.value = building.capacity || '';
+        $('#occ-dialog-title').textContent = building.id ? `Edit ${building.name}` : 'Set up building';
+        $('[data-occ-delete]', dialog).hidden = !building.id;
+        $('[data-occ-error]', dialog).hidden = true;
+        const chosen = new Set((building.readers || []).map((r) => r.toLowerCase()));
+        const options = [...new Map([...readers.map((r) => r.name), ...(building.readers || [])].map((name) => [name.toLowerCase(), name])).values()];
+        $('[data-occ-reader-options]', dialog).innerHTML = options.length ? options.map((name) => {
+            const owner = readers.find((r) => r.name.toLowerCase() === name.toLowerCase() && r.buildingId && r.buildingId !== building.id);
+            return `<label class="occ-reader-option${owner ? ' is-taken' : ''}"><input type="checkbox" name="readers[]" value="${esc(name)}" ${chosen.has(name.toLowerCase()) ? 'checked' : ''} ${owner ? 'disabled' : ''}>
+                <span><strong>${esc(name)}</strong><small>${owner ? `Used by ${esc(owner.buildingName)}` : (readers.find((r) => r.name === name)?.kind === 'gate' ? 'Currently a campus gate' : 'This building')}</small></span></label>`;
+        }).join('') : '<p class="occ-reader-hint">No readers have scanned yet. Add the reader name below.</p>';
+        dialog.showModal();
+        form.elements.name.focus();
+    }
+    if (dialog) {
+        const form = $('[data-occ-form]', dialog);
+        dialog.querySelectorAll('[data-dialog-close]').forEach((button) => button.addEventListener('click', () => dialog.close()));
+        dialog.addEventListener('click', (event) => { if (event.target === dialog) dialog.close(); });
+        $('[data-occ-add-reader]', dialog).addEventListener('click', () => {
+            const input = $('[data-occ-new-reader]', dialog);
+            const name = input.value.trim();
+            if (!name) return;
+            const label = document.createElement('label');
+            label.className = 'occ-reader-option';
+            label.innerHTML = `<input type="checkbox" name="readers[]" value="${esc(name)}" checked><span><strong>${esc(name)}</strong><small>New reader</small></span>`;
+            const box = $('[data-occ-reader-options]', dialog);
+            if (box.querySelector('p')) box.innerHTML = '';
+            box.appendChild(label);
+            input.value = '';
+        });
+        $('[data-occ-new-reader]', dialog).addEventListener('keydown', (event) => { if (event.key === 'Enter') { event.preventDefault(); $('[data-occ-add-reader]', dialog).click(); } });
+        const send = async (body) => {
+            body.append('_csrf', csrf);
+            const response = await fetch('occupancy.php', { method: 'POST', body, credentials: 'same-origin', headers: { Accept: 'application/json' } });
+            const data = await response.json().catch(() => ({ ok: false, message: 'The server did not answer. Try again.' }));
+            if (!data.ok) throw new Error(data.message || 'Could not save.');
+            return data;
+        };
+        form.addEventListener('submit', async (event) => {
+            event.preventDefault();
+            const body = new FormData(form);
+            body.append('action', 'save_building');
+            try {
+                const data = await send(body);
+                buildings = data.buildings;
+                dialog.close();
+                say(`Saved ${form.elements.name.value}.`);
+                await refresh();
+                renderAll();
+            } catch (error) {
+                const box = $('[data-occ-error]', dialog);
+                box.textContent = error.message;
+                box.hidden = false;
+            }
+        });
+        const removeButton = $('[data-occ-delete]', dialog);
+        let armed = false;
+        removeButton.addEventListener('click', async () => {
+            if (!armed) { armed = true; removeButton.textContent = 'Click again to remove'; setTimeout(() => { armed = false; removeButton.textContent = 'Remove building'; }, 3500); return; }
+            const body = new FormData();
+            body.append('action', 'delete_building');
+            body.append('id', form.elements.id.value);
+            try {
+                const data = await send(body);
+                buildings = data.buildings;
+                dialog.close();
+                say('Building removed.');
+                await refresh();
+                renderAll();
+            } catch (error) { say(error.message); }
+        });
+    }
+    if (setupButton) setupButton.addEventListener('click', () => {
+        setupMode = !setupMode;
+        setupButton.setAttribute('aria-pressed', String(setupMode));
+        setupButton.querySelector('span').textContent = setupMode ? 'Done setting up' : 'Set up buildings';
+        mapBox.classList.toggle('is-setup', setupMode);
+        say(setupMode ? (osmBuildings.length ? 'Click a grey building to set it up, or a coloured one to edit it.' : 'Load buildings and roads in the Map Manager first.') : 'Buildings are coloured by how full they are. Click one for details.');
+        drawMap();
+    });
+
+    renderAll();
+})();
+</script>
+<?php require __DIR__ . '/../includes/admin_layout_end.php'; ?>

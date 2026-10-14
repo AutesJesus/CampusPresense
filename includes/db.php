@@ -1,0 +1,633 @@
+<?php
+    $dbHost = getenv('CAMPUSPRESENSE_DB_HOST') ?: '127.0.0.1';
+    $dbUser = getenv('CAMPUSPRESENSE_DB_USER') ?: 'root';
+    $dbPass = getenv('CAMPUSPRESENSE_DB_PASSWORD') ?: '';
+    $dbName = getenv('CAMPUSPRESENSE_DB_NAME') ?: 'campus_presense';
+
+mysqli_report(MYSQLI_REPORT_ERROR | MYSQLI_REPORT_STRICT);
+
+try {
+    $conn = new mysqli($dbHost, $dbUser, $dbPass);
+    $conn->set_charset('utf8mb4');
+    $conn->query("CREATE DATABASE IF NOT EXISTS `{$dbName}` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci");
+    $conn->select_db($dbName);
+
+    // MySQL writes every timestamp (CURRENT_TIMESTAMP / NOW()), so PHP must use the same clock;
+    // otherwise PHP-built date ranges miss rows (e.g. "today" ends before today's scans begin).
+    // CAMPUSPRESENSE_TIMEZONE (e.g. "Asia/Manila") wins when set; otherwise follow MySQL's current offset.
+    $appTimezone = getenv('CAMPUSPRESENSE_TIMEZONE') ?: '';
+    if (!in_array($appTimezone, timezone_identifiers_list(), true)) {
+        $offsetMinutes = (int) round((int) $conn->query('SELECT TIMESTAMPDIFF(MINUTE, UTC_TIMESTAMP(), NOW()) AS offset_minutes')->fetch_assoc()['offset_minutes'] / 15) * 15;
+        // Etc/GMT names use inverted signs: UTC+8 is "Etc/GMT-8".
+        $appTimezone = $offsetMinutes === 0 ? 'UTC'
+            : ($offsetMinutes % 60 === 0 ? 'Etc/GMT' . ($offsetMinutes > 0 ? '-' : '+') . abs($offsetMinutes / 60) : (timezone_name_from_abbr('', $offsetMinutes * 60, 0) ?: 'UTC'));
+    }
+    date_default_timezone_set($appTimezone);
+
+    $conn->query("
+        CREATE TABLE IF NOT EXISTS admins (
+            id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+            username VARCHAR(50) NOT NULL UNIQUE,
+            password_hash VARCHAR(255) NOT NULL,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        ) ENGINE=InnoDB
+    ");
+
+    $conn->query("
+        CREATE TABLE IF NOT EXISTS users (
+            id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+            username VARCHAR(50) NOT NULL UNIQUE,
+            password_hash VARCHAR(255) NOT NULL,
+            first_name VARCHAR(80) NOT NULL,
+            last_name VARCHAR(80) NOT NULL,
+            middle_name VARCHAR(80) NULL,
+            has_middle_name TINYINT(1) NOT NULL DEFAULT 1,
+            email VARCHAR(120) NOT NULL UNIQUE,
+            phone VARCHAR(30) NOT NULL,
+            department_course VARCHAR(150) NOT NULL,
+            year_level TINYINT UNSIGNED NULL,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        ) ENGINE=InnoDB
+    ");
+
+    $adminColumnsResult = $conn->query('SHOW COLUMNS FROM admins');
+    $adminColumns = [];
+    while ($column = $adminColumnsResult->fetch_assoc()) {
+        $adminColumns[$column['Field']] = true;
+    }
+    if (!isset($adminColumns['first_name'])) {
+        $conn->query('ALTER TABLE admins ADD COLUMN first_name VARCHAR(80) NULL');
+    }
+    if (!isset($adminColumns['last_name'])) {
+        $conn->query('ALTER TABLE admins ADD COLUMN last_name VARCHAR(80) NULL');
+    }
+    if (!isset($adminColumns['email'])) {
+        $conn->query('ALTER TABLE admins ADD COLUMN email VARCHAR(120) NULL');
+    }
+    if (!isset($adminColumns['profile_picture'])) {
+        $conn->query('ALTER TABLE admins ADD COLUMN profile_picture VARCHAR(255) NULL');
+    }
+    if (!isset($adminColumns['cover_picture'])) {
+        $conn->query('ALTER TABLE admins ADD COLUMN cover_picture VARCHAR(255) NULL');
+    }
+    if (!isset($adminColumns['ui_theme'])) {
+        $conn->query("ALTER TABLE admins ADD COLUMN ui_theme VARCHAR(10) NOT NULL DEFAULT 'light'");
+    }
+    $mustChangePasswordColumnWasAdded = !isset($adminColumns['must_change_password']);
+    if ($mustChangePasswordColumnWasAdded) {
+        $conn->query('ALTER TABLE admins ADD COLUMN must_change_password TINYINT(1) NOT NULL DEFAULT 0');
+    }
+    $adminEmailIndex = $conn->query("SHOW INDEX FROM admins WHERE Key_name = 'admins_email_unique'");
+    if ($adminEmailIndex->num_rows === 0) {
+        $conn->query('CREATE UNIQUE INDEX admins_email_unique ON admins (email)');
+    }
+
+    // Add these fields to existing installations as well as new databases.
+    $userColumns = $conn->query("SHOW COLUMNS FROM users");
+    $existingColumns = [];
+    while ($column = $userColumns->fetch_assoc()) {
+        $existingColumns[$column['Field']] = true;
+    }
+    if (!isset($existingColumns['rfid_number'])) {
+        $conn->query('ALTER TABLE users ADD COLUMN rfid_number VARCHAR(64) NULL');
+    }
+    if (!isset($existingColumns['year_level'])) {
+        $conn->query('ALTER TABLE users ADD COLUMN year_level TINYINT UNSIGNED NULL AFTER department_course');
+    }
+    if (!isset($existingColumns['rfid_supported'])) {
+        $conn->query('ALTER TABLE users ADD COLUMN rfid_supported TINYINT(1) NOT NULL DEFAULT 1');
+    }
+    if (!isset($existingColumns['profile_picture'])) {
+        $conn->query('ALTER TABLE users ADD COLUMN profile_picture VARCHAR(255) NULL');
+    }
+    if (!isset($existingColumns['cover_picture'])) {
+        $conn->query('ALTER TABLE users ADD COLUMN cover_picture VARCHAR(255) NULL');
+    }
+    if (!isset($existingColumns['is_banned'])) {
+        $conn->query('ALTER TABLE users ADD COLUMN is_banned TINYINT(1) NOT NULL DEFAULT 0');
+    }
+    if (!isset($existingColumns['is_flagged'])) {
+        $conn->query('ALTER TABLE users ADD COLUMN is_flagged TINYINT(1) NOT NULL DEFAULT 0');
+    }
+    if (!isset($existingColumns['flag_note'])) {
+        $conn->query('ALTER TABLE users ADD COLUMN flag_note VARCHAR(255) NULL');
+    }
+    if (!isset($existingColumns['deleted_at'])) {
+        $conn->query('ALTER TABLE users ADD COLUMN deleted_at TIMESTAMP NULL');
+    }
+    if (!isset($existingColumns['ui_theme'])) {
+        $conn->query("ALTER TABLE users ADD COLUMN ui_theme VARCHAR(10) NOT NULL DEFAULT 'light'");
+    }
+    // Text-message alerts: on unless the person turns them off (emergencies are always texted).
+    if (!isset($existingColumns['receive_sms_notifications'])) {
+        $conn->query('ALTER TABLE users ADD COLUMN receive_sms_notifications TINYINT(1) NOT NULL DEFAULT 1');
+    }
+    // Phone app push notifications (Firebase): on unless the person turns them off (emergencies always push).
+    if (!isset($existingColumns['receive_push_notifications'])) {
+        $conn->query('ALTER TABLE users ADD COLUMN receive_push_notifications TINYINT(1) NOT NULL DEFAULT 1');
+    }
+    if (!isset($existingColumns['receive_email_notifications'])) {
+        $conn->query('ALTER TABLE users ADD COLUMN receive_email_notifications TINYINT(1) NOT NULL DEFAULT 0');
+    }
+    if (!isset($existingColumns['email_2fa_enabled'])) {
+        $conn->query('ALTER TABLE users ADD COLUMN email_2fa_enabled TINYINT(1) NOT NULL DEFAULT 0');
+    }
+    if (!isset($existingColumns['email_verified_at'])) {
+        $conn->query('ALTER TABLE users ADD COLUMN email_verified_at TIMESTAMP NULL');
+    }
+    if (!isset($existingColumns['account_role'])) {
+        $conn->query("ALTER TABLE users ADD COLUMN account_role VARCHAR(24) NOT NULL DEFAULT 'student'");
+    }
+    if (!isset($existingColumns['requested_role'])) {
+        $conn->query("ALTER TABLE users ADD COLUMN requested_role VARCHAR(24) NOT NULL DEFAULT 'student'");
+    }
+    if (!isset($existingColumns['role_request_status'])) {
+        $conn->query("ALTER TABLE users ADD COLUMN role_request_status VARCHAR(20) NOT NULL DEFAULT 'approved'");
+    }
+    $rfidIndex = $conn->query("SHOW INDEX FROM users WHERE Key_name = 'users_rfid_number_unique'");
+    if ($rfidIndex->num_rows === 0) {
+        $conn->query('CREATE UNIQUE INDEX users_rfid_number_unique ON users (rfid_number)');
+    }
+
+    $conn->query("
+        CREATE TABLE IF NOT EXISTS rfid_scans (
+            id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+            user_id INT UNSIGNED NULL,
+            rfid_number VARCHAR(64) NOT NULL,
+            result VARCHAR(20) NOT NULL,
+            scanned_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            INDEX idx_rfid_scans_scanned_at (scanned_at),
+            CONSTRAINT fk_rfid_scans_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL
+        ) ENGINE=InnoDB
+    ");
+    $scanColumnsResult = $conn->query('SHOW COLUMNS FROM rfid_scans');
+    $scanColumns = [];
+    while ($column = $scanColumnsResult->fetch_assoc()) {
+        $scanColumns[$column['Field']] = true;
+    }
+    if (!isset($scanColumns['reader_location'])) {
+        $conn->query("ALTER TABLE rfid_scans ADD COLUMN reader_location VARCHAR(120) NULL DEFAULT 'Main Gate'");
+    }
+    if (!isset($scanColumns['direction'])) {
+        $conn->query("ALTER TABLE rfid_scans ADD COLUMN direction VARCHAR(8) NULL AFTER result");
+    }
+    if (!isset($scanColumns['scanned_by_admin_id'])) {
+        $conn->query('ALTER TABLE rfid_scans ADD COLUMN scanned_by_admin_id INT UNSIGNED NULL');
+    }
+    if (!isset($scanColumns['processing_duration_ms'])) {
+        $conn->query('ALTER TABLE rfid_scans ADD COLUMN processing_duration_ms DECIMAL(10,2) NULL');
+    }
+    // Offline scanner: each tap has an ID made on the device, so a tap sent twice is saved once; synced_at is when it arrived.
+    if (!isset($scanColumns['client_uuid'])) {
+        $conn->query('ALTER TABLE rfid_scans ADD COLUMN client_uuid CHAR(36) NULL, ADD COLUMN synced_at DATETIME NULL, ADD UNIQUE KEY uq_rfid_scans_client_uuid (client_uuid)');
+    }
+    // Speed of offline scanning, for Analytics: how long saving the tap on the device took, and how long the
+    // server took to save it when it synced. Live taps that carry a device ID aren't syncs (synced_at stays empty).
+    if (!isset($scanColumns['device_save_ms'])) {
+        $conn->query('ALTER TABLE rfid_scans ADD COLUMN device_save_ms DECIMAL(10,2) NULL, ADD COLUMN sync_server_ms DECIMAL(10,2) NULL');
+        $conn->query('UPDATE rfid_scans SET synced_at = NULL WHERE client_uuid IS NOT NULL AND processing_duration_ms IS NOT NULL');
+    }
+    $scanRfidIndex = $conn->query("SHOW INDEX FROM rfid_scans WHERE Key_name = 'idx_rfid_scans_rfid_time'");
+    if ($scanRfidIndex->num_rows === 0) {
+        $conn->query('CREATE INDEX idx_rfid_scans_rfid_time ON rfid_scans (rfid_number, scanned_at)');
+    }
+    $scanAdminConstraint = $conn->query("SELECT CONSTRAINT_NAME FROM information_schema.TABLE_CONSTRAINTS WHERE CONSTRAINT_SCHEMA = DATABASE() AND TABLE_NAME = 'rfid_scans' AND CONSTRAINT_NAME = 'fk_rfid_scans_admin'");
+    if ($scanAdminConstraint->num_rows === 0) {
+        $conn->query('ALTER TABLE rfid_scans ADD CONSTRAINT fk_rfid_scans_admin FOREIGN KEY (scanned_by_admin_id) REFERENCES admins(id) ON DELETE SET NULL');
+    }
+
+    $conn->query("CREATE TABLE IF NOT EXISTS security_reports (
+        id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+        user_id INT UNSIGNED NULL,
+        scan_id BIGINT UNSIGNED NULL,
+        report_type VARCHAR(32) NOT NULL,
+        rfid_number VARCHAR(64) NULL,
+        details TEXT NOT NULL,
+        lost_date DATE NULL,
+        card_disabled TINYINT(1) NOT NULL DEFAULT 0,
+        recovered_at TIMESTAMP NULL,
+        replacement_rfid_number VARCHAR(64) NULL,
+        status VARCHAR(20) NOT NULL DEFAULT 'open',
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        resolved_at TIMESTAMP NULL,
+        INDEX idx_security_reports_status_created (status, created_at),
+        CONSTRAINT fk_security_reports_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL
+    ) ENGINE=InnoDB");
+    $reportColumnsResult = $conn->query('SHOW COLUMNS FROM security_reports');
+    $reportColumns = [];
+    while ($column = $reportColumnsResult->fetch_assoc()) {
+        $reportColumns[$column['Field']] = true;
+    }
+    if (!isset($reportColumns['scan_id'])) {
+        $conn->query('ALTER TABLE security_reports ADD COLUMN scan_id BIGINT UNSIGNED NULL AFTER user_id');
+    }
+    if (!isset($reportColumns['lost_date'])) {
+        $conn->query('ALTER TABLE security_reports ADD COLUMN lost_date DATE NULL AFTER details');
+    }
+    if (!isset($reportColumns['card_disabled'])) {
+        $conn->query('ALTER TABLE security_reports ADD COLUMN card_disabled TINYINT(1) NOT NULL DEFAULT 0 AFTER lost_date');
+    }
+    if (!isset($reportColumns['recovered_at'])) {
+        $conn->query('ALTER TABLE security_reports ADD COLUMN recovered_at TIMESTAMP NULL AFTER card_disabled');
+    }
+    if (!isset($reportColumns['replacement_rfid_number'])) {
+        $conn->query('ALTER TABLE security_reports ADD COLUMN replacement_rfid_number VARCHAR(64) NULL AFTER recovered_at');
+    }
+    if (!isset($reportColumns['admin_note'])) {
+        $conn->query('ALTER TABLE security_reports ADD COLUMN admin_note TEXT NULL AFTER status');
+    }
+    if (!isset($reportColumns['resolved_by_admin_id'])) {
+        $conn->query('ALTER TABLE security_reports ADD COLUMN resolved_by_admin_id INT UNSIGNED NULL AFTER resolved_at');
+    }
+    $lostRfidIndex = $conn->query("SHOW INDEX FROM security_reports WHERE Key_name = 'idx_security_reports_rfid_type_created'");
+    if ($lostRfidIndex->num_rows === 0) {
+        $conn->query('CREATE INDEX idx_security_reports_rfid_type_created ON security_reports (rfid_number, report_type, created_at, id)');
+    }
+
+    $conn->query("CREATE TABLE IF NOT EXISTS admin_audit_logs (
+        id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+        admin_id INT UNSIGNED NULL,
+        action VARCHAR(80) NOT NULL,
+        entity_type VARCHAR(40) NOT NULL,
+        entity_id BIGINT UNSIGNED NULL,
+        details JSON NULL,
+        ip_address VARCHAR(45) NULL,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        INDEX idx_admin_audit_created (created_at),
+        INDEX idx_admin_audit_entity (entity_type, entity_id),
+        CONSTRAINT fk_admin_audit_admin FOREIGN KEY (admin_id) REFERENCES admins(id) ON DELETE SET NULL
+    ) ENGINE=InnoDB");
+    $conn->query("CREATE TABLE IF NOT EXISTS admin_notification_dismissals (
+        admin_id INT UNSIGNED NOT NULL,
+        notification_type VARCHAR(24) NOT NULL,
+        entity_id BIGINT UNSIGNED NOT NULL,
+        dismissed_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        PRIMARY KEY (admin_id, notification_type, entity_id),
+        INDEX idx_admin_notification_dismissed (admin_id, dismissed_at)
+    ) ENGINE=InnoDB");
+    $conn->query("CREATE TABLE IF NOT EXISTS authentication_attempts (
+        id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+        account_type VARCHAR(12) NOT NULL,
+        username VARCHAR(50) NOT NULL,
+        ip_address VARCHAR(45) NOT NULL,
+        succeeded TINYINT(1) NOT NULL DEFAULT 0,
+        attempted_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        INDEX idx_auth_attempt_limit (account_type, username, ip_address, succeeded, attempted_at)
+    ) ENGINE=InnoDB");
+    $conn->query("CREATE TABLE IF NOT EXISTS user_email_challenges (
+        id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+        user_id INT UNSIGNED NOT NULL,
+        purpose VARCHAR(24) NOT NULL,
+        code_hash VARCHAR(255) NOT NULL,
+        attempts TINYINT UNSIGNED NOT NULL DEFAULT 0,
+        expires_at DATETIME NOT NULL,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        INDEX idx_user_email_challenge (user_id, purpose, created_at),
+        CONSTRAINT fk_user_email_challenge_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+    ) ENGINE=InnoDB");
+    $conn->query("CREATE TABLE IF NOT EXISTS password_reset_tokens (
+        id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+        user_id INT UNSIGNED NOT NULL,
+        token_hash CHAR(64) NOT NULL UNIQUE,
+        expires_at DATETIME NOT NULL,
+        used_at TIMESTAMP NULL,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        INDEX idx_password_reset_user (user_id, expires_at),
+        CONSTRAINT fk_password_reset_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+    ) ENGINE=InnoDB");
+    $conn->query("CREATE TABLE IF NOT EXISTS campus_announcements (
+        id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+        admin_id INT UNSIGNED NULL,
+        title VARCHAR(160) NOT NULL,
+        message TEXT NOT NULL,
+        recipient_count INT UNSIGNED NOT NULL DEFAULT 0,
+        sent_count INT UNSIGNED NOT NULL DEFAULT 0,
+        failed_count INT UNSIGNED NOT NULL DEFAULT 0,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        INDEX idx_campus_announcement_created (created_at),
+        CONSTRAINT fk_campus_announcement_admin FOREIGN KEY (admin_id) REFERENCES admins(id) ON DELETE SET NULL
+    ) ENGINE=InnoDB");
+    $announcementColumnsResult = $conn->query('SHOW COLUMNS FROM campus_announcements');
+    $announcementColumns = [];
+    while ($column = $announcementColumnsResult->fetch_assoc()) {
+        $announcementColumns[$column['Field']] = true;
+    }
+    if (!isset($announcementColumns['recipient_role'])) {
+        $conn->query("ALTER TABLE campus_announcements ADD COLUMN recipient_role VARCHAR(24) NOT NULL DEFAULT 'all' AFTER message");
+    }
+    if (!isset($announcementColumns['alert_type'])) {
+        $conn->query("ALTER TABLE campus_announcements ADD COLUMN alert_type VARCHAR(20) NOT NULL DEFAULT 'announcement' AFTER message");
+    }
+    if (!isset($announcementColumns['location_scope'])) {
+        $conn->query("ALTER TABLE campus_announcements ADD COLUMN location_scope VARCHAR(20) NOT NULL DEFAULT 'all' AFTER recipient_role");
+    }
+    if (!isset($announcementColumns['app_count'])) {
+        $conn->query('ALTER TABLE campus_announcements ADD COLUMN app_count INT UNSIGNED NOT NULL DEFAULT 0 AFTER location_scope');
+    }
+    // Text messages (SMS) per alert: how many numbers, and how many the gateway accepted or refused.
+    if (!isset($announcementColumns['sms_count'])) {
+        $conn->query('ALTER TABLE campus_announcements ADD COLUMN sms_count INT UNSIGNED NOT NULL DEFAULT 0, ADD COLUMN sms_sent INT UNSIGNED NOT NULL DEFAULT 0, ADD COLUMN sms_failed INT UNSIGNED NOT NULL DEFAULT 0');
+    }
+    // Delivery speed for Analytics: milliseconds from pressing Send until the alert was in the app, the last
+    // email went out, and the texts were handed to the phone gateway. Then, from the gateway's reports, how many
+    // texts reached phones and how long (seconds) until they left the phone and reached the last phone.
+    // sms_track holds the gateway's message IDs while those reports are still being collected.
+    if (!isset($announcementColumns['app_ms'])) {
+        $conn->query('ALTER TABLE campus_announcements ADD COLUMN app_ms INT UNSIGNED NULL, ADD COLUMN email_ms INT UNSIGNED NULL, ADD COLUMN sms_ms INT UNSIGNED NULL,
+            ADD COLUMN sms_track TEXT NULL, ADD COLUMN sms_reached INT UNSIGNED NOT NULL DEFAULT 0, ADD COLUMN sms_lost INT UNSIGNED NOT NULL DEFAULT 0,
+            ADD COLUMN sms_out_seconds INT UNSIGNED NULL, ADD COLUMN sms_reach_seconds INT UNSIGNED NULL, ADD COLUMN sms_checked_at DATETIME NULL');
+    }
+    // Push notifications to the phone app: app installs the alert went to, how many Firebase took, and ms until done.
+    if (!isset($announcementColumns['push_count'])) {
+        $conn->query('ALTER TABLE campus_announcements ADD COLUMN push_count INT UNSIGNED NOT NULL DEFAULT 0, ADD COLUMN push_sent INT UNSIGNED NOT NULL DEFAULT 0,
+            ADD COLUMN push_failed INT UNSIGNED NOT NULL DEFAULT 0, ADD COLUMN push_ms INT UNSIGNED NULL');
+    }
+
+    // In-app notifications shown in the user portal's bell and Notifications page.
+    $conn->query("CREATE TABLE IF NOT EXISTS user_notifications (
+        id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+        user_id INT UNSIGNED NOT NULL,
+        category VARCHAR(20) NOT NULL,
+        tone VARCHAR(20) NOT NULL DEFAULT 'info',
+        title VARCHAR(200) NOT NULL,
+        body TEXT NULL,
+        link VARCHAR(255) NULL,
+        announcement_id BIGINT UNSIGNED NULL,
+        read_at TIMESTAMP NULL,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        INDEX idx_user_notifications_feed (user_id, created_at),
+        INDEX idx_user_notifications_unread (user_id, read_at),
+        CONSTRAINT fk_user_notifications_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+    ) ENGINE=InnoDB");
+
+    $conn->query("CREATE TABLE IF NOT EXISTS campus_geofences (
+        id TINYINT UNSIGNED NOT NULL PRIMARY KEY,
+        south_lat DECIMAL(10,7) NULL,
+        west_lng DECIMAL(10,7) NULL,
+        north_lat DECIMAL(10,7) NULL,
+        east_lng DECIMAL(10,7) NULL,
+        updated_by_admin_id INT UNSIGNED NULL,
+        pathway_geojson JSON NULL,
+        osm_features_geojson JSON NULL,
+        updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        CONSTRAINT fk_campus_geofence_admin FOREIGN KEY (updated_by_admin_id) REFERENCES admins(id) ON DELETE SET NULL
+    ) ENGINE=InnoDB");
+    $geofenceColumnsResult = $conn->query('SHOW COLUMNS FROM campus_geofences');
+    $geofenceColumns = [];
+    while ($column = $geofenceColumnsResult->fetch_assoc()) {
+        $geofenceColumns[$column['Field']] = $column;
+    }
+    if (!isset($geofenceColumns['boundary_geojson'])) {
+        $conn->query('ALTER TABLE campus_geofences ADD COLUMN boundary_geojson JSON NULL AFTER east_lng');
+        $legacyGeofences = $conn->query('SELECT id, south_lat, west_lng, north_lat, east_lng FROM campus_geofences WHERE south_lat IS NOT NULL AND west_lng IS NOT NULL AND north_lat IS NOT NULL AND east_lng IS NOT NULL');
+        $migrateLegacyFence = $conn->prepare('UPDATE campus_geofences SET boundary_geojson = ? WHERE id = ?');
+        while ($legacyFence = $legacyGeofences->fetch_assoc()) {
+            $south = (float) $legacyFence['south_lat']; $west = (float) $legacyFence['west_lng']; $north = (float) $legacyFence['north_lat']; $east = (float) $legacyFence['east_lng'];
+            $legacyGeoJson = json_encode(['type' => 'Polygon', 'coordinates' => [[[$west, $south], [$east, $south], [$east, $north], [$west, $north], [$west, $south]]]], JSON_UNESCAPED_SLASHES);
+            $legacyId = (int) $legacyFence['id'];
+            $migrateLegacyFence->bind_param('si', $legacyGeoJson, $legacyId);
+            $migrateLegacyFence->execute();
+        }
+        $migrateLegacyFence->close();
+    }
+    if (!isset($geofenceColumns['pathway_geojson'])) {
+        $conn->query('ALTER TABLE campus_geofences ADD COLUMN pathway_geojson JSON NULL AFTER boundary_geojson');
+    }
+    if (!isset($geofenceColumns['osm_features_geojson'])) {
+        $conn->query('ALTER TABLE campus_geofences ADD COLUMN osm_features_geojson JSON NULL AFTER pathway_geojson');
+    }
+    foreach (['south_lat', 'west_lng', 'north_lat', 'east_lng'] as $geofenceCoordinateColumn) {
+        if (isset($geofenceColumns[$geofenceCoordinateColumn]) && $geofenceColumns[$geofenceCoordinateColumn]['Null'] !== 'YES') {
+            $conn->query('ALTER TABLE campus_geofences MODIFY COLUMN ' . $geofenceCoordinateColumn . ' DECIMAL(10,7) NULL');
+        }
+    }
+
+    // Emergency map: safety places, temporary danger areas and campus-wide emergency mode.
+    $conn->query("CREATE TABLE IF NOT EXISTS campus_map_markers (
+        id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+        marker_type VARCHAR(20) NOT NULL,
+        name VARCHAR(120) NOT NULL,
+        status VARCHAR(10) NOT NULL DEFAULT 'open',
+        lat DECIMAL(10,7) NOT NULL,
+        lng DECIMAL(10,7) NOT NULL,
+        capacity INT UNSIGNED NULL,
+        contact VARCHAR(120) NOT NULL DEFAULT '',
+        description VARCHAR(500) NOT NULL DEFAULT '',
+        is_public TINYINT(1) NOT NULL DEFAULT 1,
+        updated_by_admin_id INT UNSIGNED NULL,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        INDEX idx_campus_map_markers_type (marker_type),
+        CONSTRAINT fk_campus_map_markers_admin FOREIGN KEY (updated_by_admin_id) REFERENCES admins(id) ON DELETE SET NULL
+    ) ENGINE=InnoDB");
+    $conn->query("CREATE TABLE IF NOT EXISTS campus_hazard_zones (
+        id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+        hazard_type VARCHAR(20) NOT NULL,
+        name VARCHAR(120) NOT NULL,
+        note VARCHAR(500) NOT NULL DEFAULT '',
+        geometry_geojson JSON NOT NULL,
+        created_by_admin_id INT UNSIGNED NULL,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        CONSTRAINT fk_campus_hazard_zones_admin FOREIGN KEY (created_by_admin_id) REFERENCES admins(id) ON DELETE SET NULL
+    ) ENGINE=InnoDB");
+    $conn->query("CREATE TABLE IF NOT EXISTS campus_emergency_state (
+        id TINYINT UNSIGNED NOT NULL PRIMARY KEY,
+        is_active TINYINT(1) NOT NULL DEFAULT 0,
+        message VARCHAR(255) NOT NULL DEFAULT '',
+        started_at TIMESTAMP NULL,
+        updated_by_admin_id INT UNSIGNED NULL,
+        updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        CONSTRAINT fk_campus_emergency_admin FOREIGN KEY (updated_by_admin_id) REFERENCES admins(id) ON DELETE SET NULL
+    ) ENGINE=InnoDB");
+    $emergencyColumns = [];
+    $emergencyColumnsResult = $conn->query('SHOW COLUMNS FROM campus_emergency_state');
+    while ($column = $emergencyColumnsResult->fetch_assoc()) $emergencyColumns[$column['Field']] = true;
+    if (!isset($emergencyColumns['preset_name'])) {
+        $conn->query('ALTER TABLE campus_emergency_state ADD COLUMN preset_name VARCHAR(80) NULL AFTER started_at');
+    }
+    if (!isset($emergencyColumns['restore_snapshot_json'])) {
+        $conn->query('ALTER TABLE campus_emergency_state ADD COLUMN restore_snapshot_json JSON NULL AFTER preset_name');
+    }
+    // Saved emergency setups: place statuses and danger areas to put on the map in one step.
+    $conn->query("CREATE TABLE IF NOT EXISTS campus_emergency_presets (
+        id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+        name VARCHAR(80) NOT NULL,
+        message VARCHAR(255) NOT NULL DEFAULT '',
+        notify TINYINT(1) NOT NULL DEFAULT 1,
+        is_default TINYINT(1) NOT NULL DEFAULT 0,
+        snapshot_json JSON NOT NULL,
+        updated_by_admin_id INT UNSIGNED NULL,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        CONSTRAINT fk_campus_emergency_presets_admin FOREIGN KEY (updated_by_admin_id) REFERENCES admins(id) ON DELETE SET NULL
+    ) ENGINE=InnoDB");
+    // School ID number (student or employee number): shown to the user and usable to sign in.
+    $idNumberColumn = $conn->query("SHOW COLUMNS FROM users LIKE 'id_number'")->fetch_assoc();
+    if (!$idNumberColumn) {
+        $conn->query('ALTER TABLE users ADD COLUMN id_number VARCHAR(30) NULL AFTER username, ADD UNIQUE KEY uniq_users_id_number (id_number)');
+    }
+    // Settings changed on the Advanced settings page (sign-in protection, lockdown switches).
+    $conn->query("CREATE TABLE IF NOT EXISTS system_settings (
+        name VARCHAR(60) NOT NULL PRIMARY KEY,
+        value VARCHAR(255) NOT NULL,
+        updated_by_admin_id INT UNSIGNED NULL,
+        updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        CONSTRAINT fk_system_settings_admin FOREIGN KEY (updated_by_admin_id) REFERENCES admins(id) ON DELETE SET NULL
+    ) ENGINE=InnoDB");
+    // Feature use in the user portal (page opens and a few buttons), for the Analytics page. Totals only
+    // are ever shown; rows go when the account is deleted.
+    $conn->query("CREATE TABLE IF NOT EXISTS usage_events (
+        id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+        event VARCHAR(40) NOT NULL,
+        user_id INT UNSIGNED NULL,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        INDEX idx_usage_events_time (created_at),
+        INDEX idx_usage_events_event_time (event, created_at),
+        INDEX idx_usage_events_user_time (user_id, created_at),
+        CONSTRAINT fk_usage_events_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+    ) ENGINE=InnoDB");
+    // When and which version of the Terms and Privacy Notice each person accepted at sign-up.
+    $termsColumn = $conn->query("SHOW COLUMNS FROM users LIKE 'terms_accepted_at'")->fetch_assoc();
+    if (!$termsColumn) {
+        $conn->query('ALTER TABLE users ADD COLUMN terms_accepted_at DATETIME NULL, ADD COLUMN terms_version VARCHAR(20) NULL');
+    }
+    // Sign-in protection looks up failures per account (any address) and per address (any account).
+    $attemptIndexes = [];
+    $attemptIndexResult = $conn->query('SHOW INDEX FROM authentication_attempts');
+    while ($index = $attemptIndexResult->fetch_assoc()) $attemptIndexes[$index['Key_name']] = true;
+    if (!isset($attemptIndexes['idx_auth_account_time'])) {
+        $conn->query('ALTER TABLE authentication_attempts ADD INDEX idx_auth_account_time (account_type, username, succeeded, attempted_at)');
+    }
+    if (!isset($attemptIndexes['idx_auth_address_time'])) {
+        $conn->query('ALTER TABLE authentication_attempts ADD INDEX idx_auth_address_time (account_type, ip_address, succeeded, attempted_at)');
+    }
+    // Roles: staff accounts are Admin, Security or DRRM; what each role may do is in role_permissions.
+    $staffColumns = [];
+    $staffColumnsResult = $conn->query('SHOW COLUMNS FROM admins');
+    while ($column = $staffColumnsResult->fetch_assoc()) $staffColumns[$column['Field']] = true;
+    if (!isset($staffColumns['role'])) {
+        $conn->query("ALTER TABLE admins ADD COLUMN role VARCHAR(20) NOT NULL DEFAULT 'admin' AFTER username");
+    }
+    if (!isset($staffColumns['is_active'])) {
+        $conn->query('ALTER TABLE admins ADD COLUMN is_active TINYINT(1) NOT NULL DEFAULT 1 AFTER role');
+    }
+    // A staff account made from an existing student or employee keeps a link to that user.
+    if (!isset($staffColumns['linked_user_id'])) {
+        $conn->query('ALTER TABLE admins ADD COLUMN linked_user_id INT UNSIGNED NULL AFTER is_active, ADD UNIQUE KEY uniq_admins_linked_user (linked_user_id), ADD CONSTRAINT fk_admins_linked_user FOREIGN KEY (linked_user_id) REFERENCES users(id) ON DELETE SET NULL');
+    }
+    $conn->query("CREATE TABLE IF NOT EXISTS role_permissions (
+        role VARCHAR(20) NOT NULL,
+        permission VARCHAR(40) NOT NULL,
+        allowed TINYINT(1) NOT NULL DEFAULT 1,
+        updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        PRIMARY KEY (role, permission)
+    ) ENGINE=InnoDB");
+    // Buildings for occupancy monitoring: an outline (copied from the map), a capacity and its door readers.
+    $conn->query("CREATE TABLE IF NOT EXISTS campus_buildings (
+        id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+        name VARCHAR(100) NOT NULL,
+        capacity INT UNSIGNED NOT NULL DEFAULT 0,
+        readers_json JSON NULL,
+        polygon_geojson JSON NOT NULL,
+        updated_by_admin_id INT UNSIGNED NULL,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        CONSTRAINT fk_campus_buildings_admin FOREIGN KEY (updated_by_admin_id) REFERENCES admins(id) ON DELETE SET NULL
+    ) ENGINE=InnoDB");
+    // Emergency hotlines kept by admins and shown to users (call, text, copy).
+    $conn->query("CREATE TABLE IF NOT EXISTS emergency_hotlines (
+        id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+        category VARCHAR(20) NOT NULL DEFAULT 'other',
+        name VARCHAR(100) NOT NULL,
+        number VARCHAR(30) NOT NULL,
+        alt_number VARCHAR(30) NOT NULL DEFAULT '',
+        note VARCHAR(160) NOT NULL DEFAULT '',
+        sms TINYINT(1) NOT NULL DEFAULT 0,
+        is_pinned TINYINT(1) NOT NULL DEFAULT 0,
+        is_visible TINYINT(1) NOT NULL DEFAULT 1,
+        sort_order INT NOT NULL DEFAULT 0,
+        updated_by_admin_id INT UNSIGNED NULL,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        CONSTRAINT fk_emergency_hotlines_admin FOREIGN KEY (updated_by_admin_id) REFERENCES admins(id) ON DELETE SET NULL
+    ) ENGINE=InnoDB");
+
+    // "Remember me" sign-ins for the user portal (includes/remember.php): only a hash of each device's secret.
+    $conn->query("CREATE TABLE IF NOT EXISTS user_remember_tokens (
+        id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+        user_id INT UNSIGNED NOT NULL,
+        selector CHAR(24) NOT NULL,
+        validator_hash CHAR(64) NOT NULL,
+        expires_at DATETIME NOT NULL,
+        user_agent VARCHAR(190) NULL,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        last_used_at DATETIME NULL,
+        UNIQUE KEY uq_user_remember_selector (selector),
+        INDEX idx_user_remember_user (user_id),
+        CONSTRAINT fk_user_remember_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+    ) ENGINE=InnoDB");
+
+    // Phone app installs that get push notifications (includes/push.php): one Firebase token per install.
+    $conn->query("CREATE TABLE IF NOT EXISTS user_push_tokens (
+        id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+        user_id INT UNSIGNED NOT NULL,
+        token VARCHAR(512) NOT NULL,
+        token_hash CHAR(64) NOT NULL,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        last_seen DATETIME NULL,
+        UNIQUE KEY uq_user_push_token (token_hash),
+        INDEX idx_user_push_user (user_id),
+        CONSTRAINT fk_user_push_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+    ) ENGINE=InnoDB");
+
+    // Phones confirming an alert push arrived (includes/push.php): one row per alert and app install, with the delay.
+    $conn->query('CREATE TABLE IF NOT EXISTS push_receipts (
+        announcement_id INT UNSIGNED NOT NULL,
+        token_hash CHAR(64) NOT NULL,
+        delay_ms INT UNSIGNED NOT NULL,
+        received_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        PRIMARY KEY (announcement_id, token_hash)
+    ) ENGINE=InnoDB');
+
+    // Anonymous on-campus counts from the phone app (includes/presence.php): a daily-changing device
+    // fingerprint and when it was last heard. No account, name or location.
+    $conn->query('CREATE TABLE IF NOT EXISTS campus_presence (
+        device_day CHAR(64) NOT NULL PRIMARY KEY,
+        last_seen DATETIME NOT NULL,
+        INDEX idx_campus_presence_seen (last_seen)
+    ) ENGINE=InnoDB');
+
+    // Departments and programs for the Department / Course dropdown (includes/programs.php). Filled with the
+    // campus's current offerings only when the table is first created; administrators edit it after that.
+    if (!$conn->query("SHOW TABLES LIKE 'campus_programs'")->num_rows) {
+        $conn->query("CREATE TABLE campus_programs (
+            id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+            department VARCHAR(80) NOT NULL,
+            name VARCHAR(150) NOT NULL,
+            code VARCHAR(60) NOT NULL,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            UNIQUE KEY uq_campus_programs_code (code)
+        ) ENGINE=InnoDB");
+        require_once __DIR__ . '/programs.php';
+        $seed = $conn->prepare('INSERT IGNORE INTO campus_programs (department, name, code) VALUES (?, ?, ?)');
+        foreach (PROGRAMS_DEFAULT as [$seedDepartment, $seedName, $seedCode]) {
+            $seed->bind_param('sss', $seedDepartment, $seedName, $seedCode);
+            $seed->execute();
+        }
+        $seed->close();
+    }
+
+    if ($mustChangePasswordColumnWasAdded) {
+        $legacyAdmin = $conn->query("SELECT id, password_hash FROM admins WHERE username = 'admin' LIMIT 1")->fetch_assoc();
+        if ($legacyAdmin && password_verify('admin', $legacyAdmin['password_hash'])) {
+            $conn->query('UPDATE admins SET must_change_password = 1 WHERE id = ' . (int) $legacyAdmin['id']);
+        }
+    }
+
+} catch (mysqli_sql_exception $e) {
+    http_response_code(500);
+    echo '<h1>Database connection failed</h1>';
+    echo '<p>Start MySQL in XAMPP, then reload this page. The database will be created automatically.</p>';
+    echo '<p>' . htmlspecialchars($e->getMessage(), ENT_QUOTES, 'UTF-8') . '</p>';
+    exit;
+}

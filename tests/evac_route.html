@@ -1,0 +1,114 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Evacuation route checks</title>
+<!-- Open in a browser (or headless Chrome) to check assets/js/evac-route.js. Results are listed below and in body[data-result]. -->
+<style>body { font: 14px system-ui, sans-serif; margin: 24px; } .ok { color: #2e7a57; } .fail { color: #b3404a; font-weight: 700; }</style>
+<h1>Evacuation route checks</h1>
+<ul id="results"></ul>
+<script src="../assets/js/evac-route.js"></script>
+<script>
+(() => {
+    // A 3×3 grid of walkways about 110 m apart. g(row, col) is a [lat, lng] corner.
+    const g = (i, j) => [14.600 + i * 0.001, 121.000 + j * 0.001];
+    const grid = [];
+    for (let i = 0; i < 3; i++) grid.push({ kind: 'footway', points: [g(i, 0), g(i, 1), g(i, 2)] });
+    for (let j = 0; j < 3; j++) grid.push({ kind: 'footway', points: [g(0, j), g(1, j), g(2, j)] });
+    const box = ([lat, lng], half = 0.0002) => ({ geometry: { type: 'Polygon', coordinates: [[[lng - half, lat - half], [lng + half, lat - half], [lng + half, lat + half], [lng - half, lat + half], [lng - half, lat - half]]] } });
+    const target = (id, point) => ({ id, point });
+    const near = (a, b, metres) => EvacRoute.meters(a, b) <= metres;
+    const inside = (p, hazard) => { const r = hazard.geometry.coordinates[0]; return p[1] > r[0][0] && p[1] < r[1][0] && p[0] > r[0][1] && p[0] < r[2][1]; };
+
+    const checks = [];
+    const check = (name, fn) => { try { checks.push([name, Boolean(fn())]); } catch (error) { checks.push([`${name} (${error.message})`, false]); } };
+
+    check('follows the walkway to a safe place', () => {
+        const result = EvacRoute.create({ lines: grid }).route(g(0, 0), [target(1, g(0, 2))]);
+        return result.onWalkways && result.target.id === 1 && result.meters > 200 && result.meters < 240 && result.path.some((p) => near(p, g(0, 1), 1));
+    });
+    check('picks the nearest place by walking, not in a straight line', () => {
+        const wall = box([14.6005, 121.000], 0.0001); // cuts the short way to (1,0)
+        const result = EvacRoute.create({ lines: grid, hazards: [wall] }).route(g(0, 0), [target('A', g(1, 0)), target('B', g(0, 2))]);
+        return result.target.id === 'B';
+    });
+    check('goes around a danger area', () => {
+        const danger = box(g(0, 1));
+        const result = EvacRoute.create({ lines: grid, hazards: [danger] }).route(g(0, 0), [target(1, g(0, 2))]);
+        return result.onWalkways && result.avoided === 1 && result.meters > 400 && !result.path.some((p) => inside(p, danger));
+    });
+    check('avoids a closed gate', () => {
+        const result = EvacRoute.create({ lines: grid, blocked: [g(0, 1)] }).route(g(0, 0), [target(1, g(0, 2))]);
+        return result.onWalkways && !result.path.some((p) => near(p, g(0, 1), 12)) && result.meters > 400;
+    });
+    check('without walkways it reports no route instead of drawing a straight line', () => {
+        const result = EvacRoute.create({ lines: [] }).route(g(0, 0), [target(1, g(2, 2))]);
+        return result.noRoute && result.reason === 'no-walkway' && result.path.length === 1 && result.target.id === 1;
+    });
+    check('never cuts through a building to a nearby gathering point (the reported bug)', () => {
+        // The field is 35 m from the person, but a building stands between them. The walkway goes around.
+        const person = [14.6000, 121.0005], field = [14.60032, 121.0005];
+        const building = [[14.60010, 121.0000], [14.60010, 121.0010], [14.60022, 121.0010], [14.60022, 121.0000], [14.60010, 121.0000]];
+        const around = [{ kind: 'footway', points: [[14.59995, 121.0003], [14.59995, 121.0014], [14.60040, 121.0014], [14.60040, 121.0003]] }];
+        const result = EvacRoute.create({ lines: around, buildings: [building] }).route(person, [target(1, field)]);
+        const crosses = result.path.some((p) => p[0] > 14.60010 && p[0] < 14.60022 && p[1] > 121.0000 && p[1] < 121.0010);
+        return !result.noRoute && !crosses && result.meters > 150;
+    });
+    check('someone inside a building can still walk out to the walkways', () => {
+        const building = [[14.59990, 120.99990], [14.59990, 121.00010], [14.60010, 121.00010], [14.60010, 120.99990], [14.59990, 120.99990]];
+        const result = EvacRoute.create({ lines: grid, buildings: [building] }).route([14.59995, 121.00005], [target(1, g(2, 2))]);
+        return !result.noRoute && result.target.id === 1;
+    });
+    check('never leaves the campus fence, even when a path outside is shorter', () => {
+        // Fence around rows 0–1. The direct way along row 0 is flooded; a street just south of the
+        // fence would be the shortest detour, but the route must go back through row 1 instead.
+        const fence = { type: 'Polygon', coordinates: [[[120.9995, 14.5995], [121.0025, 14.5995], [121.0025, 14.6015], [120.9995, 14.6015], [120.9995, 14.5995]]] };
+        const street = { kind: 'residential', points: [g(0, 0), [14.5993, 121.000], [14.5993, 121.002], g(0, 2)] };
+        const router = EvacRoute.create({ lines: grid.concat(street), hazards: [box(g(0, 1))], boundary: fence });
+        const result = router.route(g(0, 0), [target(1, g(0, 2))]);
+        const leftCampus = result.path.some((p) => p[0] < 14.5995 || p[0] > 14.6015);
+        // Without the fence, the same map would use the street.
+        const unfenced = EvacRoute.create({ lines: grid.concat(street), hazards: [box(g(0, 1))] }).route(g(0, 0), [target(1, g(0, 2))]);
+        return !result.noRoute && !leftCampus && unfenced.path.some((p) => p[0] < 14.5995);
+    });
+    check('someone outside the fence may use outside streets to reach campus', () => {
+        const fence = { type: 'Polygon', coordinates: [[[120.9995, 14.5995], [121.0025, 14.5995], [121.0025, 14.6015], [120.9995, 14.6015], [120.9995, 14.5995]]] };
+        const street = { kind: 'residential', points: [[14.5985, 120.9990], [14.5985, 121.000], g(0, 0)] };
+        const result = EvacRoute.create({ lines: grid.concat(street), boundary: fence }).route([14.5985, 120.9991], [target(1, g(1, 1))]);
+        return !result.noRoute && result.target.id === 1;
+    });
+    check('joins a path that stops a few metres short of another', () => {
+        // A side path ends 8 m before the middle of the main path (no shared point).
+        const main = { kind: 'footway', points: [[14.600, 121.000], [14.600, 121.002]] };
+        const side = { kind: 'footway', points: [[14.60007, 121.001], [14.6015, 121.001]] };
+        const result = EvacRoute.create({ lines: [main, side] }).route([14.600, 121.0001], [target(1, [14.6015, 121.001])]);
+        return !result.noRoute && result.meters < 320;
+    });
+    check('a walkway that does not reach any safe place is reported, not guessed', () => {
+        const island = { kind: 'footway', points: [[14.600, 121.000], [14.600, 121.0005]] };
+        const result = EvacRoute.create({ lines: [island] }).route([14.6001, 121.0002], [target(1, [14.610, 121.010])]);
+        return result.noRoute && result.reason === 'disconnected' && Array.isArray(result.nearestWalkway);
+    });
+    check('someone inside a danger area can still walk out', () => {
+        const result = EvacRoute.create({ lines: grid, hazards: [box(g(0, 0), 0.0003)] }).route(g(0, 0), [target(1, g(2, 2))]);
+        return result.onWalkways && result.target.id === 1;
+    });
+    check('joins a hand-drawn campus path that stops short of the walkways', () => {
+        const far = [14.602, 121.0055]; // ~380 m east of the grid's last corner, too far to link directly
+        const path = { kind: 'campus', points: [[14.602, 121.00218], [14.602, 121.004], far] };
+        const result = EvacRoute.create({ lines: grid.concat(path) }).route(g(0, 0), [target(1, far)]);
+        return result.onWalkways && result.target.id === 1 && result.meters > 700;
+    });
+    check('chooses open assembly points and shelters, then exits', () => {
+        const markers = [
+            { id: 1, type: 'assembly', status: 'closed', lat: 1, lng: 1 }, { id: 2, type: 'assembly', status: 'open', lat: 1, lng: 1 },
+            { id: 3, type: 'shelter', status: 'full', lat: 1, lng: 1 }, { id: 4, type: 'exit', status: 'open', lat: 1, lng: 1 }, { id: 5, type: 'exit', status: 'closed', lat: 2, lng: 2 },
+        ];
+        const plan = EvacRoute.planFromMarkers(markers);
+        const onlyExits = EvacRoute.planFromMarkers(markers.filter((m) => m.type !== 'assembly'));
+        return plan.targets.map((t) => t.id).join() === '2' && plan.blocked.length === 1 && onlyExits.targets.map((t) => t.id).join() === '4';
+    });
+
+    const failed = checks.filter(([, ok]) => !ok).length;
+    document.getElementById('results').innerHTML = checks.map(([name, ok]) => `<li class="${ok ? 'ok' : 'fail'}">${ok ? 'ok' : 'FAIL'} — ${name}</li>`).join('');
+    document.body.dataset.result = failed ? `FAIL ${failed} of ${checks.length}` : `PASS ${checks.length}`;
+})();
+</script>

@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 120" role="img" aria-labelledby="title desc">
+  <title id="title">Campus Presence</title>
+  <desc id="desc">A minimal campus building framed by a location pin, with the wordmark Campus Presence.</desc>
+  <g fill="none" stroke="#2a292e" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M53 12C34 12 19 27 19 46c0 25 34 55 34 55s34-30 34-55c0-19-15-34-34-34Z" stroke="#b4505a" stroke-width="5"/>
+    <path d="M35 59V43l18-12 18 12v16M42 59V48h22v11M52 59V49" stroke-width="4"/>
+    <path d="M43 72h20" stroke="#b4505a" stroke-width="4"/>
+  </g>
+  <text x="108" y="57" fill="#2a292e" font-family="Inter, Avenir, Arial, sans-serif" font-size="31" font-weight="700" letter-spacing="-.7">Campus</text>
+  <text x="108" y="88" fill="#b4505a" font-family="Inter, Avenir, Arial, sans-serif" font-size="25" font-weight="500" letter-spacing="1.2">PRESENCE</text>
+</svg>

@@ -1,0 +1,203 @@
+<?php
+require_once __DIR__ . '/../includes/init.php';
+require_admin();
+
+$adminId = (int) current_admin()['id'];
+$profileStmt = $conn->prepare('SELECT id, username, first_name, last_name, email, profile_picture, cover_picture, ui_theme FROM admins WHERE id = ? LIMIT 1');
+$profileStmt->bind_param('i', $adminId);
+$profileStmt->execute();
+$profile = $profileStmt->get_result()->fetch_assoc();
+$profileStmt->close();
+
+$error = flash('error');
+$ok = flash('ok');
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    if (($_POST['action'] ?? '') === 'save_theme') {
+        $theme = $_POST['ui_theme'] ?? 'light';
+        if (!in_array($theme, ['light', 'dark'], true)) {
+            flash('error', 'Choose a valid appearance.');
+        } else {
+            $themeUpdate = $conn->prepare('UPDATE admins SET ui_theme = ? WHERE id = ?');
+            $themeUpdate->bind_param('si', $theme, $adminId);
+            $themeUpdate->execute();
+            $themeUpdate->close();
+            admin_audit_log($conn, 'admin_theme_changed', 'admin', $adminId, ['theme' => $theme]);
+            flash('ok', 'Appearance preference saved.');
+        }
+        redirect('settings.php');
+    }
+    $firstName = trim($_POST['first_name'] ?? '');
+    $lastName = trim($_POST['last_name'] ?? '');
+    $email = trim($_POST['email'] ?? '');
+    $newPassword = $_POST['new_password'] ?? '';
+    $confirmPassword = $_POST['confirm_password'] ?? '';
+
+    if ($firstName === '' || $lastName === '' || $email === '') {
+        flash('error', 'Please complete all required profile fields.');
+        redirect('settings.php');
+    }
+    if (strlen($firstName) > 80 || strlen($lastName) > 80 || strlen($email) > 120) {
+        flash('error', 'Name or email is too long.');
+        redirect('settings.php');
+    }
+    if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
+        flash('error', 'Enter a valid email address.');
+        redirect('settings.php');
+    }
+
+    $emailCheck = $conn->prepare('SELECT id FROM admins WHERE email = ? AND id != ? LIMIT 1');
+    $emailCheck->bind_param('si', $email, $adminId);
+    $emailCheck->execute();
+    $emailCheck->store_result();
+    if ($emailCheck->num_rows > 0) {
+        $emailCheck->close();
+        flash('error', 'That email address is already used by another admin.');
+        redirect('settings.php');
+    }
+    $emailCheck->close();
+
+    if ($newPassword !== '' || $confirmPassword !== '') {
+        if ($newPassword !== $confirmPassword) {
+            flash('error', 'New password and confirmation do not match.');
+            redirect('settings.php');
+        }
+        if (strlen($newPassword) < 12 || strlen($newPassword) > 72) {
+            flash('error', 'Password must be between 12 and 72 characters.');
+            redirect('settings.php');
+        }
+    }
+    if (!empty(current_admin()['must_change_password']) && $newPassword === '') {
+        flash('error', 'Set a new password of at least 12 characters to finish securing this admin account.');
+        redirect('settings.php');
+    }
+
+    $profilePicture = $profile['profile_picture'] ?? null;
+    $coverPicture = $profile['cover_picture'] ?? null;
+    try {
+        $profilePicture = save_profile_image_upload('profile_picture') ?? $profilePicture;
+        $coverPicture = save_profile_image_upload('cover_picture') ?? $coverPicture;
+    } catch (RuntimeException $uploadError) {
+        flash('error', $uploadError->getMessage());
+        redirect('settings.php');
+    }
+
+    // Appearance is saved with the rest of the profile (the old separate "save_theme" form still works).
+    $theme = in_array($_POST['ui_theme'] ?? '', ['light', 'dark'], true) ? $_POST['ui_theme'] : ($profile['ui_theme'] ?? 'light');
+    $update = $conn->prepare('UPDATE admins SET first_name = ?, last_name = ?, email = ?, profile_picture = ?, cover_picture = ?, ui_theme = ? WHERE id = ?');
+    $update->bind_param('ssssssi', $firstName, $lastName, $email, $profilePicture, $coverPicture, $theme, $adminId);
+    $update->execute();
+    $update->close();
+
+    if ($newPassword !== '') {
+        $passwordHash = password_hash($newPassword, PASSWORD_DEFAULT);
+        $passwordUpdate = $conn->prepare('UPDATE admins SET password_hash = ?, must_change_password = 0 WHERE id = ?');
+        $passwordUpdate->bind_param('si', $passwordHash, $adminId);
+        $passwordUpdate->execute();
+        $passwordUpdate->close();
+        $_SESSION['admin']['must_change_password'] = 0;
+        admin_audit_log($conn, 'admin_password_changed', 'admin', $adminId, []);
+    }
+
+    admin_audit_log($conn, 'admin_profile_updated', 'admin', $adminId, [
+        'first_name' => $firstName,
+        'last_name' => $lastName,
+        'email' => $email,
+    ]);
+    flash('ok', 'Admin settings saved.');
+    redirect('settings.php');
+}
+
+$activeNav = 'settings';
+$pageTitle = 'Admin Settings | Campus Presense';
+$pageHeading = 'Settings';
+require __DIR__ . '/../includes/admin_layout_start.php';
+$mustChange = !empty(current_admin()['must_change_password']);
+$fullName = trim(($profile['first_name'] ?? '') . ' ' . ($profile['last_name'] ?? ''));
+$initials = strtoupper(substr($profile['first_name'] ?? 'A', 0, 1) . substr($profile['last_name'] ?? '', 0, 1));
+$icons = [
+    'person' => '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
+    'lock' => '<rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3M12 15v2"/>',
+    'sliders' => '<path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/>',
+    'camera' => '<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>',
+    'shield' => '<path d="M12 22s8-4 8-11V5l-8-3-8 3v6c0 7 8 11 8 11Z"/><path d="m9 12 2 2 4-4"/>',
+];
+$icon = static fn(string $name): string => '<svg viewBox="0 0 24 24" aria-hidden="true">' . $icons[$name] . '</svg>';
+?>
+<div class="settings-page">
+<?php if ($mustChange): ?><div class="alert alert-error" role="alert"><strong>Set a new password to continue.</strong> This account still uses an old password. Choose a new one of at least 12 characters in Security below.</div><?php endif; ?>
+<?php if ($error): ?><div class="alert alert-error" role="alert"><?php echo e($error); ?></div><?php endif; ?>
+<?php if ($ok): ?><div class="alert alert-ok" role="status"><?php echo e($ok); ?></div><?php endif; ?>
+
+<form class="settings-form" id="admin-profile-form" method="post" action="settings.php" enctype="multipart/form-data" data-settings-form>
+    <section class="settings-hero" aria-labelledby="profile-settings-heading">
+        <div class="settings-cover" data-crop-preview="cover_picture"><?php if (!empty($profile['cover_picture'])): ?><img src="../<?php echo e($profile['cover_picture']); ?>" alt="Your cover photo"><?php endif; ?></div>
+        <label class="settings-cover-button" for="cover_picture"><?php echo $icon('camera'); ?><span><?php echo !empty($profile['cover_picture']) ? 'Change cover' : 'Add cover'; ?></span></label>
+        <input class="profile-crop-input" id="cover_picture" name="cover_picture" type="file" accept="image/jpeg,image/png,image/webp" data-crop-kind="cover">
+        <div class="settings-hero-body">
+            <div class="settings-avatar">
+                <div class="settings-avatar-image" data-crop-preview="profile_picture"><?php if (!empty($profile['profile_picture'])): ?><img src="../<?php echo e($profile['profile_picture']); ?>" alt="Your profile photo"><?php else: ?><span><?php echo e($initials); ?></span><?php endif; ?></div>
+                <label class="settings-avatar-button" for="profile_picture" title="Change profile photo"><?php echo $icon('camera'); ?><span class="visually-hidden">Change profile photo</span></label>
+                <input class="profile-crop-input" id="profile_picture" name="profile_picture" type="file" accept="image/jpeg,image/png,image/webp" data-crop-kind="avatar">
+            </div>
+            <div class="settings-identity">
+                <h2 id="profile-settings-heading"><?php echo e($fullName !== '' ? $fullName : $profile['username']); ?></h2>
+                <p><span class="settings-role"><?php echo e(staff_role() === 'admin' ? 'Administrator' : RBAC_STAFF_ROLES[staff_role()]['label'] . ' staff'); ?></span><span>@<?php echo e($profile['username']); ?></span><?php if (!empty($profile['email'])): ?><span><?php echo e($profile['email']); ?></span><?php endif; ?></p>
+            </div>
+            <span class="settings-status-chip <?php echo $mustChange ? 'tone-danger' : 'tone-ok'; ?>"><i aria-hidden="true"></i><?php echo $mustChange ? 'Password change required' : 'Account secured'; ?></span>
+        </div>
+    </section>
+    <p class="settings-photo-help">Photos: JPG, PNG or WebP up to 5 MB. You can drag and zoom to position them before saving.</p>
+
+    <div class="settings-layout">
+        <nav class="settings-nav" aria-label="Settings sections" data-settings-nav>
+            <a href="#profile"><?php echo $icon('person'); ?>Profile</a>
+            <a href="#security"><?php echo $icon('lock'); ?>Security</a>
+            <a href="#appearance"><?php echo $icon('sliders'); ?>Appearance</a>
+        </nav>
+
+        <div class="settings-sections">
+            <section class="settings-card" id="profile" aria-labelledby="profile-title">
+                <header class="settings-card-head"><span class="settings-card-icon"><?php echo $icon('person'); ?></span><div><h3 id="profile-title">Profile</h3><p>Shown in the audit log and on changes you make.</p></div></header>
+                <div class="settings-fields">
+                    <div class="settings-field-wide"><span class="settings-label">Username</span><div class="settings-readonly">@<?php echo e($profile['username']); ?><small>Used to sign in · can't be changed</small></div></div>
+                    <div><label for="first_name">First name</label><input id="first_name" name="first_name" type="text" maxlength="80" required autocomplete="given-name" value="<?php echo e($profile['first_name'] ?? ''); ?>"></div>
+                    <div><label for="last_name">Last name</label><input id="last_name" name="last_name" type="text" maxlength="80" required autocomplete="family-name" value="<?php echo e($profile['last_name'] ?? ''); ?>"></div>
+                    <div class="settings-field-wide"><label for="email">Email</label><input id="email" name="email" type="email" maxlength="120" required autocomplete="email" value="<?php echo e($profile['email'] ?? ''); ?>"></div>
+                </div>
+            </section>
+
+            <section class="settings-card<?php echo $mustChange ? ' settings-card-attention' : ''; ?>" id="security" aria-labelledby="security-title">
+                <header class="settings-card-head"><span class="settings-card-icon"><?php echo $icon('shield'); ?></span><div><h3 id="security-title">Security</h3><p><?php echo $mustChange ? 'A new password is required before you can use the admin portal.' : 'Leave blank to keep your current password.'; ?></p></div></header>
+                <div class="settings-fields">
+                    <div><label for="new_password">New password<?php echo $mustChange ? '' : ' <span class="settings-optional">optional</span>'; ?></label><input id="new_password" name="new_password" type="password" minlength="12" maxlength="72" autocomplete="new-password" placeholder="At least 12 characters" data-password <?php echo $mustChange ? 'required' : ''; ?>></div>
+                    <div><label for="confirm_password">Confirm new password</label><input id="confirm_password" name="confirm_password" type="password" maxlength="72" autocomplete="new-password" data-password-confirm <?php echo $mustChange ? 'required' : ''; ?>></div>
+                    <div class="settings-field-wide settings-password-feedback">
+                        <div class="settings-meter" data-password-meter data-level="0" aria-hidden="true"><span></span><span></span><span></span><span></span></div>
+                        <small data-password-hint aria-live="polite"></small><small class="settings-match" data-password-match aria-live="polite"></small>
+                    </div>
+                </div>
+            </section>
+
+            <section class="settings-card" id="appearance" aria-labelledby="appearance-title">
+                <header class="settings-card-head"><span class="settings-card-icon"><?php echo $icon('sliders'); ?></span><div><h3 id="appearance-title">Appearance</h3><p>How the admin portal looks for you.</p></div></header>
+                <fieldset class="settings-options settings-theme-options">
+                    <legend class="visually-hidden">Theme</legend>
+                    <label class="settings-option settings-theme"><input type="radio" name="ui_theme" value="light" <?php echo ($profile['ui_theme'] ?? 'light') === 'light' ? 'checked' : ''; ?>><span class="settings-theme-preview is-light" aria-hidden="true"><i></i><i></i><i></i></span><span><strong>Light</strong><small>Bright and neutral</small></span></label>
+                    <label class="settings-option settings-theme"><input type="radio" name="ui_theme" value="dark" <?php echo ($profile['ui_theme'] ?? 'light') === 'dark' ? 'checked' : ''; ?>><span class="settings-theme-preview is-dark" aria-hidden="true"><i></i><i></i><i></i></span><span><strong>Dark</strong><small>Easier on the eyes at night</small></span></label>
+                </fieldset>
+            </section>
+        </div>
+    </div>
+
+    <div class="settings-savebar<?php echo $error ? ' is-error' : ($ok ? ' is-ok' : ''); ?>" data-save-bar>
+        <span class="settings-save-status" role="status" aria-live="polite" data-save-status><?php echo e($error ?: ($ok ?: 'All changes saved')); ?></span>
+        <button type="button" class="btn-outline" data-discard hidden>Discard</button>
+        <button type="submit" data-save-button disabled>Save changes</button>
+    </div>
+</form>
+</div>
+<dialog class="image-crop-dialog" id="profile-image-crop" aria-labelledby="image-crop-title"><div class="image-crop-content"><div><p class="kicker">Photo adjustment</p><h2 id="image-crop-title">Position your photo</h2><p class="muted">Drag the image to choose what appears in the frame.</p></div><div class="image-crop-frame" data-crop-frame><img alt="Image crop preview" draggable="false"></div><label class="image-crop-zoom">Zoom <input type="range" min="1" max="3" step="0.01" value="1" data-crop-zoom data-no-dirty></label><div class="dialog-actions"><button type="button" class="btn btn-outline" data-crop-cancel>Cancel</button><button type="button" data-crop-apply>Use this crop</button></div></div></dialog>
+<script src="../assets/js/settings-page.js?v=<?php echo (int) filemtime(__DIR__ . '/../assets/js/settings-page.js'); ?>"></script>
+<script src="../assets/js/profile-crop.js?v=<?php echo (int) filemtime(__DIR__ . '/../assets/js/profile-crop.js'); ?>"></script>
+<?php require __DIR__ . '/../includes/admin_layout_end.php'; ?>

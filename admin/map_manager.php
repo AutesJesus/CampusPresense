@@ -1,0 +1,1608 @@
+<?php
+require_once __DIR__ . '/../includes/init.php';
+require_once __DIR__ . '/../includes/geofence.php';
+require_admin();
+require_permission(['map.manage', 'emergency.control']);
+
+$adminId = (int) current_admin()['id'];
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    $action = $_POST['action'] ?? '';
+    if ($action === '') {
+        http_response_code(413); header('Content-Type: application/json');
+        echo json_encode(['ok' => false, 'message' => 'The request was too large for the server or did not include an action. Try loading a smaller fenced area.']); exit;
+    }
+
+    // Running an emergency (and marking danger areas) is separate from editing the map itself.
+    $emergencyActions = ['set_emergency', 'start_preset', 'apply_preset', 'save_hazard', 'clear_hazard'];
+    require_permission(in_array($action, $emergencyActions, true) ? 'emergency.control' : 'map.manage', !in_array($action, ['save_fence', 'delete_fence'], true));
+
+    // ---------- emergency map: places, danger areas and emergency mode (JSON replies) ----------
+    if (in_array($action, ['save_marker', 'move_marker', 'delete_marker', 'save_hazard', 'clear_hazard', 'set_emergency', 'save_preset', 'default_preset', 'delete_preset', 'apply_preset', 'start_preset'], true)) {
+        header('Content-Type: application/json');
+        $reply = static function (array $data, int $status = 200): void {
+            http_response_code($status);
+            echo json_encode($data + ['ok' => $status < 400], JSON_UNESCAPED_SLASHES);
+            exit;
+        };
+        $id = filter_var($_POST['id'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+
+        if ($action === 'save_marker') {
+            [$marker, $error] = safety_marker_input($_POST);
+            if ($error) $reply(['message' => $error], 422);
+            if ($id) {
+                if (!safety_marker($conn, $id)) $reply(['message' => 'That place no longer exists. Reload the page.'], 404);
+                $stmt = $conn->prepare('UPDATE campus_map_markers SET marker_type = ?, name = ?, status = ?, lat = ?, lng = ?, capacity = ?, contact = ?, description = ?, is_public = ?, updated_by_admin_id = ? WHERE id = ?');
+                $stmt->bind_param('sssddissiii', $marker['marker_type'], $marker['name'], $marker['status'], $marker['lat'], $marker['lng'], $marker['capacity'], $marker['contact'], $marker['description'], $marker['is_public'], $adminId, $id);
+            } else {
+                $stmt = $conn->prepare('INSERT INTO campus_map_markers (marker_type, name, status, lat, lng, capacity, contact, description, is_public, updated_by_admin_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
+                $stmt->bind_param('sssddissii', $marker['marker_type'], $marker['name'], $marker['status'], $marker['lat'], $marker['lng'], $marker['capacity'], $marker['contact'], $marker['description'], $marker['is_public'], $adminId);
+            }
+            $stmt->execute();
+            $savedId = $id ?: (int) $conn->insert_id;
+            $stmt->close();
+            admin_audit_log($conn, $id ? 'campus_marker_updated' : 'campus_marker_added', 'campus_map_marker', $savedId, ['type' => $marker['marker_type'], 'name' => $marker['name'], 'status' => $marker['status']]);
+            $reply(['marker' => safety_marker($conn, $savedId)]);
+        }
+        if ($action === 'move_marker') {
+            $lat = filter_var($_POST['lat'] ?? null, FILTER_VALIDATE_FLOAT);
+            $lng = filter_var($_POST['lng'] ?? null, FILTER_VALIDATE_FLOAT);
+            if (!$id || $lat === false || $lng === false || $lat < -90 || $lat > 90 || $lng < -180 || $lng > 180) $reply(['message' => 'That position is not valid.'], 422);
+            $lat = round($lat, 7); $lng = round($lng, 7);
+            $stmt = $conn->prepare('UPDATE campus_map_markers SET lat = ?, lng = ?, updated_by_admin_id = ? WHERE id = ?');
+            $stmt->bind_param('ddii', $lat, $lng, $adminId, $id);
+            $stmt->execute();
+            $stmt->close();
+            $marker = safety_marker($conn, $id);
+            if (!$marker) $reply(['message' => 'That place no longer exists. Reload the page.'], 404);
+            admin_audit_log($conn, 'campus_marker_moved', 'campus_map_marker', $id);
+            $reply(['marker' => $marker]);
+        }
+        if ($action === 'delete_marker') {
+            $marker = $id ? safety_marker($conn, $id) : null;
+            if (!$marker) $reply(['message' => 'That place no longer exists. Reload the page.'], 404);
+            $stmt = $conn->prepare('DELETE FROM campus_map_markers WHERE id = ?');
+            $stmt->bind_param('i', $id);
+            $stmt->execute();
+            $stmt->close();
+            admin_audit_log($conn, 'campus_marker_deleted', 'campus_map_marker', $id, ['name' => $marker['name']]);
+            $reply(['id' => $id]);
+        }
+        if ($action === 'save_hazard') {
+            $type = (string) ($_POST['hazard_type'] ?? '');
+            $name = safety_text($_POST['name'] ?? '', 120);
+            $note = mb_substr(trim((string) ($_POST['note'] ?? '')), 0, 500);
+            $geometry = json_decode((string) ($_POST['geometry'] ?? ''), true);
+            if (!isset(SAFETY_HAZARD_TYPES[$type])) $reply(['message' => 'Choose what kind of danger this is.'], 422);
+            if ($name === '') $reply(['message' => 'Name the area, for example "Flooded parking lot".'], 422);
+            if (!geofence_valid_polygon($geometry)) $reply(['message' => 'The danger area shape is not valid. Draw it again.'], 422);
+            $geometryJson = json_encode($geometry, JSON_UNESCAPED_SLASHES);
+            $stmt = $conn->prepare('INSERT INTO campus_hazard_zones (hazard_type, name, note, geometry_geojson, created_by_admin_id) VALUES (?, ?, ?, ?, ?)');
+            $stmt->bind_param('ssssi', $type, $name, $note, $geometryJson, $adminId);
+            $stmt->execute();
+            $hazardId = (int) $conn->insert_id;
+            $stmt->close();
+            admin_audit_log($conn, 'campus_hazard_added', 'campus_hazard_zone', $hazardId, ['type' => $type, 'name' => $name]);
+            $row = $conn->query('SELECT id, hazard_type, name, note, geometry_geojson, created_at FROM campus_hazard_zones WHERE id = ' . $hazardId)->fetch_assoc();
+            $reply(['hazard' => safety_hazard_row($row)]);
+        }
+        if ($action === 'clear_hazard') {
+            if (!$id) $reply(['message' => 'That area no longer exists.'], 404);
+            $stmt = $conn->prepare('DELETE FROM campus_hazard_zones WHERE id = ?');
+            $stmt->bind_param('i', $id);
+            $stmt->execute();
+            $removed = $stmt->affected_rows > 0;
+            $stmt->close();
+            if (!$removed) $reply(['message' => 'That area was already cleared.'], 404);
+            admin_audit_log($conn, 'campus_hazard_cleared', 'campus_hazard_zone', $id);
+            $reply(['id' => $id]);
+        }
+        if ($action === 'set_emergency') {
+            $active = ($_POST['active'] ?? '') === '1' ? 1 : 0;
+            $restored = false;
+            if (!$active && ($_POST['restore'] ?? '') === '1') {
+                $saved = $conn->query('SELECT restore_snapshot_json FROM campus_emergency_state WHERE id = 1 AND is_active = 1')->fetch_assoc();
+                $before = $saved && $saved['restore_snapshot_json'] ? json_decode($saved['restore_snapshot_json'], true) : null;
+                if (is_array($before)) { safety_apply_snapshot($conn, $before, $adminId); $restored = true; }
+            }
+            $notified = safety_set_emergency($conn, $adminId, (bool) $active, safety_text($_POST['message'] ?? '', 255), ($_POST['notify'] ?? '') === '1');
+            admin_audit_log($conn, $active ? 'campus_emergency_started' : 'campus_emergency_ended', 'campus_emergency', 1, ['notified' => $notified, 'restored' => $restored]);
+            $reply(['emergency' => safety_emergency($conn), 'notified' => $notified, 'markers' => safety_markers($conn), 'hazards' => safety_hazards($conn), 'restored' => $restored]);
+        }
+
+        // ---------- saved emergency setups ----------
+        $preset = $id ? safety_preset($conn, $id) : null;
+        if (in_array($action, ['apply_preset', 'start_preset', 'delete_preset', 'default_preset'], true) && !$preset && !($action === 'start_preset' && ($_POST['use_default'] ?? '') === '1')) {
+            $reply(['message' => 'That saved setup no longer exists. Reload the page.'], 404);
+        }
+        if ($action === 'save_preset') {
+            $name = safety_text($_POST['name'] ?? '', 80);
+            if ($name === '') $reply(['message' => 'Name the setup, for example "Earthquake".'], 422);
+            if ($id && !$preset) $reply(['message' => 'That saved setup no longer exists. Reload the page.'], 404);
+            $message = safety_text($_POST['message'] ?? '', 255);
+            $notify = ($_POST['notify'] ?? '') === '1' ? 1 : 0;
+            $snapshot = !$id || ($_POST['replace_map'] ?? '') === '1' ? safety_snapshot($conn) : $preset['snapshot'];
+            $snapshotJson = json_encode($snapshot, JSON_UNESCAPED_SLASHES);
+            if ($id) {
+                $stmt = $conn->prepare('UPDATE campus_emergency_presets SET name = ?, message = ?, notify = ?, snapshot_json = ?, updated_by_admin_id = ? WHERE id = ?');
+                $stmt->bind_param('ssisii', $name, $message, $notify, $snapshotJson, $adminId, $id);
+            } else {
+                $stmt = $conn->prepare('INSERT INTO campus_emergency_presets (name, message, notify, snapshot_json, updated_by_admin_id) VALUES (?, ?, ?, ?, ?)');
+                $stmt->bind_param('ssisi', $name, $message, $notify, $snapshotJson, $adminId);
+            }
+            $stmt->execute();
+            $savedId = $id ?: (int) $conn->insert_id;
+            $stmt->close();
+            if (($_POST['make_default'] ?? '') === '1') {
+                $conn->query('UPDATE campus_emergency_presets SET is_default = (id = ' . $savedId . ')');
+            } elseif ($preset && $preset['isDefault']) {
+                $conn->query('UPDATE campus_emergency_presets SET is_default = 0 WHERE id = ' . $savedId);
+            }
+            admin_audit_log($conn, $id ? 'emergency_setup_updated' : 'emergency_setup_saved', 'campus_emergency_preset', $savedId, ['name' => $name]);
+            $reply(['presets' => safety_presets($conn), 'id' => $savedId]);
+        }
+        if ($action === 'default_preset') {
+            $makeDefault = ($_POST['make_default'] ?? '') === '1';
+            $conn->query($makeDefault ? 'UPDATE campus_emergency_presets SET is_default = (id = ' . $id . ')' : 'UPDATE campus_emergency_presets SET is_default = 0 WHERE id = ' . $id);
+            admin_audit_log($conn, $makeDefault ? 'emergency_setup_made_default' : 'emergency_setup_default_removed', 'campus_emergency_preset', $id);
+            $reply(['presets' => safety_presets($conn)]);
+        }
+        if ($action === 'delete_preset') {
+            $stmt = $conn->prepare('DELETE FROM campus_emergency_presets WHERE id = ?');
+            $stmt->bind_param('i', $id);
+            $stmt->execute();
+            $stmt->close();
+            admin_audit_log($conn, 'emergency_setup_deleted', 'campus_emergency_preset', $id, ['name' => $preset['name']]);
+            $reply(['presets' => safety_presets($conn)]);
+        }
+        if ($action === 'apply_preset') {
+            safety_apply_snapshot($conn, $preset['snapshot'], $adminId);
+            admin_audit_log($conn, 'emergency_setup_applied', 'campus_emergency_preset', $id, ['name' => $preset['name']]);
+            $reply(['markers' => safety_markers($conn), 'hazards' => safety_hazards($conn)]);
+        }
+        if ($action === 'start_preset') {
+            if (!$preset) {
+                foreach (safety_presets($conn) as $candidate) {
+                    if ($candidate['isDefault']) { $preset = $candidate; break; }
+                }
+                if (!$preset) $reply(['message' => 'There is no default setup yet. Save one and mark it as the default.'], 404);
+            }
+            $before = safety_emergency($conn)['active'] ? null : safety_snapshot($conn);
+            safety_apply_snapshot($conn, $preset['snapshot'], $adminId);
+            $notified = safety_set_emergency($conn, $adminId, true, $preset['message'], $preset['notify'], $preset['name'], $before);
+            admin_audit_log($conn, 'campus_emergency_started', 'campus_emergency', 1, ['setup' => $preset['name'], 'notified' => $notified]);
+            $reply(['emergency' => safety_emergency($conn), 'notified' => $notified, 'markers' => safety_markers($conn), 'hazards' => safety_hazards($conn)]);
+        }
+    }
+
+    if ($action === 'save_osm_data') {
+        $osmRaw = trim((string) ($_POST['osm_features_geojson'] ?? ''));
+        $osmData = json_decode($osmRaw, true);
+        if (strlen($osmRaw) > 5000000 || !is_array($osmData) || ($osmData['type'] ?? '') !== 'FeatureCollection' || !is_array($osmData['features'] ?? null)) {
+            http_response_code(400); header('Content-Type: application/json'); echo json_encode(['ok' => false, 'message' => 'OSM map data is invalid or too large.']); exit;
+        }
+        $osmSave = $conn->prepare('INSERT INTO campus_geofences (id, osm_features_geojson, updated_by_admin_id) VALUES (1, ?, ?) ON DUPLICATE KEY UPDATE osm_features_geojson = VALUES(osm_features_geojson), updated_by_admin_id = VALUES(updated_by_admin_id)');
+        $osmSave->bind_param('si', $osmRaw, $adminId); $osmSave->execute();
+        $saved = $osmSave->affected_rows >= 0; $osmSave->close();
+        admin_audit_log($conn, 'campus_map_details_saved', 'campus_geofence', 1, ['features' => count($osmData['features'])]);
+        header('Content-Type: application/json'); echo json_encode(['ok' => $saved]); exit;
+    }
+    if ($action === 'delete_fence') {
+        $delete = $conn->prepare('DELETE FROM campus_geofences WHERE id = 1');
+        $delete->execute();
+        $delete->close();
+        admin_audit_log($conn, 'campus_geofence_deleted', 'campus_geofence', 1);
+        flash('ok', 'Campus fence, map area and path removed. Safety places and danger areas were kept.');
+        redirect('map_manager.php');
+    }
+    if ($action === 'save_fence') {
+        $south = filter_var($_POST['south_lat'] ?? null, FILTER_VALIDATE_FLOAT);
+        $west = filter_var($_POST['west_lng'] ?? null, FILTER_VALIDATE_FLOAT);
+        $north = filter_var($_POST['north_lat'] ?? null, FILTER_VALIDATE_FLOAT);
+        $east = filter_var($_POST['east_lng'] ?? null, FILTER_VALIDATE_FLOAT);
+        $viewEmpty = trim((string) ($_POST['south_lat'] ?? '')) === '' && trim((string) ($_POST['west_lng'] ?? '')) === '' && trim((string) ($_POST['north_lat'] ?? '')) === '' && trim((string) ($_POST['east_lng'] ?? '')) === '';
+        $viewIsValid = $viewEmpty || ($south !== false && $west !== false && $north !== false && $east !== false
+            && is_finite((float) $south) && is_finite((float) $west) && is_finite((float) $north) && is_finite((float) $east)
+            && $south >= -90 && $north <= 90 && $west >= -180 && $east <= 180
+            && $south < $north && $west < $east);
+        $boundaryRaw = trim((string) ($_POST['boundary_geojson'] ?? ''));
+        $boundary = $boundaryRaw === '' ? null : json_decode($boundaryRaw, true);
+        $pathRaw = trim((string) ($_POST['pathway_geojson'] ?? ''));
+        $pathway = $pathRaw === '' ? null : json_decode($pathRaw, true);
+        $fenceIsValid = $boundaryRaw === '' || geofence_valid_polygon($boundary);
+        $pathIsValid = $pathRaw === '' || geofence_valid_linestring($pathway);
+        if (!$viewIsValid || !$fenceIsValid || !$pathIsValid || ($viewEmpty && $boundary === null)) {
+            flash('error', 'Keep at least a fence or a map area, and make sure each shape is valid.');
+            redirect('map_manager.php');
+        }
+        $boundaryJson = $boundary === null ? null : json_encode($boundary, JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
+        $pathwayJson = $pathway === null ? null : json_encode($pathway, JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
+        if ($viewEmpty) { $south = $west = $north = $east = null; }
+        // When the fence changes, buildings and roads saved for the old fence no longer match it.
+        $previous = $conn->query('SELECT boundary_geojson FROM campus_geofences WHERE id = 1')->fetch_assoc();
+        $fenceChanged = !$previous || json_decode((string) $previous['boundary_geojson'], true) != $boundary;
+        $save = $conn->prepare('INSERT INTO campus_geofences (id, south_lat, west_lng, north_lat, east_lng, boundary_geojson, pathway_geojson, updated_by_admin_id) VALUES (1, ?, ?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE south_lat = VALUES(south_lat), west_lng = VALUES(west_lng), north_lat = VALUES(north_lat), east_lng = VALUES(east_lng), boundary_geojson = VALUES(boundary_geojson), pathway_geojson = VALUES(pathway_geojson), updated_by_admin_id = VALUES(updated_by_admin_id)' . ($fenceChanged ? ', osm_features_geojson = NULL' : ''));
+        $save->bind_param('ddddssi', $south, $west, $north, $east, $boundaryJson, $pathwayJson, $adminId);
+        $save->execute();
+        $save->close();
+        admin_audit_log($conn, 'campus_geofence_saved', 'campus_geofence', 1, ['fence_vertices' => $boundary ? count($boundary['coordinates'][0]) : 0, 'has_user_map_area' => !$viewEmpty, 'has_path' => $pathway !== null]);
+        flash('ok', 'Campus map setup saved.' . ($fenceChanged && $boundary ? ' The fence changed, so load buildings and roads again to match it.' : ''));
+        redirect('map_manager.php');
+    }
+}
+
+$setupQuery = $conn->query('SELECT south_lat, west_lng, north_lat, east_lng, boundary_geojson, pathway_geojson, osm_features_geojson, updated_at, a.username AS updated_by FROM campus_geofences g LEFT JOIN admins a ON a.id = g.updated_by_admin_id WHERE g.id = 1 LIMIT 1');
+$mapSetup = $setupQuery->fetch_assoc() ?: null;
+$legacyBounds = $mapSetup && $mapSetup['south_lat'] !== null && $mapSetup['west_lng'] !== null && $mapSetup['north_lat'] !== null && $mapSetup['east_lng'] !== null ? [[(float) $mapSetup['south_lat'], (float) $mapSetup['west_lng']], [(float) $mapSetup['north_lat'], (float) $mapSetup['east_lng']]] : null;
+$savedFence = $mapSetup && !empty($mapSetup['boundary_geojson']) ? json_decode($mapSetup['boundary_geojson'], true) : null;
+$savedPathway = $mapSetup && !empty($mapSetup['pathway_geojson']) ? json_decode($mapSetup['pathway_geojson'], true) : null;
+$savedOsmFeatures = $mapSetup && !empty($mapSetup['osm_features_geojson']) ? json_decode($mapSetup['osm_features_geojson'], true) : null;
+$safetyMarkers = safety_markers($conn);
+$safetyHazards = safety_hazards($conn);
+$emergency = safety_emergency($conn);
+$presets = safety_presets($conn);
+$defaultPreset = null;
+foreach ($presets as $candidate) {
+    if ($candidate['isDefault']) { $defaultPreset = $candidate; break; }
+}
+$requestedTab = (string) ($_GET['tab'] ?? '');
+$openTab = $emergency['active'] && $requestedTab === '' ? 'safety' : (in_array($requestedTab, ['places', 'safety'], true) ? $requestedTab : 'setup');
+$flashOk = flash('ok');
+$flashError = flash('error');
+$activeNav = 'map-manager';
+$pageTitle = 'Map Manager | Campus Presense';
+$pageHeading = 'Map Manager';
+// The map library's stylesheet goes in <head>, so the map never shows unstyled while loading.
+$layoutHead = page_head_leaflet('../', true);
+require __DIR__ . '/../includes/admin_layout_start.php';
+$jsonFlags = JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
+$trashIcon = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6m4-6v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>';
+?>
+<div class="dashboard-head geo-head">
+    <div><h2>Map Manager</h2><p class="page-subtitle">Campus geofence, safety places and emergency mode<?php echo $mapSetup ? ' · Fence saved ' . e(friendly_time($mapSetup['updated_at'])) . ($mapSetup['updated_by'] ? ' by ' . e($mapSetup['updated_by']) : '') : ''; ?></p></div>
+    <div class="dashboard-head-actions">
+        <button type="button" class="geo-emergency-chip<?php echo $emergency['active'] ? ' is-active' : ''; ?>" id="emergency-chip" data-open-tab="safety">
+            <span class="geo-emergency-chip-dot" aria-hidden="true"></span><span id="emergency-chip-label"><?php echo $emergency['active'] ? 'Emergency active' : 'No emergency'; ?></span>
+        </button>
+        <button type="button" class="geo-panic<?php echo $emergency['active'] ? ' is-active' : ''; ?>" id="panic-button"<?php echo admin_can('emergency.control') ? '' : ' hidden'; ?> title="<?php echo $emergency['active'] ? 'End emergency mode' : 'Start emergency mode'; ?>"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4 21 20H3L12 4Zm0 6v4.5m0 2.5v.5"/></svg><span id="panic-label" aria-live="polite"><?php echo $emergency['active'] ? 'End emergency' : 'Emergency'; ?></span></button>
+    </div>
+</div>
+<?php if ($flashOk): ?><div class="alert alert-ok" role="status"><?php echo e($flashOk); ?></div><?php endif; ?>
+<?php if (!admin_can('map.manage') || !admin_can('emergency.control')): ?><div class="alert alert-info geo-access-note" role="note"><?php echo admin_can('map.manage') ? 'Your role can edit the map but not start or end emergencies.' : 'Your role can run emergencies (emergency mode, danger areas and saved setups) but not edit the campus map or safety places.'; ?></div><?php endif; ?>
+<?php if ($flashError): ?><div class="alert alert-error" role="alert"><?php echo e($flashError); ?></div><?php endif; ?>
+
+<div class="geo-layout">
+    <aside class="card geo-panel" id="geo-panel">
+        <div class="geo-tabs" role="tablist" aria-label="Map Manager sections">
+            <button type="button" role="tab" id="geo-tab-setup" aria-controls="geo-panel-setup" aria-selected="<?php echo $openTab === 'setup' ? 'true' : 'false'; ?>" data-geo-tab="setup">Campus<span class="geo-tab-dot" id="geo-tab-dirty" title="Unsaved changes" hidden></span></button>
+            <button type="button" role="tab" id="geo-tab-places" aria-controls="geo-panel-places" aria-selected="<?php echo $openTab === 'places' ? 'true' : 'false'; ?>" data-geo-tab="places">Places<span class="geo-tab-count" id="geo-tab-places-count"><?php echo count($safetyMarkers) ?: ''; ?></span></button>
+            <button type="button" role="tab" id="geo-tab-safety" aria-controls="geo-panel-safety" aria-selected="<?php echo $openTab === 'safety' ? 'true' : 'false'; ?>" data-geo-tab="safety">Emergency<span class="geo-tab-alert" id="geo-tab-alert" <?php echo $emergency['active'] ? '' : 'hidden'; ?>>Live</span></button>
+        </div>
+
+        <!-- Campus: the geofence and what users see -->
+        <div class="geo-tab-panel" id="geo-panel-setup" role="tabpanel" aria-labelledby="geo-tab-setup" <?php echo $openTab === 'setup' ? '' : 'hidden'; ?>>
+            <div class="geo-panel-scroll">
+                <p class="geo-panel-intro">Draw the campus outline used for the geofence, then choose what users see on their campus map.</p>
+                <ol class="geo-steps">
+                    <li class="geo-step" data-step="fence">
+                        <div class="geo-step-head"><span class="geo-step-icon" style="--step:#b85f66" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 7.5 11 4l8 3-1.5 10L9 20l-5-5.5L5 7.5Z"/><circle cx="11" cy="4" r="1.2"/><circle cx="19" cy="7" r="1.2"/><circle cx="9" cy="20" r="1.2"/></svg><b>1</b></span><div><h3>Campus fence</h3><p class="geo-step-status" id="fence-status">Not drawn</p></div></div>
+                        <p class="geo-step-help">Click around the campus boundary, then click the first point to close it.</p>
+                        <div class="geo-step-actions"><button type="button" class="btn-outline btn-sm" id="draw-fence">Draw</button><button type="button" class="btn-outline btn-sm" id="edit-fence" disabled>Edit points</button><button type="button" class="btn-icon-danger" id="delete-fence" disabled aria-label="Delete fence" title="Delete fence"><?php echo $trashIcon; ?></button></div>
+                    </li>
+                    <li class="geo-step" data-step="area">
+                        <div class="geo-step-head"><span class="geo-step-icon" style="--step:#3b82a0" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/><path d="M9 12h6M12 9v6"/></svg><b>2</b></span><div><h3>User map area <span class="geo-step-optional">Optional</span></h3><p class="geo-step-status" id="area-status">Fits the fence</p></div></div>
+                        <p class="geo-step-help">The rectangle people can move around in on their campus map.</p>
+                        <div class="geo-step-actions"><button type="button" class="btn-outline btn-sm" id="draw-user-area">Draw</button><button type="button" class="btn-outline btn-sm" id="edit-user-area" disabled>Resize</button><button type="button" class="btn-icon-danger" id="delete-user-area" disabled aria-label="Delete map area" title="Delete map area"><?php echo $trashIcon; ?></button></div>
+                    </li>
+                    <li class="geo-step" data-step="path">
+                        <div class="geo-step-head"><span class="geo-step-icon" style="--step:#1677ff" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="6" cy="18" r="2"/><circle cx="18" cy="6" r="2"/><path d="M8 18h7a3 3 0 0 0 0-6H9a3 3 0 0 1 0-6h7"/></svg><b>3</b></span><div><h3>Campus path <span class="geo-step-optional">Optional</span></h3><p class="geo-step-status" id="path-status">None</p></div></div>
+                        <p class="geo-step-help">A highlighted walking route. Double-click to finish drawing.</p>
+                        <div class="geo-step-actions"><button type="button" class="btn-outline btn-sm" id="draw-path">Draw</button><button type="button" class="btn-outline btn-sm" id="edit-path" disabled>Edit points</button><button type="button" class="btn-icon-danger" id="clear-path" disabled aria-label="Clear path" title="Clear path"><?php echo $trashIcon; ?></button></div>
+                    </li>
+                    <li class="geo-step" data-step="details">
+                        <div class="geo-step-head"><span class="geo-step-icon" style="--step:#e98b35" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 21h18M5 21V8l7-4v17M12 21V10l7 3v8M8 10v.01M8 13v.01M8 16v.01M15 15v.01M15 18v.01"/></svg><b>4</b></span><div><h3>Buildings &amp; roads</h3><p class="geo-step-status" id="details-status">Not loaded</p></div></div>
+                        <p class="geo-step-help">Outlines from OpenStreetMap inside the fence, saved so the campus map loads instantly.</p>
+                        <div class="geo-step-actions"><button type="button" class="btn-outline btn-sm" id="load-osm">Load from OSM</button><button type="button" class="btn-outline btn-sm" id="save-map-data" disabled>Save details</button></div>
+                    </li>
+                </ol>
+                <section class="geo-testing" aria-labelledby="geo-testing-title">
+                    <h3 class="geo-testing-title" id="geo-testing-title">Testing</h3>
+                    <div class="geo-test-row">
+                        <span class="geo-step-icon geo-step-icon-quiet" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11Z"/><path d="m9.5 10 2 2 3.5-3.5"/></svg></span>
+                        <div><strong>Geofence</strong><p class="geo-step-status" id="test-status">Is a spot on campus?</p></div>
+                        <button type="button" class="btn-outline btn-sm" id="test-point" aria-pressed="false" title="Click a spot on the map to check it">Test</button>
+                    </div>
+                    <div class="geo-test-row">
+                        <span class="geo-step-icon geo-step-icon-quiet" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="13.5" cy="4.5" r="1.8"/><path d="M8 21l2.5-6.5L14 17v4M10.5 14.5 12 9l-3.5 1.5L7 13M12 9l2.5 2.5L18 12"/></svg></span>
+                        <div><strong>Evacuation route</strong><p class="geo-step-status" id="route-status">Walking route to the nearest safe place</p></div>
+                        <button type="button" class="btn-outline btn-sm" id="test-route" aria-pressed="false" title="Click a spot on the map to see its route">Test</button>
+                    </div>
+                </section>
+                <?php if ($mapSetup): ?>
+                <form method="post" class="geo-remove" data-native onsubmit="return confirm('Remove the campus fence, map area, path and saved buildings? Safety places and danger areas are kept.')">
+                    <input type="hidden" name="action" value="delete_fence"><button type="submit" class="btn-link-danger">Remove campus setup</button>
+                </form>
+                <?php endif; ?>
+            </div>
+            <div class="geo-panel-foot">
+                <span class="geo-save-state" data-save-state>All changes saved</span>
+                <button type="submit" form="fence-form" id="save-fence" disabled>Save</button>
+            </div>
+        </div>
+
+        <!-- Places: safety markers -->
+        <div class="geo-tab-panel" id="geo-panel-places" role="tabpanel" aria-labelledby="geo-tab-places" <?php echo $openTab === 'places' ? '' : 'hidden'; ?>>
+            <div class="geo-panel-scroll">
+                <section class="geo-section">
+                    <div class="geo-section-head"><h3>Add a place</h3><p id="place-hint">Pick a type, then click its spot on the map.</p></div>
+                    <div class="safety-type-grid">
+                        <?php foreach (SAFETY_MARKER_TYPES as $typeKey => $typeMeta): ?>
+                        <button type="button" class="safety-type" data-place-type="<?php echo e($typeKey); ?>" aria-pressed="false" title="Add <?php echo e(strtolower($typeMeta['label'])); ?>"><?php echo safety_icon($typeKey); ?><span><?php echo e($typeMeta['label']); ?></span></button>
+                        <?php endforeach; ?>
+                    </div>
+                </section>
+                <section class="geo-section">
+                    <div class="geo-section-head geo-section-head-row">
+                        <div><h3>On the map</h3><p id="marker-count">None yet</p></div>
+                        <label for="marker-filter" class="visually-hidden">Show</label>
+                        <select id="marker-filter" class="safety-filter"><option value="">All types</option><?php foreach (SAFETY_MARKER_TYPES as $typeKey => $typeMeta): ?><option value="<?php echo e($typeKey); ?>"><?php echo e($typeMeta['plural']); ?></option><?php endforeach; ?></select>
+                    </div>
+                    <ul class="safety-list" id="marker-list"></ul>
+                </section>
+            </div>
+            <div class="geo-panel-foot geo-panel-foot-quiet">
+                <span>Click a pin to edit it, or drag it to move it.</span>
+                <button type="button" class="btn-outline btn-sm" id="print-safety">Print list</button>
+            </div>
+        </div>
+
+        <!-- Emergency: emergency mode, danger areas and saved setups -->
+        <div class="geo-tab-panel" id="geo-panel-safety" role="tabpanel" aria-labelledby="geo-tab-safety" <?php echo $openTab === 'safety' ? '' : 'hidden'; ?>>
+            <div class="geo-panel-scroll">
+                <section class="safety-emergency<?php echo $emergency['active'] ? ' is-active' : ''; ?>" id="emergency-card">
+                    <div class="safety-emergency-head">
+                        <span class="safety-emergency-dot" aria-hidden="true"></span>
+                        <div><h3>Emergency mode</h3><p id="emergency-status"><?php echo $emergency['active'] ? 'On · users see the emergency banner' : 'Off · the campus map looks normal'; ?></p></div>
+                    </div>
+                    <div id="emergency-off" <?php echo $emergency['active'] ? 'hidden' : ''; ?>>
+                        <button type="button" class="safety-quick-start" id="emergency-quick" <?php echo $defaultPreset ? '' : 'hidden'; ?>>
+                            <span class="safety-quick-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 4 21 20H3L12 4Zm0 6v4.5m0 2.5v.5"/></svg></span>
+                            <span><strong id="emergency-quick-label">Start emergency: <?php echo e($defaultPreset['name'] ?? ''); ?></strong><small id="emergency-quick-help">Applies the default setup and shows the banner<?php echo !empty($defaultPreset['notify']) ? ' · alerts everyone' : ''; ?></small></span>
+                        </button>
+                        <p class="safety-quick-hint" id="emergency-no-default" <?php echo $defaultPreset ? 'hidden' : ''; ?>>No default setup yet. Save one below and make it the default for a one-click start.</p>
+                        <details class="safety-custom-start" <?php echo $defaultPreset ? '' : 'open'; ?>>
+                            <summary>Start with a custom message</summary>
+                            <div class="safety-custom-body">
+                                <label for="emergency-message">Message for users</label>
+                                <textarea id="emergency-message" rows="2" maxlength="255" placeholder="Example: Earthquake. Go to the nearest open assembly point."></textarea>
+                                <label class="safety-check"><input type="checkbox" id="emergency-notify" checked> Also send an emergency alert to everyone</label>
+                                <button type="button" class="btn-danger" id="emergency-start">Start emergency mode</button>
+                            </div>
+                        </details>
+                    </div>
+                    <div id="emergency-on" <?php echo $emergency['active'] ? '' : 'hidden'; ?>>
+                        <p class="safety-emergency-setup" id="emergency-setup" <?php echo $emergency['presetName'] ? '' : 'hidden'; ?>>Setup in use: <strong><?php echo e((string) $emergency['presetName']); ?></strong></p>
+                        <p class="safety-emergency-message" id="emergency-current"><?php echo e($emergency['message']); ?></p>
+                        <label class="safety-check" id="emergency-restore-row" <?php echo $emergency['canRestore'] ? '' : 'hidden'; ?>><input type="checkbox" id="emergency-restore" checked> Put places and danger areas back to how they were before</label>
+                        <button type="button" class="btn-outline" id="emergency-end">End emergency mode</button>
+                    </div>
+                </section>
+
+                <section class="geo-section">
+                    <div class="geo-section-head geo-section-head-row">
+                        <div><h3>Danger areas</h3><p id="hazard-count">None</p></div>
+                        <button type="button" class="btn-outline btn-sm safety-hazard-btn" id="draw-hazard"><span class="safety-hazard-swatch" aria-hidden="true"></span>Mark area</button>
+                    </div>
+                    <ul class="safety-list" id="hazard-list"></ul>
+                </section>
+
+                <section class="geo-section">
+                    <div class="geo-section-head geo-section-head-row">
+                        <div><h3>Saved setups</h3><p id="preset-count">None yet</p></div>
+                        <button type="button" class="btn-outline btn-sm" id="preset-new">Save current</button>
+                    </div>
+                    <ul class="safety-list" id="preset-list"></ul>
+                </section>
+            </div>
+        </div>
+    </aside>
+
+    <section class="card geo-map-card">
+        <div class="geo-map-frame">
+            <div id="campus-map" class="campus-map geo-map<?php echo $emergency['active'] ? ' is-emergency' : ''; ?>" role="application" aria-label="Campus geofence and emergency map editor"></div>
+
+            <div class="geo-overlay geo-overlay-search">
+                <div class="geo-search-row">
+                <button type="button" class="geo-tool geo-panel-toggle" id="panel-toggle" aria-controls="geo-panel" aria-pressed="false" aria-label="Hide tools" title="Hide tools"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/><path class="geo-panel-toggle-arrow" d="m15 10-2 2 2 2"/></svg></button>
+                <form class="geo-search" id="place-search" role="search" data-native>
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 5 5"/></svg>
+                    <label for="place-query" class="visually-hidden">Find a place</label>
+                    <input id="place-query" type="search" placeholder="Search for a place or address" autocomplete="off">
+                </form>
+                </div>
+                <ul class="geo-search-results" id="place-results" hidden></ul>
+            </div>
+
+            <div class="geo-overlay geo-overlay-tools" role="toolbar" aria-label="Map tools">
+                <button type="button" class="geo-tool" id="undo-map-change" disabled title="Undo the last shape change" aria-label="Undo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg></button>
+                <button type="button" class="geo-tool" id="reset-view" title="Fit everything in view" aria-label="Fit view"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+                <div class="geo-layers">
+                    <button type="button" class="geo-tool geo-tool-wide" id="layers-toggle" aria-expanded="false" aria-controls="layers-menu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 9 5-9 5-9-5 9-5Z"/><path d="m3 13 9 5 9-5"/></svg><span>Layers</span></button>
+                    <div class="geo-layers-menu" id="layers-menu" hidden>
+                        <p class="geo-layers-title">Show on map</p>
+                        <button type="button" class="geo-layer" data-layer="fence" aria-pressed="true"><i style="--swatch:#b85f66"></i>Fence &amp; map area</button>
+                        <button type="button" class="geo-layer" data-layer="details" aria-pressed="true"><i style="--swatch:#e98b35"></i>Buildings, roads &amp; path</button>
+                        <button type="button" class="geo-layer" data-layer="markers" aria-pressed="true"><i style="--swatch:#1f8a5b"></i>Safety places</button>
+                        <button type="button" class="geo-layer" data-layer="hazards" aria-pressed="true"><i style="--swatch:#c62f3a"></i>Danger areas</button>
+                        <hr>
+                        <button type="button" class="geo-layer geo-layer-switch" data-layer="emergency" aria-pressed="<?php echo $emergency['active'] ? 'true' : 'false'; ?>"><i style="--swatch:#6b6f7b"></i>Emergency view<small>Grey map, like users see in an emergency</small></button>
+                        <p class="geo-layers-note">Places and danger areas are stored in this system, not on OpenStreetMap. Nobody's location is tracked.</p>
+                    </div>
+                </div>
+            </div>
+
+            <div class="geo-overlay geo-overlay-status" role="status" aria-live="polite">
+                <span id="map-position"><?php echo $mapSetup ? 'Your saved setup is shown.' : 'Search for your campus, then draw the fence.'; ?></span>
+                <button type="button" class="geo-status-action" id="undo-move" hidden>Undo move</button>
+                <button type="button" class="geo-status-action" id="cancel-mode" hidden>Cancel</button>
+            </div>
+        </div>
+    </section>
+</div>
+
+<form method="post" id="fence-form" data-native hidden>
+    <input type="hidden" name="action" value="save_fence"><input type="hidden" name="south_lat" id="south-lat"><input type="hidden" name="west_lng" id="west-lng"><input type="hidden" name="north_lat" id="north-lat"><input type="hidden" name="east_lng" id="east-lng"><input type="hidden" name="boundary_geojson" id="boundary-geojson"><input type="hidden" name="pathway_geojson" id="pathway-geojson">
+</form>
+
+<dialog class="report-sheet safety-sheet" id="marker-dialog" aria-labelledby="marker-dialog-title">
+    <form id="marker-form" data-native novalidate>
+        <header class="report-sheet-head">
+            <span class="safety-icon safety-icon-lg" id="marker-dialog-icon" aria-hidden="true"></span>
+            <div class="report-sheet-title"><h2 id="marker-dialog-title">New place</h2><p id="marker-dialog-position"></p></div>
+            <button type="button" class="user-manage-close" data-close-dialog aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+        </header>
+        <div class="report-sheet-body">
+            <p class="alert alert-error" id="marker-error" role="alert" hidden></p>
+            <input type="hidden" name="id"><input type="hidden" name="lat"><input type="hidden" name="lng">
+            <div class="safety-form-row">
+                <div><label for="marker-type">Type</label><select id="marker-type" name="marker_type"><?php foreach (SAFETY_MARKER_TYPES as $typeKey => $typeMeta): ?><option value="<?php echo e($typeKey); ?>"><?php echo e($typeMeta['label']); ?></option><?php endforeach; ?></select></div>
+                <div><label for="marker-name">Name</label><input id="marker-name" name="name" maxlength="120" required placeholder="Example: Main field"></div>
+            </div>
+            <fieldset class="safety-status-field">
+                <legend>Status right now</legend>
+                <div class="safety-status-options">
+                    <?php foreach (SAFETY_MARKER_STATUSES as $statusKey => $statusMeta): ?>
+                    <label class="tone-<?php echo e($statusMeta['tone']); ?>"><input type="radio" name="status" value="<?php echo e($statusKey); ?>"<?php echo $statusKey === 'open' ? ' checked' : ''; ?>><span><?php echo e($statusMeta['label']); ?></span></label>
+                    <?php endforeach; ?>
+                </div>
+            </fieldset>
+            <div class="safety-form-row">
+                <div id="marker-capacity-field"><label for="marker-capacity">Capacity <small>(people)</small></label><input id="marker-capacity" name="capacity" type="number" min="1" max="100000" inputmode="numeric" placeholder="Optional"></div>
+                <div><label for="marker-contact">Contact person or number</label><input id="marker-contact" name="contact" maxlength="120" placeholder="Optional"></div>
+            </div>
+            <div><label for="marker-description">Notes</label><textarea id="marker-description" name="description" rows="3" maxlength="500" placeholder="Optional. Example: Enter through Gate 2. Wheelchair accessible."></textarea></div>
+            <label class="safety-check"><input type="checkbox" name="is_public" value="1" id="marker-public"> <span>Show to users on the campus map <small id="marker-public-hint"></small></span></label>
+        </div>
+        <footer class="report-sheet-foot">
+            <button type="button" class="btn-link-danger" id="marker-delete" hidden>Delete place</button>
+            <div class="report-sheet-actions"><button type="button" class="btn-outline" data-close-dialog>Cancel</button><button type="submit" id="marker-save">Save place</button></div>
+        </footer>
+    </form>
+</dialog>
+
+<dialog class="report-sheet safety-sheet" id="hazard-dialog" aria-labelledby="hazard-dialog-title">
+    <form id="hazard-form" data-native novalidate>
+        <header class="report-sheet-head">
+            <span class="safety-icon safety-icon-lg safety-icon-hazard" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="<?php echo e(SAFETY_MARKER_TYPES['hazard']['icon']); ?>"/></svg></span>
+            <div class="report-sheet-title"><h2 id="hazard-dialog-title">New danger area</h2><p>People will be told to stay away from it.</p></div>
+            <button type="button" class="user-manage-close" data-close-dialog aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+        </header>
+        <div class="report-sheet-body">
+            <p class="alert alert-error" id="hazard-error" role="alert" hidden></p>
+            <input type="hidden" name="geometry">
+            <div class="safety-form-row">
+                <div><label for="hazard-type">Kind of danger</label><select id="hazard-type" name="hazard_type"><?php foreach (SAFETY_HAZARD_TYPES as $hazardKey => $hazardLabel): ?><option value="<?php echo e($hazardKey); ?>"><?php echo e($hazardLabel); ?></option><?php endforeach; ?></select></div>
+                <div><label for="hazard-name">Name</label><input id="hazard-name" name="name" maxlength="120" required placeholder="Example: Flooded parking lot"></div>
+            </div>
+            <div><label for="hazard-note">What people should do</label><textarea id="hazard-note" name="note" rows="3" maxlength="500" placeholder="Optional. Example: Use the north gate instead."></textarea></div>
+        </div>
+        <footer class="report-sheet-foot">
+            <span></span>
+            <div class="report-sheet-actions"><button type="button" class="btn-outline" data-close-dialog>Cancel</button><button type="submit" class="btn-danger" id="hazard-save">Save danger area</button></div>
+        </footer>
+    </form>
+</dialog>
+
+<dialog class="report-sheet safety-sheet" id="preset-save-dialog" aria-labelledby="preset-save-title">
+    <form id="preset-save-form" data-native novalidate>
+        <header class="report-sheet-head">
+            <span class="safety-icon safety-icon-lg safety-icon-preset" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6 3h12v18l-6-4-6 4V3Z"/></svg></span>
+            <div class="report-sheet-title"><h2 id="preset-save-title">Save current setup</h2><p id="preset-save-sub">Saves each place's status and the danger areas as they are on the map now.</p></div>
+            <button type="button" class="user-manage-close" data-close-dialog aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+        </header>
+        <div class="report-sheet-body">
+            <p class="alert alert-error" id="preset-save-error" role="alert" hidden></p>
+            <input type="hidden" name="id">
+            <div>
+                <label for="preset-name">Name</label>
+                <input id="preset-name" name="name" maxlength="80" required placeholder="Example: Earthquake">
+                <div class="safety-templates" id="preset-templates" role="group" aria-label="Quick names">
+                    <?php foreach (array_keys(SAFETY_PRESET_TEMPLATES) as $templateName): ?><button type="button" class="safety-chip" data-template="<?php echo e($templateName); ?>"><?php echo e($templateName); ?></button><?php endforeach; ?>
+                </div>
+            </div>
+            <div><label for="preset-message">Message for users</label><textarea id="preset-message" name="message" rows="3" maxlength="255" placeholder="Shown in the red banner while this setup is in use."></textarea></div>
+            <p class="safety-summary" id="preset-save-summary"></p>
+            <label class="safety-check" id="preset-replace-row" hidden><input type="checkbox" name="replace_map" value="1"> <span>Replace the saved places and danger areas with the current map <small id="preset-replace-hint"></small></span></label>
+            <label class="safety-check"><input type="checkbox" name="notify" value="1" checked> Send an emergency alert to everyone when this setup is started</label>
+            <label class="safety-check"><input type="checkbox" name="make_default" value="1"> <span>Make this the default setup <small>(used by the one-click start)</small></span></label>
+        </div>
+        <footer class="report-sheet-foot">
+            <span></span>
+            <div class="report-sheet-actions"><button type="button" class="btn-outline" data-close-dialog>Cancel</button><button type="submit" id="preset-save-button">Save setup</button></div>
+        </footer>
+    </form>
+</dialog>
+
+<dialog class="report-sheet safety-sheet" id="preset-dialog" aria-labelledby="preset-title">
+    <header class="report-sheet-head">
+        <span class="safety-icon safety-icon-lg safety-icon-preset" id="preset-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6 3h12v18l-6-4-6 4V3Z"/></svg></span>
+        <div class="report-sheet-title"><h2 id="preset-title"></h2><p id="preset-sub"></p></div>
+        <button type="button" class="user-manage-close" data-close-dialog aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+    </header>
+    <div class="report-sheet-body">
+        <p class="alert alert-error" id="preset-error" role="alert" hidden></p>
+        <div class="safety-preset-block"><h4>Message for users</h4><p id="preset-message-view"></p></div>
+        <div class="safety-preset-block"><h4>Places that are not available</h4><ul class="safety-preset-items" id="preset-places"></ul></div>
+        <div class="safety-preset-block"><h4>Danger areas</h4><ul class="safety-preset-items" id="preset-hazards"></ul></div>
+        <div class="safety-preset-tools">
+            <button type="button" class="btn-outline btn-sm" id="preset-edit">Edit</button>
+            <button type="button" class="btn-outline btn-sm" id="preset-default"></button>
+            <button type="button" class="btn-link-danger" id="preset-delete">Delete</button>
+        </div>
+    </div>
+    <footer class="report-sheet-foot">
+        <span class="safety-foot-note">Replaces the current danger areas.</span>
+        <div class="report-sheet-actions"><button type="button" class="btn-outline" id="preset-apply">Show on map only</button><button type="button" class="btn-danger" id="preset-start">Start emergency</button></div>
+    </footer>
+</dialog>
+
+<section class="safety-print" id="safety-print" aria-hidden="true"></section>
+
+<script src="../assets/vendor/leaflet/leaflet.js"></script>
+<script src="../assets/vendor/leaflet-draw/leaflet.draw.js"></script>
+<script src="../assets/js/safety-map.js?v=<?php echo (int) filemtime(__DIR__ . '/../assets/js/safety-map.js'); ?>"></script>
+<script src="../assets/js/evac-route.js?v=<?php echo (int) filemtime(__DIR__ . '/../assets/js/evac-route.js'); ?>"></script>
+<script>
+(() => {
+    const $ = (id) => document.getElementById(id);
+    const say = (text) => { $('map-position').textContent = text; };
+
+    // Tabs work even when the map library cannot load.
+    function openTab(name) {
+        document.querySelectorAll('[data-geo-tab]').forEach((tab) => {
+            const selected = tab.dataset.geoTab === name;
+            tab.setAttribute('aria-selected', String(selected));
+            $(`geo-panel-${tab.dataset.geoTab}`).hidden = !selected;
+        });
+        const url = new URL(window.location.href);
+        if (name === 'setup') url.searchParams.delete('tab'); else url.searchParams.set('tab', name);
+        history.replaceState(null, '', url);
+    }
+    // Hide or show the tools panel so the map can use the full width. The choice is remembered.
+    const geoLayout = document.querySelector('.geo-layout'), panelToggle = $('panel-toggle');
+    let mapApi = null; // set once the map has loaded
+    function setPanelHidden(hidden) {
+        geoLayout.classList.toggle('is-panel-hidden', hidden);
+        panelToggle.setAttribute('aria-pressed', String(hidden));
+        panelToggle.setAttribute('aria-label', hidden ? 'Show tools' : 'Hide tools');
+        panelToggle.title = hidden ? 'Show tools' : 'Hide tools';
+        try { localStorage.setItem('mapManagerToolsHidden', hidden ? '1' : '0'); } catch (_) { /* storage unavailable */ }
+        if (mapApi) mapApi.resize();
+    }
+    panelToggle.addEventListener('click', () => setPanelHidden(!geoLayout.classList.contains('is-panel-hidden')));
+    try { if (localStorage.getItem('mapManagerToolsHidden') === '1') setPanelHidden(true); } catch (_) { /* storage unavailable */ }
+
+    document.querySelectorAll('[data-geo-tab]').forEach((tab) => tab.addEventListener('click', () => openTab(tab.dataset.geoTab)));
+    document.querySelectorAll('[data-open-tab]').forEach((button) => button.addEventListener('click', () => { setPanelHidden(false); openTab(button.dataset.openTab); }));
+    // Arrow keys move between tabs, as in other tab lists.
+    $('geo-tab-setup').parentElement.addEventListener('keydown', (event) => {
+        if (!['ArrowLeft', 'ArrowRight'].includes(event.key)) return;
+        const tabs = [...document.querySelectorAll('[data-geo-tab]')];
+        const next = tabs[(tabs.indexOf(document.activeElement) + (event.key === 'ArrowRight' ? 1 : tabs.length - 1)) % tabs.length];
+        next.focus(); openTab(next.dataset.geoTab);
+    });
+
+    // Layers menu and search results close when clicking elsewhere or pressing Esc.
+    const layersMenu = $('layers-menu'), layersToggle = $('layers-toggle');
+    const setLayersMenu = (open) => { layersMenu.hidden = !open; layersToggle.setAttribute('aria-expanded', String(open)); };
+    layersToggle.addEventListener('click', () => setLayersMenu(layersMenu.hidden));
+    document.addEventListener('click', (event) => {
+        if (!event.target.closest('.geo-layers')) setLayersMenu(false);
+        if (!event.target.closest('.geo-overlay-search')) $('place-results').hidden = true;
+    });
+    document.addEventListener('keydown', (event) => { if (event.key === 'Escape') { setLayersMenu(false); $('place-results').hidden = true; } });
+
+    // ---------- shared state (the emergency controls below work even if the map library fails to load) ----------
+    const safetyConfig = <?php echo json_encode(safety_client_config(), $jsonFlags); ?>;
+    let markers = <?php echo json_encode($safetyMarkers, $jsonFlags); ?>;
+    let hazards = <?php echo json_encode($safetyHazards, $jsonFlags); ?>;
+    let emergency = <?php echo json_encode($emergency, $jsonFlags); ?>;
+    let presets = <?php echo json_encode($presets, $jsonFlags); ?>;
+    const csrfToken = document.querySelector('meta[name="csrf-token"]')?.content || '';
+    const esc = window.SafetyMap ? SafetyMap.esc : (value) => String(value ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+    const safety = window.SafetyMap ? SafetyMap.create(safetyConfig) : null;
+    function takeSafetyData(result) {
+        if (result.markers) markers = result.markers;
+        if (result.hazards) hazards = result.hazards;
+        if (mapApi) mapApi.refresh();
+        renderPrintSheet();
+    }
+
+    // ---------- talking to the server ----------
+    async function send(action, fields) {
+        const body = new FormData();
+        body.set('_csrf', csrfToken);
+        body.set('action', action);
+        Object.entries(fields).forEach(([key, value]) => body.set(key, value ?? ''));
+        let response;
+        try {
+            response = await fetch('map_manager.php', { method: 'POST', body, credentials: 'same-origin', headers: { Accept: 'application/json' } });
+        } catch (_) { throw new Error('Could not reach the server. Check your connection and try again.'); }
+        let result = null;
+        try { result = await response.json(); } catch (_) { /* handled below */ }
+        if (!result) {
+            if (response.redirected && /\/admin\/login\.php/.test(response.url)) throw new Error('Your session expired. Sign in again, then retry.');
+            throw new Error(response.status === 419 ? 'The page expired. Reload it and try again.' : 'The server could not save this. Try again.');
+        }
+        if (!response.ok || !result.ok) throw new Error(result.message || 'Could not save this.');
+        return result;
+    }
+
+    // ---------- small UI helpers ----------
+    function showError(id, message) { const box = $(id); box.textContent = message; box.hidden = false; }
+    const confirmTimers = new WeakMap();
+    function armConfirm(button, prompt) {
+        if (button.dataset.armed === '1') { resetConfirm(button); return true; }
+        button.dataset.armed = '1';
+        button.dataset.label = button.dataset.label || button.textContent;
+        button.textContent = prompt;
+        clearTimeout(confirmTimers.get(button));
+        confirmTimers.set(button, setTimeout(() => resetConfirm(button), 4000));
+        return false;
+    }
+    function resetConfirm(button, label) {
+        clearTimeout(confirmTimers.get(button));
+        if (label) button.dataset.label = label;
+        if (button.dataset.label) button.textContent = button.dataset.label;
+        delete button.dataset.armed;
+    }
+    document.querySelectorAll('[data-close-dialog]').forEach((button) => button.addEventListener('click', () => button.closest('dialog').close()));
+    const plural = (count, word) => `${count} ${word}${count === 1 ? '' : 's'}`;
+
+    // ---------- emergency mode ----------
+    function renderEmergency() {
+        $('emergency-card').classList.toggle('is-active', emergency.active);
+        $('emergency-off').hidden = emergency.active;
+        $('emergency-on').hidden = !emergency.active;
+        $('geo-tab-alert').hidden = !emergency.active;
+        $('emergency-chip').classList.toggle('is-active', emergency.active);
+        $('emergency-chip-label').textContent = emergency.active ? 'Emergency active' : 'No emergency';
+        $('emergency-status').textContent = emergency.active ? 'On · users see the emergency banner' : 'Off · the campus map looks normal';
+        $('emergency-current').textContent = emergency.message;
+        $('emergency-setup').hidden = !emergency.presetName;
+        $('emergency-setup').querySelector('strong').textContent = emergency.presetName || '';
+        $('emergency-restore-row').hidden = !emergency.canRestore;
+        $('emergency-restore').checked = true;
+        resetConfirm($('emergency-start'), 'Start emergency mode');
+        disarmQuickStart();
+        resetPanic();
+        const view = document.querySelector('[data-layer="emergency"]');
+        if (mapApi && (view.getAttribute('aria-pressed') === 'true') !== emergency.active) view.click();
+    }
+    function emergencyStarted(result, label) {
+        emergency = result.emergency;
+        takeSafetyData(result);
+        renderEmergency();
+        say(`${label}${result.notified ? ` Alert sent to ${result.notified.toLocaleString()} people.` : ''}`);
+    }
+    $('emergency-start').addEventListener('click', async (event) => {
+        const button = event.currentTarget;
+        if (!armConfirm(button, 'Click again to start now')) return;
+        button.disabled = true;
+        try {
+            emergencyStarted(await send('set_emergency', { active: '1', message: $('emergency-message').value, notify: $('emergency-notify').checked ? '1' : '' }), 'Emergency mode is on.');
+        } catch (error) { say(error.message); } finally { button.disabled = false; }
+    });
+    // One-click start with the default setup: the first click arms it, the second starts.
+    let quickTimer = null;
+    function disarmQuickStart() {
+        clearTimeout(quickTimer);
+        const button = $('emergency-quick'), preset = presets.find((item) => item.isDefault);
+        button.classList.remove('is-armed');
+        $('emergency-quick-label').textContent = preset ? `Start emergency: ${preset.name}` : '';
+    }
+    $('emergency-quick').addEventListener('click', async (event) => {
+        const button = event.currentTarget, preset = presets.find((item) => item.isDefault);
+        if (!preset) return;
+        if (!button.classList.contains('is-armed')) {
+            button.classList.add('is-armed');
+            $('emergency-quick-label').textContent = 'Click again to start now';
+            quickTimer = setTimeout(disarmQuickStart, 5000);
+            return;
+        }
+        clearTimeout(quickTimer);
+        button.disabled = true;
+        $('emergency-quick-label').textContent = 'Starting…';
+        try {
+            emergencyStarted(await send('start_preset', { use_default: '1' }), `Emergency mode is on with the "${preset.name}" setup.`);
+        } catch (error) { say(error.message); disarmQuickStart(); } finally { button.disabled = false; }
+    });
+    async function endEmergency(restore) {
+        const result = await send('set_emergency', { active: '0', restore: emergency.canRestore && restore ? '1' : '' });
+        emergency = result.emergency;
+        takeSafetyData(result);
+        renderEmergency();
+        say(result.restored ? 'Emergency mode ended. Places and danger areas are back to how they were before.'
+            : hazards.length ? 'Emergency mode ended. Remember to clear danger areas that are safe again.' : 'Emergency mode ended. The campus map is back to normal.');
+    }
+    $('emergency-end').addEventListener('click', async (event) => {
+        const button = event.currentTarget;
+        button.disabled = true;
+        try { await endEmergency($('emergency-restore').checked); } catch (error) { say(error.message); } finally { button.disabled = false; }
+    });
+
+    // ---------- the red quick button in the page header ----------
+    // First click arms it, a second click within 5 seconds acts: start with the default setup (or
+    // the standard message and an alert to everyone when there is none), or end the emergency.
+    let panicTimer = null;
+    function resetPanic() {
+        const button = $('panic-button'), preset = presets.find((item) => item.isDefault);
+        clearTimeout(panicTimer);
+        button.classList.remove('is-armed');
+        button.classList.toggle('is-active', emergency.active);
+        $('panic-label').textContent = emergency.active ? 'End emergency' : 'Emergency';
+        button.title = emergency.active ? 'End emergency mode'
+            : preset ? `Start emergency mode with the "${preset.name}" setup` : 'Start emergency mode and alert everyone';
+    }
+    $('panic-button').addEventListener('click', async (event) => {
+        const button = event.currentTarget;
+        if (!button.classList.contains('is-armed')) {
+            button.classList.add('is-armed');
+            $('panic-label').textContent = emergency.active ? 'Click again to end' : 'Click again to start';
+            panicTimer = setTimeout(resetPanic, 5000);
+            return;
+        }
+        clearTimeout(panicTimer);
+        button.disabled = true;
+        $('panic-label').textContent = emergency.active ? 'Ending…' : 'Starting…';
+        try {
+            if (emergency.active) {
+                await endEmergency(true);
+            } else {
+                const preset = presets.find((item) => item.isDefault);
+                const result = preset ? await send('start_preset', { use_default: '1' }) : await send('set_emergency', { active: '1', message: '', notify: '1' });
+                emergencyStarted(result, preset ? `Emergency mode is on with the "${preset.name}" setup.` : 'Emergency mode is on with the standard message.');
+                setPanelHidden(false);
+                openTab('safety');
+            }
+        } catch (error) { say(error.message); } finally { button.disabled = false; resetPanic(); }
+    });
+
+    // ---------- saved setups ----------
+    const presetIconSvg = (isDefault) => `<svg viewBox="0 0 24 24"><path d="${isDefault ? 'M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.3-4.1 5.9-.9L12 3.5Z' : 'M6 3h12v18l-6-4-6 4V3Z'}"/></svg>`;
+    const currentSnapshot = () => ({ statuses: markers.map((marker) => ({ id: marker.id, status: marker.status })), hazards });
+    function setupSummary(snapshot) {
+        const known = new Set(markers.map((marker) => marker.id));
+        const statuses = (snapshot.statuses || []).filter((entry) => known.has(entry.id));
+        const closed = statuses.filter((entry) => entry.status === 'closed').length;
+        const full = statuses.filter((entry) => entry.status === 'full').length;
+        const areas = (snapshot.hazards || []).length;
+        return [closed ? `${closed} closed` : '', full ? `${full} full` : '', areas ? plural(areas, 'danger area') : ''].filter(Boolean).join(' · ') || 'Every place available, no danger areas';
+    }
+    function renderPresets() {
+        $('preset-count').textContent = presets.length ? `${presets.length} saved` : 'None yet';
+        $('preset-list').innerHTML = presets.length ? presets.map((preset) => `<li><button type="button" class="safety-row" data-preset-id="${preset.id}">
+            <span class="safety-icon safety-icon-preset${preset.isDefault ? ' is-default' : ''}" aria-hidden="true">${presetIconSvg(preset.isDefault)}</span>
+            <span class="safety-row-copy"><strong>${esc(preset.name)}</strong><small>${preset.isDefault ? 'Default · ' : ''}${esc(setupSummary(preset.snapshot))}</small></span>
+        </button></li>`).join('')
+            : '<li class="safety-empty">Set the map up for each kind of emergency (earthquake, fire, typhoon), then save it here. Make one the default so a real emergency can be started in one click.</li>';
+        const preset = presets.find((item) => item.isDefault);
+        $('emergency-quick').hidden = !preset;
+        $('emergency-no-default').hidden = Boolean(preset);
+        $('emergency-quick-help').textContent = preset ? `Applies the default setup and shows the banner${preset.notify ? ' · alerts everyone' : ''}` : '';
+        disarmQuickStart();
+        resetPanic();
+    }
+    $('preset-list').addEventListener('click', (event) => {
+        const row = event.target.closest('[data-preset-id]');
+        if (row) openPreset(Number(row.dataset.presetId));
+    });
+
+    const presetDialog = $('preset-dialog');
+    let currentPreset = null;
+    function openPreset(id) {
+        currentPreset = presets.find((item) => item.id === id);
+        if (!currentPreset) return;
+        const snapshot = currentPreset.snapshot;
+        $('preset-error').hidden = true;
+        $('preset-title').textContent = currentPreset.name;
+        $('preset-icon').classList.toggle('is-default', currentPreset.isDefault);
+        $('preset-icon').innerHTML = presetIconSvg(currentPreset.isDefault);
+        $('preset-sub').textContent = `${currentPreset.isDefault ? 'Default setup · ' : ''}${currentPreset.notify ? 'Alerts everyone when started' : 'No alert when started'}`;
+        $('preset-message-view').textContent = currentPreset.message || 'No message saved. The standard emergency message will be used.';
+        const byId = new Map(markers.map((marker) => [marker.id, marker]));
+        const unavailable = (snapshot.statuses || []).filter((entry) => entry.status !== 'open' && byId.has(entry.id));
+        $('preset-places').innerHTML = unavailable.length ? unavailable.map((entry) => `<li><span>${esc(byId.get(entry.id).name)}</span>${safety ? safety.statusPill(entry.status) : esc(entry.status)}</li>`).join('') : '<li class="safety-empty">Every place is available.</li>';
+        $('preset-hazards').innerHTML = (snapshot.hazards || []).length ? snapshot.hazards.map((hazard) => `<li><span>${esc(hazard.name)}</span><small>${esc(safetyConfig.hazardTypes[hazard.type] || 'Danger')}</small></li>`).join('') : '<li class="safety-empty">None.</li>';
+        $('preset-default').textContent = currentPreset.isDefault ? 'Remove as default' : 'Make default';
+        $('preset-start').textContent = emergency.active ? 'Switch to this setup' : 'Start emergency';
+        ['preset-delete', 'preset-apply', 'preset-start'].forEach((buttonId) => resetConfirm($(buttonId), $(buttonId).textContent));
+        if (!presetDialog.open) presetDialog.showModal();
+    }
+    $('preset-apply').addEventListener('click', async (event) => {
+        const button = event.currentTarget;
+        if (!armConfirm(button, 'Click again to apply')) return;
+        try {
+            takeSafetyData(await send('apply_preset', { id: currentPreset.id }));
+            presetDialog.close();
+            say(`"${currentPreset.name}" is on the map.${emergency.active ? '' : ' Emergency mode is still off.'}`);
+        } catch (error) { showError('preset-error', error.message); }
+    });
+    $('preset-start').addEventListener('click', async (event) => {
+        const button = event.currentTarget;
+        if (!armConfirm(button, 'Click again to confirm')) return;
+        button.disabled = true;
+        try {
+            const wasActive = emergency.active;
+            emergencyStarted(await send('start_preset', { id: currentPreset.id }), wasActive ? `Switched to the "${currentPreset.name}" setup.` : `Emergency mode is on with the "${currentPreset.name}" setup.`);
+            presetDialog.close();
+        } catch (error) { showError('preset-error', error.message); } finally { button.disabled = false; }
+    });
+    $('preset-default').addEventListener('click', async () => {
+        try {
+            presets = (await send('default_preset', { id: currentPreset.id, make_default: currentPreset.isDefault ? '' : '1' })).presets;
+            renderPresets();
+            openPreset(currentPreset.id);
+        } catch (error) { showError('preset-error', error.message); }
+    });
+    $('preset-delete').addEventListener('click', async (event) => {
+        if (!armConfirm(event.currentTarget, 'Click again to delete')) return;
+        try {
+            presets = (await send('delete_preset', { id: currentPreset.id })).presets;
+            renderPresets();
+            presetDialog.close();
+            say(`Deleted the "${currentPreset.name}" setup.`);
+        } catch (error) { showError('preset-error', error.message); }
+    });
+    $('preset-edit').addEventListener('click', () => { presetDialog.close(); openPresetSave(currentPreset); });
+    $('preset-new').addEventListener('click', () => openPresetSave(null));
+
+    const presetSaveDialog = $('preset-save-dialog'), presetSaveForm = $('preset-save-form');
+    function openPresetSave(preset) {
+        presetSaveForm.reset();
+        $('preset-save-error').hidden = true;
+        const fields = presetSaveForm.elements;
+        fields.id.value = preset ? preset.id : '';
+        fields.name.value = preset ? preset.name : '';
+        fields.message.value = preset ? preset.message : '';
+        fields.notify.checked = preset ? preset.notify : true;
+        fields.make_default.checked = preset ? preset.isDefault : !presets.some((item) => item.isDefault);
+        $('preset-save-title').textContent = preset ? `Edit "${preset.name}"` : 'Save current setup';
+        $('preset-save-sub').textContent = preset ? 'Change the name, message or alert. The saved map stays the same unless you replace it.' : "Saves each place's status and the danger areas as they are on the map now.";
+        $('preset-save-summary').textContent = preset ? `Saved map: ${setupSummary(preset.snapshot)}` : `Will save: ${setupSummary(currentSnapshot())}`;
+        $('preset-replace-row').hidden = !preset;
+        $('preset-replace-hint').textContent = `(now: ${setupSummary(currentSnapshot())})`;
+        $('preset-templates').hidden = Boolean(preset);
+        presetSaveDialog.showModal();
+        fields.name.focus();
+    }
+    $('preset-templates').addEventListener('click', (event) => {
+        const chip = event.target.closest('[data-template]');
+        if (!chip) return;
+        const fields = presetSaveForm.elements, templates = safetyConfig.templates;
+        fields.name.value = chip.dataset.template;
+        if (!fields.message.value.trim() || Object.values(templates).includes(fields.message.value)) fields.message.value = templates[chip.dataset.template];
+    });
+    presetSaveForm.addEventListener('submit', async (event) => {
+        event.preventDefault();
+        const fields = Object.fromEntries(new FormData(presetSaveForm));
+        if (!fields.name.trim()) { showError('preset-save-error', 'Name the setup, for example "Earthquake".'); presetSaveForm.elements.name.focus(); return; }
+        const button = $('preset-save-button');
+        button.disabled = true; button.textContent = 'Saving…';
+        try {
+            const result = await send('save_preset', fields);
+            presets = result.presets;
+            renderPresets();
+            presetSaveDialog.close();
+            const saved = presets.find((item) => item.id === result.id);
+            say(`Saved the "${saved ? saved.name : fields.name}" setup.${saved && saved.isDefault ? ' It is the default for the one-click start.' : ''}`);
+        } catch (error) {
+            showError('preset-save-error', error.message);
+        } finally {
+            button.disabled = false; button.textContent = 'Save setup';
+        }
+    });
+
+    // ---------- printable list (works without map tiles) ----------
+    function renderPrintSheet() {
+        const typeLabel = (type) => (safetyConfig.types[type] || safetyConfig.types.hazard).label;
+        const rows = markers.map((marker) => `<tr><td>${esc(typeLabel(marker.type))}</td><td>${esc(marker.name)}${marker.isPublic ? '' : ' (staff only)'}</td><td>${esc(safetyConfig.statuses[marker.status].label)}</td><td>${marker.capacity ?? ''}</td><td>${esc(marker.contact)}</td><td>${Number(marker.lat).toFixed(5)}, ${Number(marker.lng).toFixed(5)}</td><td>${esc(marker.description)}</td></tr>`).join('');
+        const hazardRows = hazards.map((hazard) => `<li><strong>${esc(hazard.name)}</strong> (${esc(safetyConfig.hazardTypes[hazard.type] || 'Danger')})${hazard.note ? `: ${esc(hazard.note)}` : ''}</li>`).join('');
+        $('safety-print').innerHTML = `<h2>Campus safety places</h2><p>Printed ${esc(new Date().toLocaleString())}${emergency.active ? ` · Emergency in effect: ${esc(emergency.message)}` : ''}</p>
+            ${hazardRows ? `<h3>Areas to avoid</h3><ul>${hazardRows}</ul>` : ''}
+            <table><thead><tr><th>Type</th><th>Name</th><th>Status</th><th>Capacity</th><th>Contact</th><th>Location</th><th>Notes</th></tr></thead><tbody>${rows || '<tr><td colspan="7">No safety places yet.</td></tr>'}</tbody></table>`;
+    }
+    $('print-safety').addEventListener('click', () => { renderPrintSheet(); window.print(); });
+    renderPresets();
+    renderPrintSheet();
+
+    if (!window.L || !L.Draw || !window.SafetyMap) {
+        say('The map could not load (no internet?). Emergency mode and saved setups still work.');
+        return;
+    }
+    const initialFence = <?php echo $savedFence ? json_encode($savedFence, $jsonFlags) : 'null'; ?>;
+    const initialPathway = <?php echo $savedPathway ? json_encode($savedPathway, $jsonFlags) : 'null'; ?>;
+    let cachedOsmFeatures = <?php echo $savedOsmFeatures ? json_encode($savedOsmFeatures, $jsonFlags) : 'null'; ?>;
+    const initialArea = <?php echo $legacyBounds ? json_encode($legacyBounds, JSON_UNESCAPED_SLASHES) : 'null'; ?>;
+
+    const STYLE = {
+        fence: { color: '#b85f66', weight: 3, fillOpacity: 0.18 },
+        area: { color: '#3b82a0', weight: 2, dashArray: '7 6', fillOpacity: 0.04 },
+        path: { pane: 'osmRoutesPane', color: '#1677ff', weight: 5, opacity: 1 },
+    };
+    const map = L.map('campus-map', { zoomControl: false }).setView([12.8797, 121.7740], 5);
+    L.control.zoom({ position: 'bottomright' }).addTo(map);
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors' }).addTo(map);
+    map.createPane('osmRoutesPane'); map.getPane('osmRoutesPane').style.zIndex = 450;
+    map.createPane('hazardPane'); map.getPane('hazardPane').style.zIndex = 460;
+    const fenceLayer = new L.FeatureGroup().addTo(map), areaLayer = new L.FeatureGroup().addTo(map), buildingLayer = new L.FeatureGroup().addTo(map), osmPathLayer = new L.FeatureGroup().addTo(map), pathLayer = new L.FeatureGroup().addTo(map), testLayer = new L.FeatureGroup().addTo(map);
+    const hazardGroup = new L.FeatureGroup().addTo(map), markerGroup = new L.FeatureGroup().addTo(map);
+    let fenceShape = null, userArea = null, pathShape = null, pathHalo = null;
+    let dirty = false, osmNeedsSaving = false, osmOutdated = false, editing = null, testing = false;
+    let placingType = null, drawingHazard = false, pendingHazardLayer = null, lastMove = null, routeTesting = false;
+    map.createPane('routePane'); map.getPane('routePane').style.zIndex = 470;
+
+    // ---------- shape helpers ----------
+    function setFence(geometryOrLayer) {
+        fenceLayer.clearLayers(); fenceShape = null;
+        if (!geometryOrLayer) return;
+        fenceShape = geometryOrLayer instanceof L.Layer ? geometryOrLayer : L.geoJSON(geometryOrLayer).getLayers()[0];
+        fenceShape.setStyle(STYLE.fence);
+        fenceShape.on('edit', () => { markDirty(); osmOutdated = Boolean(cachedOsmFeatures); });
+        fenceLayer.addLayer(fenceShape);
+    }
+    function setArea(bounds) {
+        areaLayer.clearLayers(); userArea = null;
+        if (!bounds) return;
+        userArea = L.rectangle(bounds, STYLE.area);
+        userArea.on('edit', markDirty);
+        areaLayer.addLayer(userArea);
+    }
+    function setPath(latlngs) {
+        pathLayer.clearLayers(); pathShape = null; pathHalo = null;
+        if (!latlngs || latlngs.length < 2) return;
+        pathHalo = L.polyline(latlngs, { pane: 'osmRoutesPane', color: '#ffffff', weight: 9, opacity: 1, interactive: false });
+        pathShape = L.polyline(latlngs, STYLE.path);
+        pathShape.on('edit editdrag', () => { pathHalo.setLatLngs(pathShape.getLatLngs()); markDirty(); });
+        pathLayer.addLayer(pathHalo); pathLayer.addLayer(pathShape);
+    }
+    const geometryToLatLngs = (geometry) => geometry.coordinates.map(([lng, lat]) => [lat, lng]);
+
+    if (initialFence) setFence(initialFence);
+    if (initialArea) setArea(initialArea);
+    if (initialPathway) setPath(geometryToLatLngs(initialPathway));
+    function fitAll() {
+        if (userArea) return map.fitBounds(userArea.getBounds(), { padding: [24, 24] });
+        if (fenceShape) return map.fitBounds(fenceShape.getBounds(), { padding: [36, 36] });
+        const safetyBounds = L.featureGroup([...markerGroup.getLayers(), ...hazardGroup.getLayers()]).getBounds();
+        if (safetyBounds.isValid()) return map.fitBounds(safetyBounds, { padding: [48, 48], maxZoom: 18 });
+        map.setView([12.8797, 121.7740], 5);
+    }
+
+    // ---------- status, saving and unsaved-change guard ----------
+    function formatArea(squareMeters) {
+        if (squareMeters >= 10000) return `${(squareMeters / 10000).toFixed(squareMeters >= 1000000 ? 0 : 1)} ha`;
+        return `${Math.round(squareMeters).toLocaleString()} m²`;
+    }
+    function pathLength(latlngs) {
+        let meters = 0;
+        for (let i = 1; i < latlngs.length; i++) meters += latlngs[i - 1].distanceTo(latlngs[i]);
+        return meters >= 1000 ? `${(meters / 1000).toFixed(2)} km` : `${Math.round(meters)} m`;
+    }
+    function refresh() {
+        const fencePoints = fenceShape ? fenceShape.getLatLngs()[0] : [];
+        $('fence-status').textContent = fenceShape ? `${fencePoints.length} points · ${formatArea(L.GeometryUtil.geodesicArea(fencePoints))}` : 'Not drawn';
+        $('area-status').textContent = userArea ? 'Custom rectangle set' : (fenceShape ? 'Fits the fence' : 'Not set');
+        $('path-status').textContent = pathShape ? `${pathShape.getLatLngs().length} points · ${pathLength(pathShape.getLatLngs())}` : 'None';
+        const buildings = buildingLayer.getLayers().length;
+        const roads = osmPathLayer.getLayers().filter((layer) => layer.options.interactive !== false && layer.getPopup()).length;
+        $('details-status').textContent = !cachedOsmFeatures ? 'Not loaded'
+            : `${buildings} buildings · ${roads} road segments${osmOutdated ? ' · fence changed, reload' : osmNeedsSaving ? ' · not saved yet' : ' · saved'}`;
+        $('details-status').classList.toggle('is-warning', osmOutdated || osmNeedsSaving);
+        ['edit-fence', 'delete-fence'].forEach((id) => { $(id).disabled = !fenceShape; });
+        ['edit-user-area', 'delete-user-area'].forEach((id) => { $(id).disabled = !userArea; });
+        ['edit-path', 'clear-path'].forEach((id) => { $(id).disabled = !pathShape; });
+        $('save-map-data').disabled = !osmNeedsSaving || osmOutdated;
+        $('test-point').disabled = !fenceShape;
+        const canSave = Boolean(fenceShape || userArea);
+        $('save-fence').disabled = !dirty || !canSave;
+        const state = document.querySelector('[data-save-state]');
+        state.textContent = !dirty ? 'All changes saved' : canSave ? 'Unsaved changes' : 'Draw a fence or map area to save';
+        state.classList.toggle('is-dirty', dirty);
+        $('geo-tab-dirty').hidden = !dirty;
+        const done = { fence: Boolean(fenceShape), area: Boolean(userArea), path: Boolean(pathShape), details: Boolean(cachedOsmFeatures) && !osmNeedsSaving && !osmOutdated };
+        Object.entries(done).forEach(([step, isDone]) => document.querySelector(`[data-step="${step}"]`).classList.toggle('is-done', isDone));
+
+        if (userArea) {
+            const bounds = userArea.getBounds(), sw = bounds.getSouthWest(), ne = bounds.getNorthEast();
+            $('south-lat').value = sw.lat; $('west-lng').value = sw.lng; $('north-lat').value = ne.lat; $('east-lng').value = ne.lng;
+        } else { ['south-lat', 'west-lng', 'north-lat', 'east-lng'].forEach((id) => { $(id).value = ''; }); }
+        $('boundary-geojson').value = fenceShape ? JSON.stringify(fenceShape.toGeoJSON().geometry) : '';
+        $('pathway-geojson').value = pathShape ? JSON.stringify(pathShape.toGeoJSON().geometry) : '';
+    }
+    function markDirty() { dirty = true; refresh(); }
+    let submitting = false;
+    $('fence-form').addEventListener('submit', () => { stopEditing(); refresh(); submitting = true; });
+    window.addEventListener('beforeunload', (event) => { if (dirty && !submitting) { event.preventDefault(); event.returnValue = ''; } });
+
+    // ---------- undo ----------
+    const undoStack = [];
+    function snapshot() {
+        undoStack.push({
+            fence: fenceShape ? fenceShape.toGeoJSON().geometry : null,
+            area: userArea ? userArea.getBounds() : null,
+            path: pathShape ? pathShape.getLatLngs().map((point) => [point.lat, point.lng]) : null,
+        });
+        if (undoStack.length > 30) undoStack.shift();
+        $('undo-map-change').disabled = false;
+    }
+    $('undo-map-change').addEventListener('click', () => {
+        const previous = undoStack.pop();
+        if (!previous) return;
+        stopEditing();
+        setFence(previous.fence); setArea(previous.area); setPath(previous.path);
+        $('undo-map-change').disabled = undoStack.length === 0;
+        markDirty();
+        say('Last change undone.');
+    });
+
+    // ---------- drawing and editing ----------
+    function stopEditing() {
+        if (!editing) return;
+        editing.layer.editing.disable();
+        $(editing.button).textContent = editing.label;
+        editing = null;
+        refresh();
+    }
+    function toggleEditing(layer, buttonId, label, hint) {
+        if (editing && editing.layer === layer) { stopEditing(); say('Editing finished.'); return; }
+        stopEditing();
+        if (!layer) return;
+        snapshot();
+        layer.editing.enable();
+        editing = { layer, button: buttonId, label };
+        $(buttonId).textContent = 'Done';
+        say(hint);
+    }
+    $('edit-fence').addEventListener('click', () => toggleEditing(fenceShape, 'edit-fence', 'Edit points', 'Drag the white squares to move points. Drag a faded middle square to add a point; click a point to remove it.'));
+    $('edit-user-area').addEventListener('click', () => toggleEditing(userArea, 'edit-user-area', 'Resize', 'Drag the corners to resize the map area, or the center to move it.'));
+    $('edit-path').addEventListener('click', () => toggleEditing(pathShape, 'edit-path', 'Edit points', 'Drag points to reshape the path.'));
+
+    let activeDraw = null;
+    // The Cancel button in the map's status bar is shown while drawing, placing or testing.
+    const syncCancel = () => { $('cancel-mode').hidden = !(activeDraw || placingType || testing || routeTesting); };
+    $('cancel-mode').addEventListener('click', () => {
+        if (activeDraw) activeDraw.disable();
+        stopPlacing(); stopTesting(); stopRouteTesting();
+        syncCancel();
+        say('Cancelled.');
+    });
+    function startDrawing(handler, hint, forHazard = false) {
+        stopEditing(); stopPlacing(); stopTesting(); stopRouteTesting();
+        if (activeDraw) activeDraw.disable(); // fires DRAWSTOP, which resets drawingHazard
+        activeDraw = handler;
+        handler.enable();
+        drawingHazard = forHazard;
+        syncCancel();
+        say(hint);
+    }
+    $('draw-fence').addEventListener('click', () => startDrawing(new L.Draw.Polygon(map, { allowIntersection: false, showArea: true, metric: true, shapeOptions: STYLE.fence }), 'Click points around the campus, then click the first point to close the fence.'));
+    $('draw-user-area').addEventListener('click', () => startDrawing(new L.Draw.Rectangle(map, { shapeOptions: STYLE.area }), 'Drag a rectangle over the area people should be able to see.'));
+    $('draw-path').addEventListener('click', () => startDrawing(new L.Draw.Polyline(map, { shapeOptions: STYLE.path }), 'Click along the route, then double-click to finish the path.'));
+    $('draw-hazard').addEventListener('click', () => { showLayer('hazards'); startDrawing(new L.Draw.Polygon(map, { allowIntersection: false, showArea: true, metric: true, shapeOptions: safety.hazardStyle }), 'Click around the danger area, then click the first point to close it.', true); });
+    map.on(L.Draw.Event.DRAWSTOP, () => { drawingHazard = false; activeDraw = null; syncCancel(); });
+    map.on(L.Draw.Event.CREATED, (event) => {
+        if (drawingHazard && event.layerType === 'polygon') { openHazardDialog(event.layer); return; }
+        snapshot();
+        if (event.layerType === 'polygon') { setFence(event.layer); osmOutdated = Boolean(cachedOsmFeatures); say('Fence drawn. Use Edit points to fine-tune it, then save.'); }
+        if (event.layerType === 'rectangle') { setArea(event.layer.getBounds()); say('Map area set.'); }
+        if (event.layerType === 'polyline') { setPath(event.layer.getLatLngs()); say('Path drawn.'); }
+        markDirty();
+    });
+    $('delete-fence').addEventListener('click', () => { if (!fenceShape) return; stopEditing(); snapshot(); setFence(null); testLayer.clearLayers(); markDirty(); say('Fence deleted. Save to keep this change.'); });
+    $('delete-user-area').addEventListener('click', () => { if (!userArea) return; stopEditing(); snapshot(); setArea(null); markDirty(); say('Map area deleted. The campus map will fit the fence.'); });
+    $('clear-path').addEventListener('click', () => { if (!pathShape) return; stopEditing(); snapshot(); setPath(null); markDirty(); say('Path cleared. Save to keep this change.'); });
+    $('reset-view').addEventListener('click', fitAll);
+
+    // ---------- layer toggles ----------
+    const layerSets = { fence: [fenceLayer, areaLayer], details: [buildingLayer, osmPathLayer, pathLayer], markers: [markerGroup], hazards: [hazardGroup] };
+    document.querySelectorAll('[data-layer]').forEach((button) => button.addEventListener('click', () => {
+        const on = button.getAttribute('aria-pressed') !== 'true';
+        button.setAttribute('aria-pressed', String(on));
+        if (button.dataset.layer === 'emergency') { map.getContainer().classList.toggle('is-emergency', on); return; }
+        layerSets[button.dataset.layer].forEach((layer) => (on ? layer.addTo(map) : map.removeLayer(layer)));
+    }));
+    const showLayer = (name) => {
+        const button = document.querySelector(`[data-layer="${name}"]`);
+        if (button.getAttribute('aria-pressed') !== 'true') button.click();
+    };
+
+    // ---------- geofence test ----------
+    function insideFence(latlng) {
+        if (!fenceShape) return false;
+        const ring = fenceShape.getLatLngs()[0];
+        let inside = false;
+        for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+            const a = ring[i], b = ring[j];
+            if (((a.lng > latlng.lng) !== (b.lng > latlng.lng)) && latlng.lat < (b.lat - a.lat) * (latlng.lng - a.lng) / (b.lng - a.lng) + a.lat) inside = !inside;
+        }
+        return inside;
+    }
+    function stopTesting() {
+        if (!testing) return;
+        testing = false;
+        $('test-point').setAttribute('aria-pressed', 'false');
+        $('test-point').textContent = 'Test';
+        map.getContainer().classList.remove('is-testing');
+        testLayer.clearLayers();
+        syncCancel();
+    }
+    $('test-point').addEventListener('click', () => {
+        if (testing) { stopTesting(); say('Testing stopped.'); return; }
+        stopPlacing(); stopRouteTesting();
+        testing = true;
+        $('test-point').setAttribute('aria-pressed', 'true');
+        $('test-point').textContent = 'Stop';
+        map.getContainer().classList.add('is-testing');
+        syncCancel();
+        say('Click anywhere on the map to check whether that spot is inside the campus fence.');
+    });
+
+    // ---------- evacuation route test ----------
+    // Uses the same routing as the user Campus Map, with the places, statuses and danger areas on the map now.
+    function stopRouteTesting() {
+        if (!routeTesting) return;
+        routeTesting = false;
+        $('test-route').setAttribute('aria-pressed', 'false');
+        $('test-route').textContent = 'Test';
+        map.getContainer().classList.remove('is-testing');
+        testLayer.clearLayers();
+        syncCancel();
+    }
+    $('test-route').addEventListener('click', () => {
+        if (routeTesting) { stopRouteTesting(); say('Route testing stopped.'); return; }
+        stopEditing(); stopPlacing(); stopTesting();
+        if (activeDraw) activeDraw.disable();
+        routeTesting = true;
+        $('test-route').setAttribute('aria-pressed', 'true');
+        $('test-route').textContent = 'Stop';
+        map.getContainer().classList.add('is-testing');
+        showLayer('markers'); showLayer('hazards');
+        syncCancel();
+        say('Click where someone might be standing to see their walking route to safety.');
+    });
+    function testRouteFrom(latlng) {
+        const plan = EvacRoute.planFromMarkers(markers);
+        const status = $('route-status');
+        status.dataset.result = '';
+        if (!plan.targets.length) {
+            testLayer.clearLayers();
+            status.textContent = 'No open assembly point, shelter or exit';
+            say('Add an open assembly point or shelter in the Places tab first.');
+            return;
+        }
+        const lines = EvacRoute.linesFromFeatures(cachedOsmFeatures, pathShape ? pathShape.toGeoJSON().geometry : null);
+        const buildings = EvacRoute.buildingsFromFeatures(cachedOsmFeatures);
+        const result = EvacRoute.create({ lines, hazards, blocked: plan.blocked, buildings, boundary: fenceShape ? fenceShape.toGeoJSON().geometry : null }).route([latlng.lat, latlng.lng], plan.targets);
+        if (!result) { testLayer.clearLayers(); status.textContent = 'Every safe place is inside a danger area'; say('Every open safe place is inside a danger area.'); return; }
+        EvacRoute.draw(testLayer, result, 'routePane');
+        if (result.noRoute) {
+            status.textContent = 'No walking route from this spot';
+            status.dataset.result = 'outside';
+            say(!cachedOsmFeatures ? 'No walkways are loaded yet. Load buildings & roads (step 4), or draw a campus path (step 3).'
+                : result.reason === 'no-walkway' ? 'No mapped path is near this spot. Draw a campus path (step 3) from here to the walkways.'
+                : `The nearest path (grey) does not connect to ${result.target.marker.name}. Draw a campus path (step 3) to join the gap.`);
+            return;
+        }
+        const summary = EvacRoute.describe(result);
+        status.textContent = `${summary.distance} to ${result.target.marker.name}`;
+        status.dataset.result = 'inside';
+        const notes = [];
+        if (result.avoided) notes.push(`avoids ${plural(result.avoided, 'danger area')}`);
+        if (plan.blocked.length) notes.push(`skips ${plural(plan.blocked.length, 'closed gate')}`);
+        say(`${summary.text} to ${result.target.marker.name}${notes.length ? ` · ${notes.join(' · ')}` : ''}.`);
+    }
+
+    // ---------- placing safety markers ----------
+    function stopPlacing() {
+        if (!placingType) return;
+        placingType = null;
+        document.querySelectorAll('[data-place-type]').forEach((button) => button.setAttribute('aria-pressed', 'false'));
+        map.getContainer().classList.remove('is-placing');
+        $('place-hint').textContent = 'Pick a type, then click its spot on the map.';
+        syncCancel();
+    }
+    document.querySelectorAll('[data-place-type]').forEach((button) => button.addEventListener('click', () => {
+        if (placingType === button.dataset.placeType) { stopPlacing(); say('Adding cancelled.'); return; }
+        stopEditing(); stopTesting(); stopRouteTesting(); stopPlacing();
+        placingType = button.dataset.placeType;
+        button.setAttribute('aria-pressed', 'true');
+        map.getContainer().classList.add('is-placing');
+        showLayer('markers');
+        const label = safetyConfig.types[placingType].label;
+        $('place-hint').textContent = `Now click the map to place the ${label.toLowerCase()}.`;
+        syncCancel();
+        say(`Click the exact spot of the ${label.toLowerCase()}.`);
+    }));
+    document.addEventListener('keydown', (event) => { if (event.key === 'Escape' && placingType) { stopPlacing(); say('Adding cancelled.'); } });
+
+    map.on('click', (event) => {
+        if (placingType) {
+            const type = placingType;
+            stopPlacing();
+            openMarkerDialog({ id: null, type, name: '', status: 'open', lat: event.latlng.lat, lng: event.latlng.lng, capacity: null, contact: '', description: '', isPublic: safetyConfig.types[type].public });
+            return;
+        }
+        if (routeTesting) { testRouteFrom(event.latlng); return; }
+        if (!testing || !fenceShape) return;
+        const inside = insideFence(event.latlng);
+        testLayer.clearLayers();
+        L.circleMarker(event.latlng, { radius: 8, color: '#fff', weight: 2, fillColor: inside ? '#2e7a57' : '#b3404a', fillOpacity: 1 }).addTo(testLayer)
+            .bindTooltip(inside ? 'Inside the campus fence' : 'Outside the campus fence', { permanent: true, direction: 'top', offset: [0, -8] }).openTooltip();
+        $('test-status').textContent = inside ? 'Last point: inside campus' : 'Last point: outside campus';
+        $('test-status').dataset.result = inside ? 'inside' : 'outside';
+    });
+
+    // ---------- safety markers on the map and in the list ----------
+    const markerLayers = new Map();
+    function renderMarkers() {
+        markerGroup.clearLayers(); markerLayers.clear();
+        markers.forEach((marker) => {
+            const layer = L.marker([marker.lat, marker.lng], { icon: safety.markerIcon(marker), draggable: true, title: marker.name, riseOnHover: true, autoPan: true });
+            layer.bindTooltip(`<strong>${esc(marker.name)}</strong> · ${esc(safetyConfig.statuses[marker.status].label)}`, { direction: 'top', className: 'safety-tip' });
+            layer.on('click', () => openMarkerDialog(marker));
+            layer.on('dragstart', () => layer.closeTooltip());
+            layer.on('dragend', async () => {
+                const from = { lat: marker.lat, lng: marker.lng };
+                const to = layer.getLatLng();
+                try {
+                    const result = await send('move_marker', { id: marker.id, lat: to.lat, lng: to.lng });
+                    Object.assign(marker, result.marker);
+                    lastMove = { marker, from };
+                    $('undo-move').hidden = false;
+                    say(`Moved "${marker.name}".`);
+                } catch (error) {
+                    layer.setLatLng(from);
+                    say(error.message);
+                }
+            });
+            markerGroup.addLayer(layer);
+            markerLayers.set(marker.id, layer);
+        });
+        renderMarkerList();
+        renderPrintSheet();
+    }
+    $('undo-move').addEventListener('click', async () => {
+        if (!lastMove) return;
+        const { marker, from } = lastMove;
+        lastMove = null;
+        $('undo-move').hidden = true;
+        try {
+            const result = await send('move_marker', { id: marker.id, lat: from.lat, lng: from.lng });
+            Object.assign(marker, result.marker);
+            markerLayers.get(marker.id)?.setLatLng([marker.lat, marker.lng]);
+            say(`"${marker.name}" is back where it was.`);
+        } catch (error) { say(error.message); }
+    });
+    function renderMarkerList() {
+        const filter = $('marker-filter').value;
+        const shown = markers.filter((marker) => !filter || marker.type === filter);
+        const closed = markers.filter((marker) => marker.status !== 'open').length;
+        $('marker-count').textContent = markers.length ? `${plural(markers.length, 'place')}${closed ? ` · ${closed} full or closed` : ''}` : 'None yet';
+        $('geo-tab-places-count').textContent = markers.length || '';
+        const list = $('marker-list');
+        if (!shown.length) {
+            list.innerHTML = `<li class="safety-empty">${markers.length ? 'No places of this type yet.' : 'Add assembly points, exits and first aid stations so people know where to go.'}</li>`;
+            return;
+        }
+        list.innerHTML = shown.map((marker) => {
+            const type = safety.typeOf(marker.type);
+            const meta = [safetyConfig.statuses[marker.status].label, marker.capacity ? `${Number(marker.capacity).toLocaleString()} people` : '', marker.isPublic ? '' : 'Staff only'].filter(Boolean).join(' · ');
+            return `<li><button type="button" class="safety-row" data-marker-id="${marker.id}">
+                <span class="safety-icon" style="--marker:${esc(type.color)}">${safety.iconSvg(marker.type)}</span>
+                <span class="safety-row-copy"><strong>${esc(marker.name)}</strong><small>${esc(type.label)}</small></span>
+                <span class="safety-dot is-${esc(marker.status)}" title="${esc(meta)}"></span>
+            </button></li>`;
+        }).join('');
+    }
+    $('marker-filter').addEventListener('change', renderMarkerList);
+    $('marker-list').addEventListener('click', (event) => {
+        const row = event.target.closest('[data-marker-id]');
+        if (!row) return;
+        const marker = markers.find((item) => item.id === Number(row.dataset.markerId));
+        if (!marker) return;
+        showLayer('markers');
+        map.flyTo([marker.lat, marker.lng], Math.max(map.getZoom(), 18), { duration: 0.6 });
+        openMarkerDialog(marker);
+    });
+
+    // ---------- marker dialog ----------
+    const markerDialog = $('marker-dialog'), markerForm = $('marker-form');
+    let editingMarker = null;
+    function syncMarkerDialog() {
+        const typeKey = markerForm.elements.marker_type.value;
+        const type = safetyConfig.types[typeKey];
+        $('marker-dialog-icon').style.setProperty('--marker', type.color);
+        $('marker-dialog-icon').innerHTML = safety.iconSvg(typeKey);
+        $('marker-capacity-field').hidden = !type.capacity;
+        $('marker-public-hint').textContent = type.public ? '' : `(${type.plural.toLowerCase()} are usually kept staff-only)`;
+        if (!editingMarker.id) $('marker-dialog-title').textContent = `New ${type.label.toLowerCase()}`;
+    }
+    function openMarkerDialog(marker) {
+        editingMarker = marker;
+        markerForm.reset();
+        $('marker-error').hidden = true;
+        const fields = markerForm.elements;
+        fields.id.value = marker.id || '';
+        fields.lat.value = marker.lat; fields.lng.value = marker.lng;
+        fields.marker_type.value = marker.type;
+        fields.name.value = marker.name;
+        fields.status.value = marker.status;
+        fields.capacity.value = marker.capacity ?? '';
+        fields.contact.value = marker.contact;
+        fields.description.value = marker.description;
+        fields.is_public.checked = marker.isPublic;
+        $('marker-dialog-title').textContent = marker.id ? marker.name : '';
+        $('marker-dialog-position').textContent = marker.id ? 'Drag the pin on the map to move it' : `${Number(marker.lat).toFixed(5)}, ${Number(marker.lng).toFixed(5)}`;
+        $('marker-delete').hidden = !marker.id;
+        resetConfirm($('marker-delete'), 'Delete place');
+        syncMarkerDialog();
+        markerDialog.showModal();
+        fields.name.focus();
+    }
+    markerForm.elements.marker_type.addEventListener('change', syncMarkerDialog);
+    markerForm.addEventListener('submit', async (event) => {
+        event.preventDefault();
+        const fields = Object.fromEntries(new FormData(markerForm));
+        fields.is_public = markerForm.elements.is_public.checked ? '1' : '';
+        if (!fields.name.trim()) { showError('marker-error', 'Give the place a name people will recognize.'); markerForm.elements.name.focus(); return; }
+        const button = $('marker-save');
+        button.disabled = true; button.textContent = 'Saving…';
+        try {
+            const result = await send('save_marker', fields);
+            const index = markers.findIndex((item) => item.id === result.marker.id);
+            if (index >= 0) markers[index] = result.marker; else markers.push(result.marker);
+            const order = Object.keys(safetyConfig.types);
+            markers.sort((a, b) => order.indexOf(a.type) - order.indexOf(b.type) || a.name.localeCompare(b.name));
+            renderMarkers();
+            markerDialog.close();
+            say(`Saved "${result.marker.name}". It is on the campus map now.`);
+        } catch (error) {
+            showError('marker-error', error.message);
+        } finally {
+            button.disabled = false; button.textContent = 'Save place';
+        }
+    });
+    $('marker-delete').addEventListener('click', async (event) => {
+        const button = event.currentTarget;
+        if (!armConfirm(button, 'Click again to delete')) return;
+        try {
+            await send('delete_marker', { id: editingMarker.id });
+            markers = markers.filter((item) => item.id !== editingMarker.id);
+            renderMarkers();
+            markerDialog.close();
+            say(`Deleted "${editingMarker.name}".`);
+        } catch (error) { showError('marker-error', error.message); }
+    });
+
+    // ---------- danger areas ----------
+    function renderHazards() {
+        hazardGroup.clearLayers();
+        hazards.forEach((hazard) => hazardGroup.addLayer(safety.hazardLayer(hazard, 'hazardPane')));
+        $('hazard-count').textContent = hazards.length ? `${hazards.length} active` : 'None right now';
+        $('hazard-count').classList.toggle('is-danger', hazards.length > 0);
+        $('hazard-list').innerHTML = hazards.length ? hazards.map((hazard) => `<li class="safety-hazard-row">
+            <button type="button" class="safety-row" data-hazard-zoom="${hazard.id}"><span class="safety-hazard-swatch" aria-hidden="true"></span><span class="safety-row-copy"><strong>${esc(hazard.name)}</strong><small>${esc(safetyConfig.hazardTypes[hazard.type] || 'Danger')}</small></span></button>
+            <button type="button" class="btn-outline btn-sm" data-hazard-clear="${hazard.id}">Clear</button>
+        </li>`).join('') : '<li class="safety-empty">Mark flooded, burning or damaged areas here during an emergency. Clear them when they are safe again.</li>';
+        renderPrintSheet();
+    }
+    $('hazard-list').addEventListener('click', async (event) => {
+        const zoom = event.target.closest('[data-hazard-zoom]');
+        if (zoom) {
+            const hazard = hazards.find((item) => item.id === Number(zoom.dataset.hazardZoom));
+            if (hazard) { showLayer('hazards'); map.flyToBounds(L.geoJSON(hazard.geometry).getBounds(), { padding: [60, 60], maxZoom: 18, duration: 0.6 }); }
+            return;
+        }
+        const clear = event.target.closest('[data-hazard-clear]');
+        if (!clear || !armConfirm(clear, 'Confirm')) return;
+        const id = Number(clear.dataset.hazardClear);
+        try {
+            await send('clear_hazard', { id });
+            const hazard = hazards.find((item) => item.id === id);
+            hazards = hazards.filter((item) => item.id !== id);
+            renderHazards();
+            say(`"${hazard ? hazard.name : 'Danger area'}" cleared.`);
+        } catch (error) { say(error.message); }
+    });
+    const hazardDialog = $('hazard-dialog'), hazardForm = $('hazard-form');
+    function openHazardDialog(layer) {
+        pendingHazardLayer = layer.setStyle(safety.hazardStyle).addTo(map);
+        hazardForm.reset();
+        $('hazard-error').hidden = true;
+        hazardForm.elements.geometry.value = JSON.stringify(layer.toGeoJSON().geometry);
+        hazardDialog.showModal();
+        hazardForm.elements.name.focus();
+    }
+    hazardDialog.addEventListener('close', () => { if (pendingHazardLayer) { map.removeLayer(pendingHazardLayer); pendingHazardLayer = null; } });
+    hazardForm.addEventListener('submit', async (event) => {
+        event.preventDefault();
+        const fields = Object.fromEntries(new FormData(hazardForm));
+        if (!fields.name.trim()) { showError('hazard-error', 'Name the area so people know which place to avoid.'); hazardForm.elements.name.focus(); return; }
+        const button = $('hazard-save');
+        button.disabled = true; button.textContent = 'Saving…';
+        try {
+            const result = await send('save_hazard', fields);
+            hazards.unshift(result.hazard);
+            renderHazards();
+            showLayer('hazards');
+            hazardDialog.close();
+            say(`Danger area "${result.hazard.name}" is on the campus map now.`);
+        } catch (error) {
+            showError('hazard-error', error.message);
+        } finally {
+            button.disabled = false; button.textContent = 'Save danger area';
+        }
+    });
+
+
+    // ---------- place search ----------
+    $('place-search').addEventListener('submit', async (event) => {
+        event.preventDefault();
+        const query = $('place-query').value.trim();
+        const results = $('place-results');
+        if (!query) return;
+        results.hidden = false;
+        results.innerHTML = '<li class="geo-search-note">Searching…</li>';
+        try {
+            const response = await fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=5&q=${encodeURIComponent(query)}`, { headers: { Accept: 'application/json' } });
+            const places = response.ok ? await response.json() : [];
+            results.replaceChildren();
+            if (!places.length) { results.innerHTML = '<li class="geo-search-note">No places found. Try a different name.</li>'; return; }
+            places.forEach((place) => {
+                const item = document.createElement('li');
+                const button = document.createElement('button');
+                button.type = 'button';
+                button.textContent = place.display_name;
+                button.addEventListener('click', () => {
+                    const [south, north, west, east] = place.boundingbox.map(Number);
+                    map.fitBounds([[south, west], [north, east]], { maxZoom: 18 });
+                    results.hidden = true;
+                    say('Place found.');
+                });
+                item.appendChild(button);
+                results.appendChild(item);
+            });
+        } catch (_) {
+            results.innerHTML = '<li class="geo-search-note">Search is unavailable right now. Pan and zoom the map instead.</li>';
+        }
+    });
+
+    // ---------- OpenStreetMap buildings and roads ----------
+    function renderOsmFeatures(featureCollection) {
+        buildingLayer.clearLayers(); osmPathLayer.clearLayers();
+        const buildingRings = [], osmWays = [];
+        (featureCollection.features || []).forEach((feature) => {
+            if (!feature || !feature.geometry || !feature.properties) return;
+            const tags = feature.properties, geometry = feature.geometry;
+            if (tags.highway && geometry.type === 'LineString' && Array.isArray(geometry.coordinates)) { osmWays.push({ tags, points: geometry.coordinates.map(([lng, lat]) => [lat, lng]) }); return; }
+            if (!tags.building || geometry.type !== 'Polygon' || !Array.isArray(geometry.coordinates?.[0])) return;
+            const points = geometry.coordinates[0].map(([lng, lat]) => [lat, lng]);
+            if (points.length < 4) return;
+            buildingRings.push(points);
+            L.polygon(points, { color: '#e98b35', weight: 1.5, fillColor: '#f3b76e', fillOpacity: 0.48 }).bindPopup(esc(tags.name || 'Building')).addTo(buildingLayer);
+        });
+        const insideBuilding = ([lat, lng]) => buildingRings.some((ring) => {
+            let inside = false;
+            for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+                const [yi, xi] = ring[i], [yj, xj] = ring[j];
+                if (((xi > lng) !== (xj > lng)) && lat < (yj - yi) * (lng - xi) / (xj - xi) + yi) inside = !inside;
+            }
+            return inside;
+        });
+        osmWays.forEach(({ tags, points }) => {
+            const isPath = /^(footway|path|pedestrian|steps|cycleway|track)$/.test(tags.highway);
+            for (let i = 1; i < points.length; i++) {
+                const segment = [points[i - 1], points[i]];
+                const samples = [0.2, 0.4, 0.5, 0.6, 0.8].map((t) => [segment[0][0] + (segment[1][0] - segment[0][0]) * t, segment[0][1] + (segment[1][1] - segment[0][1]) * t]);
+                const covered = samples.some(insideBuilding);
+                L.polyline(segment, { pane: 'osmRoutesPane', color: covered ? '#00d9ff' : '#ffffff', weight: covered ? (isPath ? 11 : 12) : (isPath ? 7 : 8), opacity: 1, interactive: false }).addTo(osmPathLayer);
+                if (covered) L.polyline(segment, { pane: 'osmRoutesPane', color: '#ffffff', weight: isPath ? 8 : 9, opacity: 1, interactive: false }).addTo(osmPathLayer);
+                L.polyline(segment, { pane: 'osmRoutesPane', color: covered ? '#082b55' : '#008cff', weight: covered ? 5 : (isPath ? 4 : 5), opacity: 1, dashArray: isPath && !covered ? '8 5' : null })
+                    .bindPopup(esc(`OSM ${tags.highway}${tags.name ? `: ${tags.name}` : ''}`)).addTo(osmPathLayer);
+            }
+        });
+        refresh();
+    }
+    async function loadOsmFromServer() {
+        if (!fenceShape) { say('Draw the campus fence before loading buildings and roads.'); return; }
+        const button = $('load-osm');
+        button.disabled = true; button.textContent = 'Loading…';
+        say('Loading buildings and roads from OpenStreetMap…');
+        try {
+            const ring = fenceShape.toGeoJSON().geometry.coordinates[0];
+            const polygon = ring.map(([lng, lat]) => `${lat} ${lng}`).join(' ');
+            const query = `[out:json][timeout:25];(way[building](poly:"${polygon}");way[highway~"^(footway|path|pedestrian|steps|cycleway|track|residential|service|unclassified|living_street|road|tertiary|tertiary_link|secondary|secondary_link|primary|primary_link)$"](poly:"${polygon}"););out geom;`;
+            let data = null;
+            for (const endpoint of ['https://overpass-api.de/api/interpreter', 'https://overpass.private.coffee/api/interpreter', 'https://maps.mail.ru/osm/tools/overpass/api/interpreter']) {
+                try {
+                    const response = await fetch(endpoint, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' }, body: `data=${encodeURIComponent(query)}` });
+                    if (!response.ok) continue;
+                    data = await response.json();
+                    break;
+                } catch (_) { /* Try the next public Overpass instance. */ }
+            }
+            if (!data) throw new Error('OpenStreetMap is not responding right now.');
+            cachedOsmFeatures = { type: 'FeatureCollection', features: (data.elements || []).filter((way) => way.type === 'way' && Array.isArray(way.geometry) && way.geometry.length >= 2 && way.tags && (way.tags.building || way.tags.highway)).map((way) => {
+                const coordinates = way.geometry.map((point) => [point.lon, point.lat]);
+                const closed = coordinates.length >= 4 && coordinates[0][0] === coordinates[coordinates.length - 1][0] && coordinates[0][1] === coordinates[coordinates.length - 1][1];
+                return { type: 'Feature', properties: way.tags, geometry: way.tags.building && closed ? { type: 'Polygon', coordinates: [coordinates] } : { type: 'LineString', coordinates } };
+            }) };
+            osmNeedsSaving = true;
+            osmOutdated = false;
+            renderOsmFeatures(cachedOsmFeatures);
+            showLayer('details');
+            say(dirty ? 'Buildings and roads loaded. Save the campus setup first, then save the details.' : 'Buildings and roads loaded. Click Save details to keep them.');
+        } catch (error) {
+            say(`${error.message} Try again in a moment.`);
+        } finally {
+            button.disabled = false; button.textContent = 'Load from OSM';
+        }
+    }
+    $('load-osm').addEventListener('click', loadOsmFromServer);
+    $('save-map-data').addEventListener('click', async (event) => {
+        const button = event.currentTarget;
+        if (!cachedOsmFeatures) return;
+        if (dirty) { say('Save the campus setup first, so the details match the saved fence.'); return; }
+        button.disabled = true; button.textContent = 'Saving…';
+        try {
+            const body = new FormData();
+            body.set('_csrf', csrfToken);
+            body.set('action', 'save_osm_data');
+            body.set('osm_features_geojson', JSON.stringify(cachedOsmFeatures));
+            const response = await fetch('map_manager.php', { method: 'POST', body, credentials: 'same-origin' });
+            const text = await response.text();
+            let result;
+            try { result = JSON.parse(text); } catch (_) {
+                if (response.redirected && /\/admin\/login\.php/.test(response.url)) throw new Error('Your session expired. Sign in again, then retry.');
+                throw new Error(response.status === 419 ? 'The page expired. Reload it and try again.' : 'The server could not save the details. The area may be too large.');
+            }
+            if (!response.ok || !result.ok) throw new Error(result.message || 'Could not save the details.');
+            osmNeedsSaving = false;
+            refresh();
+            say('Buildings and roads saved. The campus map will load them instantly.');
+        } catch (error) {
+            say(error.message);
+        } finally {
+            button.textContent = 'Save details';
+            refresh();
+        }
+    });
+    if (cachedOsmFeatures) renderOsmFeatures(cachedOsmFeatures);
+    // Leaflet must re-measure the map when the tools panel is hidden or shown.
+    mapApi = { refresh: () => { renderHazards(); renderMarkers(); }, resize: () => { requestAnimationFrame(() => map.invalidateSize()); setTimeout(() => map.invalidateSize({ pan: false }), 250); } };
+    mapApi.refresh();
+    refresh();
+    fitAll();
+})();
+</script>
+<?php require __DIR__ . '/../includes/admin_layout_end.php'; ?>

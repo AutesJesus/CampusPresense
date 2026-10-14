@@ -1,0 +1,89 @@
+<?php
+/**
+ * Offline scanner: a gate kiosk that keeps working without internet. Every tap is saved first on this
+ * device (SQLite, in the browser) and sent to the server when there is a connection; each tap shows
+ * green (synced), yellow (waiting) or red (failed, retried automatically). It can be installed as an app.
+ * The page and its files are kept on the device by scanner-sw.js, so it also opens with no connection.
+ */
+require_once __DIR__ . '/../includes/init.php';
+require_admin();
+require_permission('scanner.use');
+$asset = static fn(string $path): string => '../' . $path . '?v=' . (int) filemtime(__DIR__ . '/../' . $path);
+$operator = (string) current_admin()['username'];
+$themeQuery = $conn->prepare('SELECT ui_theme FROM admins WHERE id = ? LIMIT 1');
+$adminId = (int) current_admin()['id'];
+$themeQuery->bind_param('i', $adminId);
+$themeQuery->execute();
+$uiTheme = ($themeQuery->get_result()->fetch_assoc()['ui_theme'] ?? 'light') === 'dark' ? 'dark' : 'light';
+$themeQuery->close();
+?>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#b4505a">
+    <title>Offline Scanner | Campus Presense</title>
+    <link rel="manifest" href="offline_scanner.webmanifest">
+    <?php echo page_head_guard() . page_head_icons('../'); ?>
+    <link rel="stylesheet" href="<?php echo e($asset('assets/css/style.css')); ?>">
+</head>
+<body class="osc-body page-enter" data-theme="<?php echo $uiTheme; ?>" data-offline-message="You're offline. Scans are saved on this device and will sync when the connection is back.">
+<div class="osc" data-osc data-sqljs="<?php echo e('../assets/vendor/sqljs/'); ?>" data-sync-url="scan_sync.php" data-operator="<?php echo e($operator); ?>">
+    <header class="osc-head">
+        <a class="osc-brand" href="scanner.php" title="Back to the portal"><span class="brand-mark"><?php echo brand_logo(); ?></span><span><strong>Offline scanner</strong><small>Campus Presense</small></span></a>
+        <div class="osc-head-status">
+            <span class="osc-pill" data-osc-net><i></i><span>Checking…</span></span>
+            <span class="osc-pill osc-pill-sync" data-osc-summary title="Taps on this device"><b class="is-synced" data-count="synced">0</b><b class="is-pending" data-count="pending">0</b><b class="is-failed" data-count="failed">0</b></span>
+            <button type="button" class="btn-outline btn-sm" data-osc-sync>Sync now</button>
+            <a class="btn btn-outline btn-sm osc-portal" href="scanner.php">Portal</a>
+        </div>
+    </header>
+    <p class="osc-signin" data-osc-signin hidden>You're signed out, so scans can't sync yet. They're safe on this device. <a href="login.php">Sign in again</a></p>
+    <p class="osc-signin" data-osc-locked hidden>The offline scanner is already open in another tab or window. Use that one, so taps are saved in one place.</p>
+
+    <main class="osc-main">
+        <section class="card osc-scan" aria-labelledby="osc-scan-title">
+            <div class="osc-controls">
+                <div class="osc-modes" role="radiogroup" aria-label="Direction">
+                    <?php foreach (['auto' => 'Auto', 'entry' => 'Entry', 'exit' => 'Exit'] as $mode => $label): ?>
+                        <button type="button" role="radio" aria-checked="<?php echo $mode === 'auto' ? 'true' : 'false'; ?>" data-osc-mode="<?php echo $mode; ?>"><?php echo $label; ?></button>
+                    <?php endforeach; ?>
+                </div>
+                <label class="osc-reader"><span>Reader</span><input type="text" maxlength="120" value="Main Gate" data-osc-reader autocomplete="off"></label>
+            </div>
+            <form class="osc-form" data-osc-form autocomplete="off">
+                <label for="osc-card" id="osc-scan-title">Tap a campus ID</label>
+                <div><input id="osc-card" type="text" maxlength="64" inputmode="numeric" placeholder="Waiting for a card…" data-osc-card autofocus><button type="submit">Record</button></div>
+            </form>
+            <div class="osc-result" data-osc-result data-state="idle" aria-live="polite">
+                <span class="osc-result-icon" aria-hidden="true"><?php echo brand_logo(); ?></span>
+                <div><strong data-osc-result-title>Ready</strong><span data-osc-result-detail>Taps are saved on this device first, then synced.</span></div>
+                <span class="osc-dot" data-osc-result-dot hidden></span>
+            </div>
+            <p class="osc-roster" data-osc-roster>Card list not downloaded yet.</p>
+        </section>
+
+        <section class="card osc-log" aria-labelledby="osc-log-title">
+            <header class="osc-log-head">
+                <h2 id="osc-log-title">Taps on this device</h2>
+                <div class="osc-filter" role="tablist" aria-label="Show taps">
+                    <?php foreach (['all' => 'All', 'pending' => 'Waiting', 'failed' => 'Failed', 'synced' => 'Synced'] as $key => $label): ?>
+                        <button type="button" role="tab" aria-selected="<?php echo $key === 'all' ? 'true' : 'false'; ?>" data-osc-filter="<?php echo $key; ?>"><?php echo $label; ?></button>
+                    <?php endforeach; ?>
+                </div>
+            </header>
+            <ul class="osc-list" data-osc-list></ul>
+            <p class="osc-empty" data-osc-empty>No taps yet.</p>
+            <footer class="osc-legend"><span><i class="is-synced"></i>Synced</span><span><i class="is-pending"></i>Waiting to sync</span><span><i class="is-failed"></i>Failed, trying again</span></footer>
+        </section>
+    </main>
+</div>
+<noscript><p class="osc-signin">The offline scanner needs JavaScript.</p></noscript>
+<script src="<?php echo e($asset('assets/js/scan-queue.js')); ?>"></script>
+<script src="<?php echo e($asset('assets/js/admin-offline.js')); ?>"></script>
+<script src="<?php echo e($asset('assets/js/offline-banner.js')); ?>"></script>
+<script src="<?php echo e($asset('assets/js/offline-scanner.js')); ?>"></script>
+<script src="<?php echo e($asset('assets/js/motion.js')); ?>"></script>
+</body>
+</html>
