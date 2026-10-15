@@ -107,6 +107,7 @@ $svg = static fn(string $paths): string => '<svg viewBox="0 0 24 24" aria-hidden
     <div class="dashboard-head-actions">
         <span class="occ-live" data-occ-live><span class="live-dot" aria-hidden="true"></span><span data-occ-updated>Live</span></span>
         <a class="btn btn-outline" href="occupancy.php?export=csv" data-native><?php echo $svg('<path d="M12 3v12m0 0-4.5-4.5M12 15l4.5-4.5M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/>'); ?>Roll call CSV</a>
+        <button type="button" class="btn-outline" data-occ-simulate aria-pressed="false" title="Try made-up crowd numbers on the map (nothing is saved)"><?php echo $svg('<path d="M9 3h6M10 3v6.5L4.6 18.4A1.7 1.7 0 0 0 6 21h12a1.7 1.7 0 0 0 1.4-2.6L14 9.5V3M7.5 15h9"/>'); ?><span>Simulate</span></button>
         <?php if ($canSetup): ?><button type="button" class="btn-outline" data-occ-setup aria-pressed="false"><?php echo $svg('<path d="M4 21V5a1 1 0 0 1 1-1h9a1 1 0 0 1 1 1v16M15 10h4a1 1 0 0 1 1 1v10M2.5 21h19M8 8h3M8 12h3"/>'); ?><span>Set up buildings</span></button><?php endif; ?>
     </div>
 </div>
@@ -124,10 +125,30 @@ $svg = static fn(string $paths): string => '<svg viewBox="0 0 24 24" aria-hidden
     <section class="card geo-map-card occ-map-card">
         <div class="geo-map-toolbar">
             <span class="geo-map-message" data-occ-message><?php echo $osmBuildings || $buildings ? 'Buildings are coloured by how full they are. Click one for details.' : 'Load buildings and roads in the Map Manager first, then set up buildings here.'; ?></span>
+            <div class="ca-segment occ-view" role="radiogroup" aria-label="Map view">
+                <label><input type="radio" name="occ_view" value="status" checked><span>Capacity</span></label>
+                <label><input type="radio" name="occ_view" value="heat"><span>Heat map</span></label>
+            </div>
+        </div>
+        <!-- Simulation: made-up numbers to try the map and heat map. Only in this browser; nothing is saved. -->
+        <div class="occ-sim" data-occ-sim hidden>
+            <div class="occ-sim-head">
+                <span class="occ-sim-badge">Simulation</span>
+                <p>Made-up numbers to test the map. Nothing is saved and nobody is notified; live updates are paused until you stop.</p>
+                <button type="button" class="btn-outline btn-sm" data-occ-sim-stop>Stop simulation</button>
+            </div>
+            <div class="occ-sim-presets" role="group" aria-label="Quick crowds">
+                <button type="button" class="btn-outline btn-sm" data-sim-preset="random">Random crowd</button>
+                <button type="button" class="btn-outline btn-sm" data-sim-preset="busy">Near capacity</button>
+                <button type="button" class="btn-outline btn-sm" data-sim-preset="over">Over capacity</button>
+                <button type="button" class="btn-outline btn-sm" data-sim-preset="empty">Empty</button>
+            </div>
+            <div class="occ-sim-rows" data-occ-sim-rows></div>
         </div>
         <div class="occ-map-stage">
             <div id="occ-map" class="campus-map geo-map occ-map" role="application" aria-label="Building occupancy map"></div>
-            <div class="occ-legend" aria-label="Legend">
+            <div class="occ-legend occ-heat-legend" aria-label="Heat map legend" hidden><span>Fewer people</span><i class="occ-heat-scale" aria-hidden="true"></i><span>Most people</span></div>
+            <div class="occ-legend occ-status-legend" aria-label="Legend">
                 <span><i style="--c:#8f98a3"></i>Empty</span><span><i style="--c:#1f8a4c"></i>Under 50%</span><span><i style="--c:#c98500"></i>50–80%</span><span><i style="--c:#e2531e"></i>80–100%</span><span><i style="--c:#b3261e"></i>Over</span><span><i style="--c:#2f5fd0"></i>No limit set</span>
             </div>
         </div>
@@ -201,6 +222,7 @@ $svg = static fn(string $paths): string => '<svg viewBox="0 0 24 24" aria-hidden
 <?php endif; ?>
 
 <script src="../assets/vendor/leaflet/leaflet.js"></script>
+<script src="../assets/vendor/leaflet-heat/leaflet-heat.js"></script>
 <script>
 (() => {
     const mapBox = document.getElementById('occ-map');
@@ -236,7 +258,12 @@ $svg = static fn(string $paths): string => '<svg viewBox="0 0 24 24" aria-hidden
     // ---------- map ----------
     if (!window.L) { say('The map could not load (no internet?). The lists still work.'); }
     const map = window.L ? L.map(mapBox, { zoomControl: true }) : null;
-    let buildingLayer = null, osmLayer = null, setupMode = false;
+    let buildingLayer = null, osmLayer = null, setupMode = false, heatLayer = null;
+    // Map view: "status" colours buildings by how full they are; "heat" glows where the people are. Remembered here.
+    let view = 'status';
+    try { if (localStorage.getItem('occ-map-view') === 'heat') view = 'heat'; } catch (_) { /* storage blocked */ }
+    // Simulation: made-up counts (only in this browser). realSnapshot holds the live data meanwhile.
+    let simulating = false, realSnapshot = null, simCounts = {}, simGrounds = 0;
     if (map) {
         L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 20, maxNativeZoom: 19, attribution: '&copy; OpenStreetMap contributors' }).addTo(map);
         if (fence) L.geoJSON(fence, { style: { color: '#b85f66', weight: 2.5, fillOpacity: 0.05, interactive: false } }).addTo(map);
@@ -254,6 +281,16 @@ $svg = static fn(string $paths): string => '<svg viewBox="0 0 24 24" aria-hidden
         if (!map) return;
         osmLayer.clearLayers();
         buildingLayer.clearLayers();
+        const heat = view === 'heat' && !setupMode;
+        if (heatLayer) { map.removeLayer(heatLayer); heatLayer = null; }
+        if (heat && window.L && L.heatLayer) {
+            // One glow per building, as strong as its crowd compared with the busiest building (blue = few, red = most).
+            const busiest = Math.max(1, ...buildings.map((b) => snapshot.byBuilding[b.id] || 0));
+            const points = buildings.filter((b) => snapshot.byBuilding[b.id]).map((b) => [...centroid(b.polygon), (snapshot.byBuilding[b.id] || 0) / busiest]);
+            const zoom = map.getZoom();
+            heatLayer = L.heatLayer(points, { radius: Math.max(18, Math.min(70, (zoom - 14) * 14)), blur: 26, max: 1, minOpacity: 0.3, maxZoom: zoom, // maxZoom: full strength at every zoom (it's redrawn on zoom)
+                gradient: { 0.2: '#2c7bb6', 0.45: '#00a6ca', 0.65: '#f9d057', 0.85: '#f29e2e', 1: '#d7191c' } }).addTo(map);
+        }
         osmBuildings.forEach((item) => {
             if (isSetUp(item.polygon)) return;
             const layer = L.geoJSON(item.polygon, { style: { color: '#8f98a3', weight: 1, dashArray: setupMode ? '4 3' : null, fillColor: '#c9ced4', fillOpacity: setupMode ? 0.45 : 0.18 }, interactive: setupMode });
@@ -266,12 +303,12 @@ $svg = static fn(string $paths): string => '<svg viewBox="0 0 24 24" aria-hidden
         buildings.forEach((building) => {
             const count = snapshot.byBuilding[building.id] || 0;
             const { color, label } = level(count, building.capacity);
-            const layer = L.geoJSON(building.polygon, { style: { color, weight: 2.5, fillColor: color, fillOpacity: count ? 0.55 : 0.22 } });
+            const layer = L.geoJSON(building.polygon, { style: heat ? { color: '#5b6470', weight: 1.5, fillOpacity: 0 } : { color, weight: 2.5, fillColor: color, fillOpacity: count ? 0.55 : 0.22 } });
             layer.bindTooltip(`<strong>${esc(building.name)}</strong><br>${count}${building.capacity ? ` / ${building.capacity}` : ''} people · ${label}`, { sticky: true });
             layer.on('click', () => setupMode ? openSetup(building) : focusBuilding(building.id));
             layer.addTo(buildingLayer);
             const [lat, lng] = centroid(building.polygon);
-            L.marker([lat, lng], { interactive: false, icon: L.divIcon({ className: 'occ-label', html: `<span style="--c:${color}">${count}</span>`, iconSize: null }) }).addTo(buildingLayer);
+            L.marker([lat, lng], { interactive: false, icon: L.divIcon({ className: 'occ-label', html: `<span style="--c:${heat ? '#2a292e' : color}">${count}</span>`, iconSize: null }) }).addTo(buildingLayer);
         });
     }
     function focusBuilding(id) {
@@ -297,7 +334,9 @@ $svg = static fn(string $paths): string => '<svg viewBox="0 0 24 24" aria-hidden
         $('[data-occ-over]').textContent = snapshot.overCapacity;
         if ($('[data-occ-phones]')) $('[data-occ-phones]').textContent = snapshot.phones ?? 0;
         $('[data-occ-people-count]').textContent = snapshot.total;
-        $('[data-occ-updated]').textContent = `Live · ${new Date(snapshot.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`;
+        $('[data-occ-updated]').textContent = simulating ? 'Simulation · paused' : `Live · ${new Date(snapshot.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`;
+        $('[data-occ-live]').classList.toggle('is-sim', simulating);
+        if (simulating) $('[data-occ-roles]').textContent = 'Simulated crowd';
     }
     function renderBuildings() {
         const list = $('[data-occ-buildings]');
@@ -333,6 +372,7 @@ $svg = static fn(string $paths): string => '<svg viewBox="0 0 24 24" aria-hidden
             && (!where || (where === 'grounds' ? p.buildingId === null : p.buildingId === Number(where)))
             && (!q || `${p.name} ${p.username} ${p.idNumber} ${p.department}`.toLowerCase().includes(q)));
         const list = $('[data-occ-people]');
+        if (simulating) { list.innerHTML = '<li class="occ-empty"><strong>Roll call shows real people only</strong><span>Stop the simulation to see who is on campus.</span></li>'; return; }
         if (!shown.length) { list.innerHTML = `<li class="occ-empty"><strong>${snapshot.people.length ? 'Nobody matches' : 'Nobody is on campus right now'}</strong></li>`; return; }
         list.innerHTML = shown.slice(0, 300).map((p) => {
             const initials = p.name.split(/\s+/).map((part) => part[0] || '').join('').slice(0, 2).toUpperCase();
@@ -378,8 +418,9 @@ $svg = static fn(string $paths): string => '<svg viewBox="0 0 24 24" aria-hidden
             const response = await fetch('occupancy.php?data=1', { credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json' } });
             if (!response.ok) return;
             const data = await response.json();
-            snapshot = data.snapshot;
             readers = data.readers;
+            if (simulating) { realSnapshot = data.snapshot; return; }
+            snapshot = data.snapshot;
             renderAll();
         } catch (_) { /* offline for a moment: try again next time */ }
     }
@@ -478,7 +519,90 @@ $svg = static fn(string $paths): string => '<svg viewBox="0 0 24 24" aria-hidden
         drawMap();
     });
 
+    // ---------- map view: capacity colours or heat map ----------
+    const statusText = () => view === 'heat' ? 'Heat map: brighter and redder where more people are. Click a building for details.' : 'Buildings are coloured by how full they are. Click one for details.';
+    function setView(next) {
+        view = next;
+        try { localStorage.setItem('occ-map-view', view); } catch (_) { /* storage blocked */ }
+        document.querySelectorAll('input[name="occ_view"]').forEach((radio) => { radio.checked = radio.value === view; });
+        $('.occ-heat-legend').hidden = view !== 'heat';
+        $('.occ-status-legend').hidden = view === 'heat';
+        if (!setupMode) say(statusText());
+        drawMap();
+    }
+    document.querySelectorAll('input[name="occ_view"]').forEach((radio) => radio.addEventListener('change', () => setView(radio.value)));
+    if (map) map.on('zoomend', () => { if (view === 'heat') drawMap(); }); // the glow follows the zoom level
+
+    // ---------- simulation: try made-up crowds on the map (nothing is saved) ----------
+    const simButton = $('[data-occ-simulate]'), simPanel = $('[data-occ-sim]'), simRows = $('[data-occ-sim-rows]');
+    const simMax = (b) => Math.max(20, Math.ceil((b.capacity || 60) * 1.5));
+    function simSnapshot() {
+        const byBuilding = {};
+        buildings.forEach((b) => { byBuilding[b.id] = simCounts[b.id] || 0; });
+        const inBuildings = Object.values(byBuilding).reduce((sum, n) => sum + n, 0);
+        return { ...realSnapshot, byBuilding, inBuildings, grounds: simGrounds, total: inBuildings + simGrounds,
+            overCapacity: buildings.filter((b) => b.capacity && byBuilding[b.id] > b.capacity).length, people: [], phones: 0 };
+    }
+    function applySim() { snapshot = simSnapshot(); renderAll(); }
+    function renderSimRows() {
+        const row = (key, name, note, value, max) => `<label class="occ-sim-row"><span class="occ-sim-name"><strong>${esc(name)}</strong><small>${esc(note)}</small></span>
+            <input type="range" min="0" max="${max}" value="${value}" data-sim-key="${key}" aria-label="${esc(name)} people">
+            <input type="number" min="0" max="100000" value="${value}" data-sim-key="${key}" aria-label="${esc(name)} people (number)"></label>`;
+        simRows.innerHTML = buildings.length
+            ? buildings.map((b) => row(b.id, b.name, b.capacity ? `Capacity ${b.capacity}` : 'No limit set', simCounts[b.id] || 0, simMax(b))).join('')
+                + row('grounds', 'On the grounds', 'Entered campus, not in a building', simGrounds, 500)
+            : '<p class="occ-panel-note">Set up buildings first, then simulate crowds in them.</p>';
+    }
+    simRows.addEventListener('input', (event) => {
+        const key = event.target.dataset.simKey;
+        if (key === undefined) return;
+        const value = Math.max(0, Math.min(100000, Math.round(Number(event.target.value) || 0)));
+        if (key === 'grounds') simGrounds = value; else simCounts[Number(key)] = value;
+        simRows.querySelectorAll(`[data-sim-key="${key}"]`).forEach((input) => { if (input !== event.target) input.value = value; });
+        applySim();
+    });
+    const presets = {
+        random: (b) => Math.round(Math.random() * (b.capacity || 60) * 1.1),
+        busy: (b) => b.capacity ? Math.round(b.capacity * (0.6 + Math.random() * 0.35)) : Math.round(20 + Math.random() * 40),
+        over: (b) => b.capacity ? Math.round(b.capacity * (0.9 + Math.random() * 0.4)) : Math.round(50 + Math.random() * 60),
+        empty: () => 0,
+    };
+    document.querySelectorAll('[data-sim-preset]').forEach((button) => button.addEventListener('click', () => {
+        const pick = presets[button.dataset.simPreset];
+        buildings.forEach((b) => { simCounts[b.id] = pick(b); });
+        simGrounds = button.dataset.simPreset === 'empty' ? 0 : Math.round(Math.random() * 80);
+        renderSimRows();
+        applySim();
+    }));
+    function setSimulating(on) {
+        if (on === simulating) return;
+        simulating = on;
+        simButton.setAttribute('aria-pressed', String(on));
+        simButton.querySelector('span').textContent = on ? 'Stop simulation' : 'Simulate';
+        simPanel.hidden = !on;
+        document.body.classList.toggle('occ-simulating', on);
+        if (on) {
+            if (setupMode && setupButton) setupButton.click(); // one mode at a time
+            realSnapshot = snapshot;
+            simCounts = Object.fromEntries(buildings.map((b) => [b.id, realSnapshot.byBuilding[b.id] || 0]));
+            simGrounds = realSnapshot.grounds || 0;
+            renderSimRows();
+            applySim();
+            say('Simulation on: drag the sliders or pick a quick crowd. Nothing is saved.');
+        } else {
+            snapshot = realSnapshot;
+            realSnapshot = null;
+            renderAll();
+            say(statusText());
+            refresh();
+        }
+    }
+    simButton.addEventListener('click', () => setSimulating(!simulating));
+    $('[data-occ-sim-stop]').addEventListener('click', () => setSimulating(false));
+    if (setupButton) setupButton.addEventListener('click', () => { if (setupMode && simulating) setSimulating(false); });
+
     renderAll();
+    setView(view);
 })();
 </script>
 <?php require __DIR__ . '/../includes/admin_layout_end.php'; ?>

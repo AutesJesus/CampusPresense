@@ -6740,6 +6740,31 @@ body.is-app .map-key.is-sheet { display: grid; grid-template-columns: repeat(2, 
 /* Map popups and controls use the site font (Leaflet sets its own). */
 .leaflet-container { font-family: inherit; }
 
+/* ===== Occupancy: heat map view and the simulation tool ===== */
+.occ-map-card .geo-map-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; }
+.occ-view { flex: none; }
+.occ-view label span { font-size: 12.5px; }
+.occ-legend[hidden] { display: none; }
+.occ-heat-legend { align-items: center; }
+.occ-legend i.occ-heat-scale { width: 120px; height: 9px; border-radius: 6px; background: linear-gradient(90deg, #2c7bb6, #00a6ca, #f9d057, #f29e2e, #d7191c); }
+.occ-sim { display: grid; gap: 10px; padding: 12px 16px 14px; border-bottom: 1px solid var(--line); background: color-mix(in srgb, var(--warn) 7%, var(--surface)); }
+.occ-sim[hidden] { display: none; }
+.occ-sim-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.occ-sim-head p { flex: 1 1 260px; margin: 0; color: var(--muted); font-size: 12.5px; line-height: 1.45; }
+.occ-sim-badge { padding: 3px 10px; border-radius: 999px; background: var(--warn); color: #fff; font-size: 11.5px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; }
+.occ-sim-presets { display: flex; flex-wrap: wrap; gap: 6px; }
+.occ-sim-rows { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 6px 18px; max-height: 220px; overflow-y: auto; }
+.occ-sim-row { display: grid; grid-template-columns: minmax(0, 1fr) 110px 64px; align-items: center; gap: 10px; margin: 0; padding: 4px 0; }
+.occ-sim-name { display: grid; min-width: 0; }
+.occ-sim-name strong { overflow: hidden; font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }
+.occ-sim-name small { color: var(--muted); font-size: 11.5px; }
+.occ-sim-row input[type="range"] { width: 100%; min-height: 0; padding: 0; accent-color: var(--warn); }
+.occ-sim-row input[type="number"] { min-height: 32px; padding: 0 8px; font-size: 13px; text-align: right; }
+.occ-live.is-sim { color: var(--warn); }
+.occ-live.is-sim .live-dot { background: var(--warn); animation: none; box-shadow: none; }
+[data-occ-simulate][aria-pressed="true"] { border-color: var(--warn); color: var(--warn); }
+body.occ-simulating .occ-stats .history-stat strong { color: var(--warn); }
+
 /* ---------- Anti-flash guard: keep at the very end of the file ---------- */
 :root { --cp-icon: auto; }
 body { opacity: 1; animation: none; }
