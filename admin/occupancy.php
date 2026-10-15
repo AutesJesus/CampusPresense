@@ -147,6 +147,27 @@ $svg = static fn(string $paths): string => '<svg viewBox="0 0 24 24" aria-hidden
         </div>
         <div class="occ-map-stage">
             <div id="occ-map" class="campus-map geo-map occ-map" role="application" aria-label="Building occupancy map"></div>
+            <button type="button" class="occ-map-btn occ-fit" data-occ-fit title="Show the whole campus"><?php echo $svg('<path d="M3 10.5 12 4l9 6.5"/><path d="M5.5 9v10h13V9M10 19v-5h4v5"/>'); ?><span>Campus</span></button>
+            <!-- Heat map settings, shown in the Heat map view. -->
+            <div class="occ-heat-tools" data-occ-heat-tools hidden>
+                <button type="button" class="occ-map-btn" data-occ-heat-toggle aria-expanded="false" aria-controls="occ-heat-panel"><?php echo $svg('<path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/>'); ?><span>Heat settings</span></button>
+                <div class="occ-heat-panel" id="occ-heat-panel" data-occ-heat-panel hidden>
+                    <header><strong>Heat mapping</strong><button type="button" class="occ-heat-close" data-occ-heat-close aria-label="Close heat settings"><?php echo $svg('<path d="M6 6l12 12M18 6 6 18"/>'); ?></button></header>
+                    <fieldset class="occ-heat-styles"><legend>Colours</legend>
+                        <?php foreach (['classic' => ['Classic', '#22c55e, #facc15, #f97316, #dc2626'], 'thermal' => ['Blue to red', '#2c7bb6, #00a6ca, #f9d057, #f29e2e, #d7191c'], 'single' => ['Single colour', 'rgba(220, 38, 38, .15), #dc2626']] as $key => [$label, $stops]): ?>
+                        <label><input type="radio" name="occ_heat_style" value="<?php echo $key; ?>" data-heat="style"><i style="background: linear-gradient(90deg, <?php echo $stops; ?>)"></i><span><?php echo $label; ?></span></label>
+                        <?php endforeach; ?>
+                    </fieldset>
+                    <label class="occ-heat-range"><span>Radius <b data-heat-out="radius"></b></span><input type="range" min="10" max="100" step="2" data-heat="radius"></label>
+                    <label class="occ-heat-check"><input type="checkbox" data-heat="autoRadius"><span>Grow with zoom <small>Keeps each glow the same size on the ground</small></span></label>
+                    <label class="occ-heat-range"><span>Opacity <b data-heat-out="opacity"></b></span><input type="range" min="20" max="100" step="5" data-heat="opacity"></label>
+                    <label class="occ-heat-range"><span>Intensity threshold <b data-heat-out="threshold"></b></span><input type="range" min="0" max="90" step="5" data-heat="threshold"><small>Hides buildings quieter than this share of the busiest one</small></label>
+                    <label class="occ-heat-check"><input type="checkbox" data-heat="spread"><span>Spread over each building</span></label>
+                    <label class="occ-heat-check"><input type="checkbox" data-heat="hideLabels"><span>Hide building numbers</span></label>
+                    <label class="occ-heat-check"><input type="checkbox" data-heat="hideOutlines"><span>Hide building outlines</span></label>
+                    <button type="button" class="btn-outline btn-sm" data-occ-heat-reset>Reset to default</button>
+                </div>
+            </div>
             <div class="occ-legend occ-heat-legend" aria-label="Heat map legend" hidden><span>Fewer people</span><i class="occ-heat-scale" aria-hidden="true"></i><span>Most people</span></div>
             <div class="occ-legend occ-status-legend" aria-label="Legend">
                 <span><i style="--c:#8f98a3"></i>Empty</span><span><i style="--c:#1f8a4c"></i>Under 50%</span><span><i style="--c:#c98500"></i>50–80%</span><span><i style="--c:#e2531e"></i>80–100%</span><span><i style="--c:#b3261e"></i>Over</span><span><i style="--c:#2f5fd0"></i>No limit set</span>
@@ -262,11 +283,42 @@ $svg = static fn(string $paths): string => '<svg viewBox="0 0 24 24" aria-hidden
     // Map view: "status" colours buildings by how full they are; "heat" glows where the people are. Remembered here.
     let view = 'status';
     try { if (localStorage.getItem('occ-map-view') === 'heat') view = 'heat'; } catch (_) { /* storage blocked */ }
+    // Heat map settings (like a heat-mapping tool): colours, size, opacity, threshold. Remembered in this browser.
+    const HEAT_STYLES = {
+        classic: { label: 'Classic', stops: { 0.25: '#22c55e', 0.55: '#facc15', 0.8: '#f97316', 1: '#dc2626' } },
+        thermal: { label: 'Blue to red', stops: { 0.2: '#2c7bb6', 0.45: '#00a6ca', 0.65: '#f9d057', 0.85: '#f29e2e', 1: '#d7191c' } },
+        single: { label: 'Single colour', stops: { 0: '#dc2626', 1: '#dc2626' } },
+    };
+    const HEAT_DEFAULTS = { style: 'classic', radius: 40, autoRadius: true, opacity: 80, threshold: 0, spread: true, hideLabels: false, hideOutlines: false };
+    let heatPrefs = { ...HEAT_DEFAULTS };
+    try { heatPrefs = { ...HEAT_DEFAULTS, ...JSON.parse(localStorage.getItem('occ-heat') || '{}') }; } catch (_) { /* storage blocked or bad data */ }
+    if (!HEAT_STYLES[heatPrefs.style]) heatPrefs.style = HEAT_DEFAULTS.style;
+    // Glow size in screen pixels; "grow with zoom" keeps it the same size on the ground (set at zoom 17).
+    const heatRadius = () => heatPrefs.autoRadius && map ? Math.round(Math.max(8, Math.min(140, heatPrefs.radius * Math.pow(2, map.getZoom() - 17)))) : heatPrefs.radius;
+    // Points across a building's outline, about one glow apart, so the heat takes the building's shape.
+    function spreadPoints(polygon, spacing) {
+        const ring = polygon.coordinates[0].map(([lng, lat]) => map.latLngToLayerPoint([lat, lng]));
+        const xs = ring.map((p) => p.x), ys = ring.map((p) => p.y);
+        const inside = (x, y) => { let hit = false; for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) { const a = ring[i], b = ring[j]; if ((a.y > y) !== (b.y > y) && x < (b.x - a.x) * (y - a.y) / (b.y - a.y) + a.x) hit = !hit; } return hit; };
+        const step = Math.max(6, spacing), out = [];
+        for (let x = Math.min(...xs) + step / 2; x < Math.max(...xs); x += step) {
+            for (let y = Math.min(...ys) + step / 2; y < Math.max(...ys); y += step) if (inside(x, y)) { const ll = map.layerPointToLatLng([x, y]); out.push([ll.lat, ll.lng]); }
+        }
+        return out.length ? out.slice(0, 60) : [centroid(polygon)];
+    }
     // Simulation: made-up counts (only in this browser). realSnapshot holds the live data meanwhile.
     let simulating = false, realSnapshot = null, simCounts = {}, simGrounds = 0;
     if (map) {
+        // A quiet base map (OpenStreetMap, toned down in CSS: .occ-map .leaflet-tile-pane), so building colours and the heat glow stand out.
+        const theme = document.body.dataset.theme;
+        const darkMap = theme === 'dark' || (theme !== 'light' && window.matchMedia('(prefers-color-scheme: dark)').matches);
         L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 20, maxNativeZoom: 19, attribution: '&copy; OpenStreetMap contributors' }).addTo(map);
-        if (fence) L.geoJSON(fence, { style: { color: '#b85f66', weight: 2.5, fillOpacity: 0.05, interactive: false } }).addTo(map);
+        if (fence) {
+            // Dim everything outside the campus fence.
+            const rings = (fence.type === 'MultiPolygon' ? fence.coordinates.map((polygon) => polygon[0]) : [fence.coordinates[0]]).map((ring) => ring.map(([lng, lat]) => [lat, lng]));
+            L.polygon([[[85, -180], [85, 180], [-85, 180], [-85, -180]], ...rings], { stroke: false, fillColor: darkMap ? '#000' : '#1d1c21', fillOpacity: darkMap ? 0.35 : 0.14, interactive: false }).addTo(map);
+            L.geoJSON(fence, { style: { color: '#b85f66', weight: 2.5, fillOpacity: 0, interactive: false } }).addTo(map);
+        }
         osmLayer = L.layerGroup().addTo(map);
         buildingLayer = L.layerGroup().addTo(map);
         const all = [fence, ...osmBuildings.map((b) => b.polygon), ...buildings.map((b) => b.polygon)].filter(Boolean);
@@ -284,12 +336,19 @@ $svg = static fn(string $paths): string => '<svg viewBox="0 0 24 24" aria-hidden
         const heat = view === 'heat' && !setupMode;
         if (heatLayer) { map.removeLayer(heatLayer); heatLayer = null; }
         if (heat && window.L && L.heatLayer) {
-            // One glow per building, as strong as its crowd compared with the busiest building (blue = few, red = most).
-            const busiest = Math.max(1, ...buildings.map((b) => snapshot.byBuilding[b.id] || 0));
-            const points = buildings.filter((b) => snapshot.byBuilding[b.id]).map((b) => [...centroid(b.polygon), (snapshot.byBuilding[b.id] || 0) / busiest]);
+            // Each building glows as strongly as its crowd compared with the busiest building, spread over its outline.
             const zoom = map.getZoom();
-            heatLayer = L.heatLayer(points, { radius: Math.max(18, Math.min(70, (zoom - 14) * 14)), blur: 26, max: 1, minOpacity: 0.3, maxZoom: zoom, // maxZoom: full strength at every zoom (it's redrawn on zoom)
-                gradient: { 0.2: '#2c7bb6', 0.45: '#00a6ca', 0.65: '#f9d057', 0.85: '#f29e2e', 1: '#d7191c' } }).addTo(map);
+            const radius = heatRadius();
+            const busiest = Math.max(1, ...buildings.map((b) => snapshot.byBuilding[b.id] || 0));
+            const points = [];
+            buildings.forEach((b) => {
+                const weight = (snapshot.byBuilding[b.id] || 0) / busiest;
+                if (!weight || weight * 100 < heatPrefs.threshold) return;
+                (heatPrefs.spread ? spreadPoints(b.polygon, radius * 0.8) : [centroid(b.polygon)]).forEach(([lat, lng]) => points.push([lat, lng, weight]));
+            });
+            // maxZoom = the current zoom: full strength at every zoom (the layer is redrawn on zoom anyway).
+            heatLayer = L.heatLayer(points, { radius, blur: Math.round(radius * 0.75), max: 1, minOpacity: 0.25, maxZoom: zoom, gradient: HEAT_STYLES[heatPrefs.style].stops }).addTo(map);
+            if (heatLayer._canvas) heatLayer._canvas.style.opacity = heatPrefs.opacity / 100;
         }
         osmBuildings.forEach((item) => {
             if (isSetUp(item.polygon)) return;
@@ -303,10 +362,11 @@ $svg = static fn(string $paths): string => '<svg viewBox="0 0 24 24" aria-hidden
         buildings.forEach((building) => {
             const count = snapshot.byBuilding[building.id] || 0;
             const { color, label } = level(count, building.capacity);
-            const layer = L.geoJSON(building.polygon, { style: heat ? { color: '#5b6470', weight: 1.5, fillOpacity: 0 } : { color, weight: 2.5, fillColor: color, fillOpacity: count ? 0.55 : 0.22 } });
+            const layer = L.geoJSON(building.polygon, { style: heat ? { color: '#5b6470', weight: heatPrefs.hideOutlines ? 0 : 1.5, fillOpacity: 0 } : { color, weight: 2.5, fillColor: color, fillOpacity: count ? 0.55 : 0.22 } });
             layer.bindTooltip(`<strong>${esc(building.name)}</strong><br>${count}${building.capacity ? ` / ${building.capacity}` : ''} people · ${label}`, { sticky: true });
             layer.on('click', () => setupMode ? openSetup(building) : focusBuilding(building.id));
             layer.addTo(buildingLayer);
+            if (heat && heatPrefs.hideLabels) return;
             const [lat, lng] = centroid(building.polygon);
             L.marker([lat, lng], { interactive: false, icon: L.divIcon({ className: 'occ-label', html: `<span style="--c:${heat ? '#2a292e' : color}">${count}</span>`, iconSize: null }) }).addTo(buildingLayer);
         });
@@ -526,11 +586,59 @@ $svg = static fn(string $paths): string => '<svg viewBox="0 0 24 24" aria-hidden
         try { localStorage.setItem('occ-map-view', view); } catch (_) { /* storage blocked */ }
         document.querySelectorAll('input[name="occ_view"]').forEach((radio) => { radio.checked = radio.value === view; });
         $('.occ-heat-legend').hidden = view !== 'heat';
+        $('[data-occ-heat-tools]').hidden = view !== 'heat';
+        if (view !== 'heat') showHeatPanel(false);
         $('.occ-status-legend').hidden = view === 'heat';
         if (!setupMode) say(statusText());
         drawMap();
     }
     document.querySelectorAll('input[name="occ_view"]').forEach((radio) => radio.addEventListener('change', () => setView(radio.value)));
+
+    // ---------- heat map settings ----------
+    const heatTools = $('[data-occ-heat-tools]'), heatPanel = $('[data-occ-heat-panel]'), heatToggle = $('[data-occ-heat-toggle]');
+    function showHeatPanel(open) { heatPanel.hidden = !open; heatToggle.setAttribute('aria-expanded', String(open)); }
+    function syncHeatControls() {
+        heatPanel.querySelectorAll('[data-heat]').forEach((input) => {
+            const key = input.dataset.heat;
+            if (input.type === 'radio') input.checked = input.value === heatPrefs[key];
+            else if (input.type === 'checkbox') input.checked = !!heatPrefs[key];
+            else input.value = heatPrefs[key];
+        });
+        heatPanel.querySelector('[data-heat-out="radius"]').textContent = `${heatPrefs.radius} px`;
+        heatPanel.querySelector('[data-heat-out="opacity"]').textContent = `${heatPrefs.opacity}%`;
+        heatPanel.querySelector('[data-heat-out="threshold"]').textContent = heatPrefs.threshold ? `${heatPrefs.threshold}%` : 'Off';
+        const stops = Object.entries(HEAT_STYLES[heatPrefs.style].stops).sort((a, b) => a[0] - b[0]).map(([at, colour]) => `${colour} ${Math.round(at * 100)}%`);
+        $('.occ-heat-scale').style.background = heatPrefs.style === 'single' ? 'linear-gradient(90deg, rgba(220, 38, 38, .15), #dc2626)' : `linear-gradient(90deg, ${stops.join(', ')})`;
+    }
+    heatPanel.addEventListener('input', (event) => {
+        const key = event.target.dataset.heat;
+        if (!key) return;
+        heatPrefs[key] = event.target.type === 'checkbox' ? event.target.checked : event.target.type === 'radio' ? event.target.value : Number(event.target.value);
+        try { localStorage.setItem('occ-heat', JSON.stringify(heatPrefs)); } catch (_) { /* storage blocked */ }
+        syncHeatControls();
+        drawMap();
+    });
+    $('[data-occ-heat-reset]').addEventListener('click', () => {
+        heatPrefs = { ...HEAT_DEFAULTS };
+        try { localStorage.removeItem('occ-heat'); } catch (_) { /* storage blocked */ }
+        syncHeatControls();
+        drawMap();
+    });
+    heatToggle.addEventListener('click', () => showHeatPanel(heatPanel.hidden));
+    $('[data-occ-heat-close]').addEventListener('click', () => showHeatPanel(false));
+    document.addEventListener('click', (event) => { if (!heatPanel.hidden && !heatTools.contains(event.target)) showHeatPanel(false); });
+    if (window.L) L.DomEvent.disableClickPropagation(heatTools);
+    syncHeatControls();
+    // "Campus" button: back to the whole campus.
+    const fitButton = $('[data-occ-fit]');
+    fitButton.hidden = !map;
+    if (map) {
+        L.DomEvent.disableClickPropagation(fitButton);
+        fitButton.addEventListener('click', () => {
+            const all = [fence, ...buildings.map((b) => b.polygon)].filter(Boolean);
+            if (all.length) map.flyToBounds(L.geoJSON({ type: 'FeatureCollection', features: all.map((g) => ({ type: 'Feature', geometry: g, properties: {} })) }).getBounds(), { padding: [30, 30], duration: 0.6 });
+        });
+    }
     if (map) map.on('zoomend', () => { if (view === 'heat') drawMap(); }); // the glow follows the zoom level
 
     // ---------- simulation: try made-up crowds on the map (nothing is saved) ----------
