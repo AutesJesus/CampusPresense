@@ -6638,10 +6638,14 @@ body.is-app .map-locate { top: 126px; left: 10px; width: 34px; min-height: 34px;
 @media print { .map-locate, .you-here { display: none; } }
 
 /* ===== Dashboard: students / staff outside, beside the on-campus number ===== */
-.dash-kpi-hero-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; }
-.dash-kpi-off { display: flex; flex-wrap: wrap; gap: 6px 8px; }
-.dash-kpi-off > span { display: inline-flex; align-items: baseline; gap: 6px; padding: 4px 10px; border-radius: 999px; background: rgba(255, 255, 255, .16); color: rgba(255, 255, 255, .92); font-size: 12.5px; font-weight: 600; white-space: nowrap; }
-.dash-kpi-off b { color: #fff; font-size: 16px; font-weight: 800; }
+/* The counter: on-campus number on the left; students / staff outside stacked on the right, behind a thin divider. */
+.dash-kpi.dash-kpi-hero { grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 18px; }
+.dash-kpi-hero .dash-kpi-icon { display: none; }
+.dash-kpi-hero-main { display: grid; gap: 2px; min-width: 0; }
+.dash-kpi-off { display: grid; gap: 10px; padding-left: 18px; border-left: 1px solid rgba(255, 255, 255, .24); }
+.dash-kpi-off > span { display: grid; gap: 1px; }
+.dash-kpi-off b { color: #fff; font-size: 22px; font-weight: 800; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.dash-kpi-hero .dash-kpi-off small { color: rgba(255, 255, 255, .78); font-size: 11.5px; white-space: nowrap; }
 
 /* ---------- Anti-flash guard: keep at the very end of the file ---------- */
 :root { --cp-icon: auto; }
