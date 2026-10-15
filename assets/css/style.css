@@ -6647,6 +6647,61 @@ body.is-app .map-locate { top: 126px; left: 10px; width: 34px; min-height: 34px;
 .dash-kpi-off b { color: #fff; font-size: 22px; font-weight: 800; line-height: 1.1; font-variant-numeric: tabular-nums; }
 .dash-kpi-hero .dash-kpi-off small { color: rgba(255, 255, 255, .78); font-size: 11.5px; white-space: nowrap; }
 
+/* ===== User pages on phones ===== */
+/* Profile: the page and form columns follow the screen, never their widest child (that pushed the page sideways). */
+.settings-page, .settings-form { grid-template-columns: minmax(0, 1fr); }
+.settings-page > *, .settings-form > * { min-width: 0; }
+@media (max-width: 760px) {
+    /* Profile: smaller tabs that scroll, with a fade at the edge so the rest are discoverable. */
+    body:not(.is-app) .settings-nav { -webkit-mask-image: linear-gradient(90deg, #000 85%, transparent); mask-image: linear-gradient(90deg, #000 85%, transparent); scrollbar-width: none; }
+    body:not(.is-app) .settings-nav::-webkit-scrollbar { display: none; }
+    body:not(.is-app) .settings-nav a { gap: 6px; padding: 10px 10px; font-size: 13.5px; }
+    body:not(.is-app) .settings-nav a svg { width: 16px; height: 16px; }
+    body:not(.is-app) .settings-nav a:last-child { margin-right: 28px; }
+    /* Profile: the save bar appears once something changed (or right after saving), instead of covering the form. */
+    body:not(.is-app) .settings-savebar:not(.is-dirty):not(.is-ok):not(.is-error) { display: none; }
+}
+@media (max-width: 640px) {
+    /* History: a styled month box between the arrows. */
+    body:not(.is-app) .history-month-nav { display: flex; gap: 8px; }
+    body:not(.is-app) .history-month-form input[type="month"] { height: 40px; padding: 0 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--text); font-size: 15px; font-weight: 700; text-align: center; }
+    body:not(.is-app) .history-nav-arrow { width: 40px; min-height: 40px; padding: 0; font-size: 20px; }
+    /* History: a phone calendar of small square days; tapping a day still opens its scans. */
+    body:not(.is-app) .history-calendar-card { padding: 14px 12px; }
+    body:not(.is-app) .history-legend span:has(b.is-entry), body:not(.is-app) .history-legend span:has(b.is-exit) { display: none; }
+    body:not(.is-app) .history-weekdays span { font-size: 11px; }
+    body:not(.is-app) .history-days { gap: 5px; }
+    body:not(.is-app) .history-day, body:not(.is-app) button.history-day { position: relative; display: grid; place-items: center; place-content: center; min-height: 0; aspect-ratio: 1; padding: 0; border-radius: 10px; }
+    body:not(.is-app) .history-day-top { justify-content: center; }
+    body:not(.is-app) .history-day-counts, body:not(.is-app) .history-day-hours, body:not(.is-app) .history-day-io { display: none; }
+    body:not(.is-app) .history-day-num { font-size: 14px; font-weight: 700; }
+    body:not(.is-app) .history-day.is-present .history-day-num::after { display: none; }
+    body:not(.is-app) .history-day.is-present { border-color: color-mix(in srgb, var(--ok) 40%, var(--line)); background: var(--ok-soft); color: var(--ok); }
+    body:not(.is-app) .history-day.is-future { border-color: transparent; background: transparent; }
+    body:not(.is-app) .history-day.is-blank { border: 0; background: transparent; }
+    body:not(.is-app) .history-day.has-alert::after, body:not(.is-app) .history-day.is-missing::after { position: absolute; top: 5px; right: 5px; width: 7px; height: 7px; border-radius: 50%; content: ""; }
+    body:not(.is-app) .history-day.is-missing::after { background: var(--warn); }
+    body:not(.is-app) .history-day.has-alert::after { background: var(--danger); }
+    body:not(.is-app) .history-day.is-today { box-shadow: inset 0 0 0 2px var(--accent); }
+}
+@media (max-width: 640px) {
+    body:not(.is-app) .history-day-top { width: auto; }
+    body:not(.is-app) .history-day-num { margin: 0; text-align: center; }
+    /* Scan log: type chips in one swipeable row; Week and Order side by side, search below. */
+    body:not(.is-app) .history-chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+    body:not(.is-app) .history-chips::-webkit-scrollbar { display: none; }
+    body:not(.is-app) .history-chip { flex: none; }
+    body:not(.is-app) .history-filterbar { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; padding: 10px; }
+    body:not(.is-app) .history-filterbar .history-select { min-width: 0; }
+    body:not(.is-app) .history-filterbar .history-select select { width: 100%; min-width: 0; }
+    body:not(.is-app) .history-filterbar .history-select > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; } /* the choices ("All weeks", "Newest first") say it */
+    body:not(.is-app) .history-filterbar .history-select { padding: 0; }
+    body:not(.is-app) .history-filterbar .history-search, body:not(.is-app) .history-filterbar .history-clear { grid-column: 1 / -1; }
+    /* Home: the three shortcuts share one row. */
+    body:not(.is-app) .me-hero-side { width: 100%; align-self: stretch; justify-self: stretch; }
+    body:not(.is-app) .me-actions { display: flex; flex-wrap: nowrap; gap: 8px; width: 100%; align-self: stretch; justify-self: stretch; }
+    body:not(.is-app) .me-actions a { flex: 1 1 0; flex-direction: column; justify-content: center; gap: 4px; min-width: 0; min-height: 58px; padding: 8px 4px; font-size: 12.5px; white-space: nowrap; }
+}
 /* ---------- Anti-flash guard: keep at the very end of the file ---------- */
 :root { --cp-icon: auto; }
 body { opacity: 1; animation: none; }
