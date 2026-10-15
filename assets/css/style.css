@@ -6593,8 +6593,8 @@ body:not(.is-app) .dashboard-head-actions [data-copy] { white-space: nowrap; }
 }
 
 /* ===== Campus map (user website): edge-to-edge map, side panel as tall as the map, quieter list ===== */
-body:not(.is-app) .campus-dock-primary, body:not(.is-app) button.campus-dock-primary { background: #c63f4a; }
-body:not(.is-app) .campus-dock-primary:hover { background: #ad333d; }
+.campus-dock-primary, button.campus-dock-primary { background: #c63f4a; } /* a solid red in both themes (dark mode's pink danger washed out the white text) */
+.campus-dock-primary:hover { background: #ad333d; }
 body:not(.is-app) .map-status { padding: 6px 8px 6px 8px; border-radius: 12px; box-shadow: 0 6px 18px rgba(0, 0, 0, .18); }
 body:not(.is-app) .map-status-icon { width: 24px; height: 24px; border-radius: 8px; }
 body:not(.is-app) .map-status-icon svg { width: 15px; height: 15px; }
@@ -6702,6 +6702,34 @@ body.is-app .map-locate { top: 126px; left: 10px; width: 34px; min-height: 34px;
     body:not(.is-app) .me-actions { display: flex; flex-wrap: nowrap; gap: 8px; width: 100%; align-self: stretch; justify-self: stretch; }
     body:not(.is-app) .me-actions a { flex: 1 1 0; flex-direction: column; justify-content: center; gap: 4px; min-width: 0; min-height: 58px; padding: 8px 4px; font-size: 12.5px; white-space: nowrap; }
 }
+/* ===== Campus map in the phone app: the map fills the screen; key and safety places open as a sheet ===== */
+body:not(.is-app) .map-places-toggle, body:not(.is-app) .campus-sheet-head, body:not(.is-app) .campus-sheet-key, body:not(.is-app) .campus-sheet-scrim { display: none !important; }
+body.is-app .app-content:has(.campus-safety-layout) { padding-bottom: 0; }
+body.is-app .campus-safety-layout .campus-map-card { margin: 0 -12px; border: 0; border-radius: 0; box-shadow: none; }
+body.is-app .campus-map-card .campus-map { height: calc(100vh - 116px); height: calc(100dvh - var(--app-top-h, 52px) - var(--app-tabs-h, 64px)); min-height: 300px; }
+body.is-app .campus-map-card:has(.map-offline-banner:not([hidden])) .campus-map { height: calc(100dvh - var(--app-top-h, 52px) - var(--app-tabs-h, 64px) - 64px); }
+/* One column of controls on the left, one on the right: same size, same edge, same spacing. */
+body.is-app .campus-map-stage .leaflet-top.leaflet-left { top: 10px; left: 10px; }
+body.is-app .campus-map-stage .leaflet-left .leaflet-control { margin: 0; }
+body.is-app .campus-map-stage .leaflet-control-zoom { border-radius: 10px; box-shadow: 0 3px 10px rgba(20, 18, 24, .18); }
+body.is-app .campus-map-stage .leaflet-control-zoom a { width: 34px; height: 34px; line-height: 34px; }
+body.is-app .map-recenter { top: 86px; left: 10px; }
+body.is-app .map-locate { top: 128px; left: 10px; }
+body.is-app .map-layers { top: 10px; right: 10px; z-index: 610; } /* its menu opens over the button below */
+body.is-app .map-places-toggle { top: 52px; right: 10px; width: 34px; min-height: 34px; padding: 0; }
+body.is-app .map-places-toggle[aria-expanded="true"] { color: var(--accent); }
+/* The sheet slides up from behind the tab bar. */
+body.is-app .campus-safety-panel.card { position: fixed; top: auto; right: 0; bottom: var(--app-tabs-h, 64px); left: 0; z-index: 850; max-height: min(72vh, 620px); max-height: min(72dvh, 620px); margin: 0; padding: 0 0 10px; overflow-y: auto; overscroll-behavior: contain; border: 0; border-radius: 18px 18px 0 0; box-shadow: 0 -12px 30px rgba(0, 0, 0, .28); transform: translateY(105%); visibility: hidden; transition: transform .28s cubic-bezier(.2, .8, .3, 1), visibility 0s linear .28s; }
+body.is-app .campus-safety-panel.card.is-open { transform: none; visibility: visible; transition: transform .28s cubic-bezier(.2, .8, .3, 1); }
+body.is-app .campus-sheet-scrim:not([hidden]) { position: fixed; inset: 0 0 var(--app-tabs-h, 64px); z-index: 840; display: block; background: rgba(0, 0, 0, .35); }
+body.is-app .campus-sheet-head { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 10px; padding: 16px 14px 10px; border-bottom: 1px solid var(--line); background: var(--surface); }
+body.is-app .campus-sheet-head strong { flex: 1; font-size: 15px; }
+body.is-app .campus-sheet-grip { position: absolute; top: 6px; left: 50%; width: 36px; height: 4px; border-radius: 4px; background: var(--line-strong); transform: translateX(-50%); }
+body.is-app .campus-sheet-close, body.is-app button.campus-sheet-close { display: grid; width: 32px; min-height: 32px; height: 32px; place-items: center; padding: 0; border: 1px solid var(--line); border-radius: 50%; background: var(--surface-soft); color: var(--text); }
+body.is-app .campus-sheet-close svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; }
+body.is-app .map-key.is-sheet { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 12px; padding: 0; border: 0; color: var(--text); font-size: 13px; }
+@media (prefers-reduced-motion: reduce) { body.is-app .campus-safety-panel.card, body.is-app .campus-safety-panel.card.is-open { transition: none; } }
+
 /* ---------- Anti-flash guard: keep at the very end of the file ---------- */
 :root { --cp-icon: auto; }
 body { opacity: 1; animation: none; }
