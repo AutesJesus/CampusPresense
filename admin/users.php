@@ -479,13 +479,13 @@ $statusChips = [
 <?php if ($ok): ?><div class="alert alert-ok"><?php echo e($ok); ?></div><?php endif; ?>
 <?php endif; ?>
 
-<nav class="user-status-chips" aria-label="Filter by account status">
+<nav class="user-status-chips" data-ajax-tabs aria-label="Filter by account status">
     <?php foreach ($statusChips as $key => [$label, $count, $tone]): ?>
-        <a class="user-status-chip <?php echo $tone ? 'user-status-chip-' . $tone : ''; ?> <?php echo $params['status'] === $key ? 'is-active' : ''; ?>" href="<?php echo e(users_url($params, ['status' => $key, 'page' => null])); ?>" <?php echo $params['status'] === $key ? 'aria-current="true"' : ''; ?>><span><?php echo e($label); ?></span><strong><?php echo number_format($count); ?></strong></a>
+        <a data-ajax-link class="user-status-chip <?php echo $tone ? 'user-status-chip-' . $tone : ''; ?> <?php echo $params['status'] === $key ? 'is-active' : ''; ?>" href="<?php echo e(users_url($params, ['status' => $key, 'page' => null])); ?>" <?php echo $params['status'] === $key ? 'aria-current="true"' : ''; ?>><span><?php echo e($label); ?></span><strong><?php echo number_format($count); ?></strong></a>
     <?php endforeach; ?>
 </nav>
 
-<section class="card user-directory">
+<section class="card user-directory" data-ajax-region>
     <form class="user-filter-bar" method="get" action="users.php" role="search">
         <?php if ($params['status'] !== 'all'): ?><input type="hidden" name="status" value="<?php echo e($params['status']); ?>"><?php endif; ?>
         <label class="user-filter-search"><span class="visually-hidden">Search users</span><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 5 5"/></svg><input type="search" name="q" value="<?php echo e($params['q']); ?>" placeholder="Search name, username, email, RFID or department"></label>
@@ -493,7 +493,7 @@ $statusChips = [
         <label><span class="visually-hidden">Department</span><select name="dept" data-auto-submit><option value="">All departments</option><?php while ($department = $departments->fetch_assoc()): ?><option value="<?php echo e($department['department_course']); ?>" <?php echo $params['dept'] === $department['department_course'] ? 'selected' : ''; ?>><?php echo e($department['department_course']); ?> (<?php echo (int) $department['total']; ?>)</option><?php endwhile; ?></select></label>
         <label><span class="visually-hidden">Sort</span><select name="sort" data-auto-submit><option value="name">Sort: Name</option><option value="newest" <?php echo $params['sort'] === 'newest' ? 'selected' : ''; ?>>Sort: Newest</option><option value="last_scan" <?php echo $params['sort'] === 'last_scan' ? 'selected' : ''; ?>>Sort: Last scan</option></select></label>
         <button type="submit">Search</button>
-        <?php if ($hasFilters): ?><a class="btn btn-outline" href="users.php">Reset</a><?php endif; ?>
+        <?php if ($hasFilters): ?><a class="btn btn-outline" href="users.php" data-ajax-link>Reset</a><?php endif; ?>
     </form>
 
     <div class="user-list-meta">
@@ -502,7 +502,7 @@ $statusChips = [
     </div>
 
     <?php if ($users->num_rows === 0): ?>
-        <div class="empty-state"><strong>No users found</strong><p><?php echo $hasFilters ? 'Try a different search or clear the filters.' : 'Registered accounts will appear here.'; ?></p><?php if ($hasFilters): ?><a class="btn btn-outline btn-sm" href="users.php">Clear filters</a><?php endif; ?></div>
+        <div class="empty-state user-empty"><span class="user-empty-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="10" cy="8" r="4"/><path d="M3 20a7 7 0 0 1 11-5.7M16 16l5 5M21 16l-5 5"/></svg></span><strong>No users found</strong><p><?php echo $hasFilters ? 'Try a different search or clear the filters.' : 'Registered accounts will appear here.'; ?></p><?php if ($hasFilters): ?><a class="btn btn-outline btn-sm" href="users.php" data-ajax-link>Clear filters</a><?php endif; ?></div>
     <?php else: ?>
     <div class="table-wrap">
         <table class="users-table">
@@ -528,9 +528,9 @@ $statusChips = [
     </div>
     <?php if ($pageCount > 1): ?>
     <nav class="pagination" aria-label="User list pages">
-        <?php if ($params['page'] > 1): ?><a class="btn btn-outline btn-sm" href="<?php echo e(users_url($params, ['page' => $params['page'] - 1])); ?>">Previous</a><?php else: ?><span class="btn btn-outline btn-sm" aria-disabled="true">Previous</span><?php endif; ?>
+        <?php if ($params['page'] > 1): ?><a class="btn btn-outline btn-sm" href="<?php echo e(users_url($params, ['page' => $params['page'] - 1])); ?>" data-ajax-link>Previous</a><?php else: ?><span class="btn btn-outline btn-sm" aria-disabled="true">Previous</span><?php endif; ?>
         <span>Page <?php echo $params['page']; ?> of <?php echo $pageCount; ?></span>
-        <?php if ($params['page'] < $pageCount): ?><a class="btn btn-outline btn-sm" href="<?php echo e(users_url($params, ['page' => $params['page'] + 1])); ?>">Next</a><?php else: ?><span class="btn btn-outline btn-sm" aria-disabled="true">Next</span><?php endif; ?>
+        <?php if ($params['page'] < $pageCount): ?><a class="btn btn-outline btn-sm" href="<?php echo e(users_url($params, ['page' => $params['page'] + 1])); ?>" data-ajax-link>Next</a><?php else: ?><span class="btn btn-outline btn-sm" aria-disabled="true">Next</span><?php endif; ?>
     </nav>
     <?php endif; ?>
     <?php endif; ?>
@@ -770,6 +770,22 @@ $statusChips = [
             sync();
         }
         document.querySelectorAll('[data-auto-submit]').forEach((select) => select.addEventListener('change', () => select.form.requestSubmit()));
+        // Search filters as you type (after a short pause), keeping the cursor in the box.
+        const searchBox = document.querySelector('.user-filter-search input[name="q"]');
+        if (searchBox) {
+            let typingTimer = 0;
+            searchBox.addEventListener('input', () => {
+                clearTimeout(typingTimer);
+                typingTimer = setTimeout(() => {
+                    const caret = searchBox.selectionStart;
+                    searchBox.form.requestSubmit();
+                    document.addEventListener('campus:ajax-updated', () => {
+                        const box = document.querySelector('.user-filter-search input[name="q"]');
+                        if (box) { box.focus(); box.setSelectionRange(caret, caret); }
+                    }, { once: true });
+                }, 450);
+            });
+        }
     }
 
     // Opening a user loads only the dialog markup, so the list, filters and selection stay in place.

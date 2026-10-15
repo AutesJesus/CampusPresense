@@ -147,6 +147,8 @@
         event.preventDefault();
         form.querySelector('[data-ajax-error]')?.remove();
         setBusy(form, true);
+        const busyMain = method === 'GET' ? document.querySelector('main.app-content') : null;
+        busyMain?.setAttribute('aria-busy', 'true');
         let succeeded = false;
         try {
             const data = new FormData(form);
@@ -166,8 +168,33 @@
                 ? "You're offline, so this wasn't saved. Try again when the connection is back."
                 : (error instanceof Error ? error.message : 'The request failed. Check your connection and try again.'));
         } finally {
+            busyMain?.removeAttribute('aria-busy');
             setBusy(form, false);
             document.dispatchEvent(new CustomEvent('campus:ajax-form-complete', { detail: { form, succeeded } }));
+        }
+    });
+
+    // Links marked data-ajax-link (filter tabs, page buttons) swap the main content like forms do, instead of
+    // reloading the whole page. A tab inside [data-ajax-tabs] lights up at once, and [data-ajax-region] dims while loading.
+    document.addEventListener('click', async (event) => {
+        const link = event.target.closest('a[data-ajax-link]');
+        if (!link || event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+        const url = new URL(link.href, location.href);
+        if (url.origin !== location.origin) return;
+        event.preventDefault();
+        link.closest('[data-ajax-tabs]')?.querySelectorAll('a').forEach((tab) => {
+            tab.classList.toggle('is-active', tab === link);
+            if (tab === link) tab.setAttribute('aria-current', 'true'); else tab.removeAttribute('aria-current');
+        });
+        const main = document.querySelector('main.app-content');
+        main?.setAttribute('aria-busy', 'true');
+        try {
+            const response = await fetch(url, { credentials: 'same-origin', headers: { 'X-Requested-With': 'XMLHttpRequest', Accept: 'text/html' } });
+            await updatePage(response, null);
+        } catch (error) {
+            location.assign(url.href);
+        } finally {
+            main?.removeAttribute('aria-busy');
         }
     });
 

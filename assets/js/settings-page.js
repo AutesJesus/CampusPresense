@@ -65,6 +65,19 @@
     }
     if (password) { password.addEventListener('input', syncPassword); confirm.addEventListener('input', syncPassword); syncPassword(); }
 
+    // ---------- profile photo: show the photo guidelines before the file picker opens ----------
+    const photoGuide = document.getElementById('photo-guide');
+    const photoInput = document.getElementById('profile_picture');
+    if (photoGuide && photoInput) {
+        document.querySelectorAll('label[for="profile_picture"]').forEach((label) => label.addEventListener('click', (event) => {
+            event.preventDefault();
+            photoGuide.showModal();
+        }));
+        photoGuide.querySelector('[data-photo-guide-cancel]').addEventListener('click', () => photoGuide.close());
+        photoGuide.querySelector('[data-photo-guide-choose]').addEventListener('click', () => { photoGuide.close(); photoInput.click(); });
+        photoGuide.addEventListener('click', (event) => { if (event.target === photoGuide) photoGuide.close(); });
+    }
+
     // ---------- small dialogs (e.g. staff "Forgot your password?") ----------
     document.querySelectorAll('[data-open-dialog]').forEach((button) => button.addEventListener('click', () => document.getElementById(button.dataset.openDialog)?.showModal()));
     document.querySelectorAll('dialog [data-dialog-close]').forEach((button) => button.addEventListener('click', () => button.closest('dialog').close()));

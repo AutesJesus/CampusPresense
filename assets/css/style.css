@@ -5179,7 +5179,7 @@ body.page-enter .landing > :nth-child(2) { animation-delay: .08s; }
 body.page-enter .landing > :nth-child(3) { animation-delay: .16s; }
 @media (prefers-reduced-motion: reduce) { body.page-enter .landing > * { animation: none; } .landing-choice:hover { transform: none; } }
 /* Analytics page (admin/analytics.php) --------------------------------------------- */
-.an-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px 20px; margin-bottom: 14px; }
+.an-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 20px; margin-bottom: 14px; }
 .an-head h2 { margin: 0 0 4px; font-size: 26px; letter-spacing: -.01em; }
 .an-head p { margin: 0; color: var(--muted); font-size: 14px; }
 .an-head-actions { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -6346,6 +6346,41 @@ button.notice-dialog-quiet.is-danger:hover { color: var(--danger); }
     .notice-dialog-primary, button.notice-dialog-primary { flex: 1 0 100%; order: -1; }
 }
 @media (prefers-reduced-motion: reduce) { .notice-dialog[open] { animation: none; } }
+
+/* Lists that update in place (filter tabs, search, paging): dim briefly while the next view loads */
+[data-ajax-region] { transition: opacity .18s ease; }
+main.app-content[aria-busy="true"] [data-ajax-region] { opacity: .55; pointer-events: none; }
+@media (prefers-reduced-motion: reduce) { [data-ajax-region] { transition: none; } }
+/* Users: empty result */
+.user-empty { display: grid; justify-items: center; gap: 6px; padding: 44px 20px; }
+.user-empty-icon { display: grid; width: 48px; height: 48px; margin-bottom: 4px; place-items: center; border-radius: 14px; background: var(--surface-soft); color: var(--muted); }
+.user-empty-icon svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+
+/* The top bar already names the page, so the repeated title under it is hidden; its description stays and leads
+   the page. (The Dashboard keeps its greeting.) */
+.dashboard-head:not(.admin-dash-head) > div:first-child > h2:first-child,
+.an-head > div:first-child > h2:first-child,
+.role-requests-page .section-heading h2 { display: none; }
+.dashboard-head:not(.admin-dash-head) > div:first-child > h2:first-child + .page-subtitle,
+.an-head > div:first-child > h2:first-child + p { margin-top: 0; color: var(--muted); font-size: 14.5px; }
+.dashboard-head:not(.admin-dash-head) { align-items: center; }
+
+/* Profile photo guidelines (shown before the photo picker opens) */
+.photo-guide { width: min(460px, calc(100% - 32px)); padding: 0; border: 0; border-radius: 18px; background: var(--surface); box-shadow: 0 24px 60px rgba(12, 10, 16, .35), 0 0 0 1px var(--line); color: var(--text); }
+.photo-guide[open] { animation: notice-dialog-in .22s cubic-bezier(.2, .9, .3, 1); }
+.photo-guide::backdrop { background: rgba(14, 12, 18, .55); backdrop-filter: blur(3px); }
+.photo-guide-body { display: grid; gap: 10px; padding: 26px 26px 22px; }
+.photo-guide-icon { display: grid; width: 48px; height: 48px; place-items: center; border-radius: 14px; background: var(--accent-soft); color: var(--accent); }
+.photo-guide-icon svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.photo-guide h2 { margin: 4px 0 0; font-size: 20px; }
+.photo-guide p { margin: 0; color: var(--muted); font-size: 14px; line-height: 1.55; }
+.photo-guide-list { display: grid; gap: 8px; margin: 4px 0; padding: 14px 16px; border-radius: 12px; background: var(--surface-soft); list-style: none; }
+.photo-guide-list li { position: relative; padding-left: 26px; font-size: 14px; line-height: 1.45; }
+.photo-guide-list li::before { position: absolute; top: 2px; left: 0; width: 16px; height: 16px; border-radius: 5px; background: color-mix(in srgb, var(--ok) 18%, transparent); color: var(--ok); content: "✓"; font-size: 11px; font-weight: 800; line-height: 16px; text-align: center; }
+.photo-guide .photo-guide-note { font-size: 12.5px; }
+.photo-guide-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 8px; }
+.photo-guide-actions button { min-height: 42px; margin: 0; justify-content: center; }
+@media (prefers-reduced-motion: reduce) { .photo-guide[open] { animation: none; } }
 
 /* ---------- Anti-flash guard: keep at the very end of the file ---------- */
 :root { --cp-icon: auto; }
