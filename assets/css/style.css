@@ -6526,12 +6526,22 @@ body.is-app .hotline-card .hotline-action:not(.is-call) { width: 30px; }
 body.is-app .hotline-card .hotline-action svg { width: 13px; height: 13px; }
 body.is-app .hotline-footnote { margin-top: 8px; font-size: 11px; }
 
-/* Phone app, hotlines: the intro and "Copy all numbers" share one line */
-body.is-app .dashboard-head:has([data-copy-done]) { display: flex; flex-direction: row; flex-wrap: nowrap; align-items: center; gap: 8px; margin-bottom: 10px; }
-body.is-app .dashboard-head:has([data-copy-done]) > div:first-child { flex: 1; min-width: 0; }
-body.is-app .dashboard-head:has([data-copy-done]) .page-subtitle { font-size: 12px; line-height: 1.35; }
-body.is-app .dashboard-head:has([data-copy-done]) .dashboard-head-actions { width: auto; flex: none; }
-body.is-app .dashboard-head [data-copy-done] { min-height: 32px; padding: 0 10px; font-size: 12px; white-space: nowrap; }
+
+/* Phone app, hotlines: no page header (Copy all sits by "All hotlines"), no box around the list, numbers aligned */
+body.is-app .dashboard-head:has([data-copy-done="All numbers copied"]) { display: none; }
+body.is-app .hotline-directory.card { padding: 0; border: 0; background: transparent; box-shadow: none; }
+body.is-app .hotline-directory-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+body.is-app .hotline-directory-head .history-search { flex: 1 0 100%; order: 3; }
+body.is-app .hotline-section-title { margin: 0; font-size: 13.5px; }
+.hotline-copy-all, button.hotline-copy-all, body.is-app button.hotline-copy-all { display: inline-flex; align-items: center; gap: 6px; min-height: 30px; padding: 0 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); box-shadow: none; color: var(--text); font-size: 12px; font-weight: 600; }
+.hotline-copy-all svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.hotline-copy-all.is-copied { border-color: var(--ok); color: var(--ok); }
+body.is-app .hotline-card .hotline-digits, body.is-app .hotline-number.is-large .hotline-digits { display: grid; gap: 0; }
+body.is-app .hotline-card .hotline-digits small { font-size: 8.5px; letter-spacing: .06em; }
+body.is-app .hotline-card .hotline-number, body.is-app .hotline-directory .hotline-number { align-items: center; padding: 3px 0 3px 32px; }
+body.is-app .hotline-card .hotline-number + .hotline-number { border-top: 1px dashed var(--line); padding-top: 6px; }
+body.is-app .hotline-card .hotline-card-head small { flex-basis: 100%; }
+body.is-app .hotline-footnote { padding: 0 2px; }
 
 /* ---------- Anti-flash guard: keep at the very end of the file ---------- */
 :root { --cp-icon: auto; }
