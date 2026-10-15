@@ -13,6 +13,7 @@ if (!current_user()) {
     exit;
 }
 $issued = presence_issue_token(isset($_GET['device']) ? (string) $_GET['device'] : null);
+$firstName = trim((string) (user_profile($conn)['first_name'] ?? ''));
 echo json_encode([
     'ok' => true,
     'token' => $issued['token'],
@@ -21,4 +22,6 @@ echo json_encode([
     'fence' => presence_fence($conn),
     'pingUrl' => rtrim(dirname((string) ($_SERVER['SCRIPT_NAME'] ?? '/CampusPresense_2.0/user/presence_token.php'), 2), '/') . '/presence_ping.php',
     'everySeconds' => 60,
+    // Shown by the phone itself, at most once a day, when it first sees itself inside the fence (kept on the phone).
+    'welcome' => $firstName !== '' ? "Welcome to EVSU, {$firstName}!" : 'Welcome to EVSU!',
 ]);

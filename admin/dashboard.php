@@ -43,7 +43,8 @@ $previousStartAt = $startDate->modify('-' . $periodDays . ' days')->format('Y-m-
 // ---------- headline numbers ----------
 $userCount = (int) $conn->query('SELECT COUNT(*) AS total FROM users WHERE deleted_at IS NULL')->fetch_assoc()['total'];
 $rfidCount = (int) $conn->query("SELECT COUNT(*) AS total FROM users WHERE deleted_at IS NULL AND is_banned = 0 AND rfid_number IS NOT NULL AND rfid_number <> ''")->fetch_assoc()['total'];
-$insideCampusCount = (int) $conn->query('SELECT COUNT(*) AS total FROM users u WHERE u.deleted_at IS NULL AND ' . alert_on_campus_sql())->fetch_assoc()['total'];
+$presence = campus_presence_counts($conn);
+$insideCampusCount = $presence['inside'];
 $periodStats = static function (string $from, string $to) use ($conn): array {
     $query = $conn->prepare("SELECT COUNT(*) AS scans, COALESCE(SUM(result = 'recognized'), 0) AS recognized, COALESCE(SUM(result IN ('unrecognized', 'flagged')), 0) AS unrecognized,
         COALESCE(SUM(result = 'flagged'), 0) AS flagged, COUNT(DISTINCT user_id) AS unique_users FROM rfid_scans WHERE scanned_at >= ? AND scanned_at < ?");
@@ -181,8 +182,14 @@ $chartTotalExits = array_sum(array_column($chartDays, 'exit'));
     <a class="dash-kpi dash-kpi-hero" href="scan_history.php">
         <span class="dash-kpi-icon"><?php echo $icon($icons['people']); ?></span>
         <span class="dash-kpi-label"><span class="live-dot" aria-hidden="true"></span>On campus now</span>
-        <strong data-live-metric="inside"><?php echo $insideCampusCount; ?></strong>
-        <small>Scanned in and not out yet · <b data-live-metric="outside"><?php echo number_format(max(0, $userCount - $insideCampusCount)); ?></b> off campus</small>
+        <span class="dash-kpi-hero-row">
+            <strong data-live-metric="inside"><?php echo $insideCampusCount; ?></strong>
+            <span class="dash-kpi-off" aria-label="Off campus now">
+                <span>Students outside <b data-live-metric="students_outside"><?php echo number_format($presence['studentsOutside']); ?></b></span>
+                <span>Staff outside <b data-live-metric="staff_outside"><?php echo number_format($presence['staffOutside']); ?></b></span>
+            </span>
+        </span>
+        <small>Scanned in and not out yet · <b data-live-metric="outside"><?php echo number_format($presence['outside']); ?></b> off campus in all</small>
     </a>
     <?php foreach ($kpis as [$metric, $label, $path, $value, $change, $tone, $href]): ?>
     <<?php echo $href ? 'a href="' . e($href) . '"' : 'div'; ?> class="dash-kpi <?php echo $tone; ?>">
