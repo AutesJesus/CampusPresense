@@ -6552,7 +6552,7 @@ body:not(.is-app) .page-head-intro { gap: 11px; }
 body:not(.is-app) .page-head-intro .page-subtitle, body:not(.is-app) .an-head .page-head-intro > p { font-size: 13.5px; }
 body:not(.is-app) .dashboard-head-actions .btn, body:not(.is-app) .dashboard-head-actions button, body:not(.is-app) .an-head-actions .btn, body:not(.is-app) .an-head-actions button { min-height: 34px; padding-block: 0; font-size: 13px; }
 body:not(.is-app) .admin-dash-head { margin-bottom: 12px; }
-body:not(.is-app) .card { padding: 16px 18px; }
+body:not(.is-app) .card:not(.user-directory, .security-board, .alert-compose, .notice-list, .scan-result, .latest-gate, .geo-panel, .geo-map-card, .campus-safety-panel, .campus-map-card) { padding: 16px 18px; }
 body:not(.is-app) .dash-card.card, body:not(.is-app) .history-log-card.card { padding: 16px 18px; }
 body:not(.is-app) .history-stats, body:not(.is-app) .dash-kpis { gap: 10px; margin-bottom: 12px; }
 body:not(.is-app) .history-overview, body:not(.is-app) .dash-grid, body:not(.is-app) .me-grid, body:not(.is-app) .occ-layout { gap: 12px; margin-bottom: 12px; }
@@ -6590,6 +6590,36 @@ body:not(.is-app) .dashboard-head-actions [data-copy] { white-space: nowrap; }
 }
 @media (max-width: 640px) {
     body:not(.is-app) .hotline-grid .hotline-card, body:not(.is-app) .hotline-pinned .hotline-card, body:not(.is-app) .hotline-directory .hotline-card { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+}
+
+/* ===== Campus map (user website): edge-to-edge map, side panel as tall as the map, quieter list ===== */
+body:not(.is-app) .campus-dock-primary, body:not(.is-app) button.campus-dock-primary { background: #c63f4a; }
+body:not(.is-app) .campus-dock-primary:hover { background: #ad333d; }
+body:not(.is-app) .map-status { padding: 6px 8px 6px 8px; border-radius: 12px; box-shadow: 0 6px 18px rgba(0, 0, 0, .18); }
+body:not(.is-app) .map-status-icon { width: 24px; height: 24px; border-radius: 8px; }
+body:not(.is-app) .map-status-icon svg { width: 15px; height: 15px; }
+body:not(.is-app) .map-status-text { font-size: 12.5px; }
+body:not(.is-app) .campus-map-card.geo-map-card.card { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: stretch; }
+body:not(.is-app) .campus-map-card > * { grid-column: 1 / -1; }
+body:not(.is-app) .campus-map-card > .map-key { grid-column: 1; padding: 10px 16px; font-size: 12px; }
+body:not(.is-app) .campus-map-card > .campus-map-help { grid-column: 2; align-self: stretch; display: flex; align-items: center; padding: 10px 16px; }
+body:not(.is-app) .campus-map-card > .campus-map-help[open] { grid-column: 1 / -1; display: block; }
+body:not(.is-app) .campus-safety-panel .campus-safety-section { gap: 8px; padding: 12px 14px; }
+body:not(.is-app) .campus-safety-panel .safety-search { margin: 0 0 2px; }
+body:not(.is-app) .campus-safety-panel .safety-search input { min-height: 36px; }
+body:not(.is-app) .campus-safety-panel .campus-safety-group { gap: 0; }
+body:not(.is-app) .campus-safety-panel .campus-safety-group h4 { margin: 8px 0 2px; padding: 0 8px; font-size: 11px; }
+body:not(.is-app) .campus-safety-panel .safety-row, body:not(.is-app) .campus-safety-panel button.safety-row { padding: 6px 8px; }
+body:not(.is-app) .campus-safety-panel .safety-row-copy strong { font-size: 13.5px; }
+body:not(.is-app) .campus-safety-panel .safety-row-copy small { font-size: 12px; }
+body:not(.is-app) .campus-safety-panel .safety-status { gap: 6px; padding: 0; background: none; font-size: 11.5px; font-weight: 600; }
+body:not(.is-app) .campus-safety-panel .safety-status::before { width: 7px; height: 7px; flex: none; border-radius: 50%; background: currentColor; content: ""; }
+@media (min-width: 1001px) {
+    body:not(.is-app) .campus-safety-layout { grid-template-columns: minmax(0, 1fr) 320px; align-items: stretch; gap: 12px; }
+    body:not(.is-app) .campus-safety-layout .campus-map-card .campus-map.geo-map { height: calc(100vh - 214px); min-height: 440px; }
+    body:not(.is-app) .campus-map-card:has(.map-offline-banner:not([hidden])) .campus-map.geo-map { height: calc(100vh - 290px); }
+    /* The panel takes the map's height and scrolls inside, instead of stretching the page. */
+    body:not(.is-app) .campus-safety-panel.card { position: static; max-height: none; contain: size; overflow-y: auto; }
 }
 
 /* ---------- Anti-flash guard: keep at the very end of the file ---------- */
