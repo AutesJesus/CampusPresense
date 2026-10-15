@@ -37,6 +37,12 @@ jobs:
       CAMPUSPRESENSE_SMTP_USER: ci
       CAMPUSPRESENSE_SMTP_PASSWORD: ci
       CAMPUSPRESENSE_SMTP_FROM_EMAIL: ci@example.test
+      # Same idea for the robot check (tests use its built-in test token, Cloudflare is never contacted)
+      # and the SMS gateway (texts are kept in an outbox, nothing is sent).
+      CAMPUSPRESENSE_TURNSTILE_SITE_KEY: ci-site-key
+      CAMPUSPRESENSE_TURNSTILE_SECRET_KEY: ci-secret-key
+      CAMPUSPRESENSE_SMS_GATEWAY_USER: ci
+      CAMPUSPRESENSE_SMS_GATEWAY_PASSWORD: ci
     steps:
       - uses: actions/checkout@v4
 

@@ -120,7 +120,7 @@ switch ($scenario) {
     case 'flagged_card_synced':
         $signIn();
         $userId = $makeUser();
-        $conn->query("INSERT INTO security_reports (user_id, rfid_number, report_type, status, card_disabled) VALUES ({$userId}, '{$card}', 'lost_id', 'open', 1)");
+        $conn->query("INSERT INTO security_reports (user_id, rfid_number, report_type, status, card_disabled, details) VALUES ({$userId}, '{$card}', 'lost_id', 'open', 1, 'Lost on the way to class')");
         $conn->query("UPDATE users SET rfid_number = NULL WHERE id = {$userId}");
         $tap = ['id' => $uuid(), 'rfid' => $card, 'mode' => 'auto', 'reader' => 'East Gate', 'at' => date(DATE_ATOM, time() - 120)];
         $testCheck = static function () use ($rows, $json, $conn, $userId): array {
