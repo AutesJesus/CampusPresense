@@ -6224,6 +6224,32 @@ body.is-app .verify-banner-link { padding: 6px 10px; font-size: 12px; }
 @media (max-width: 1280px) { .occ-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media (max-width: 760px) { .occ-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 
+/* ===== Settings (admin) and Profile (user): simpler layout — slim header, tabs on top, one section at a time ===== */
+.settings-page { max-width: 920px; margin-inline: auto; }
+.settings-photo-help { display: none; } /* the photo dialog explains sizes when a photo is chosen */
+body:not(.is-app) .settings-cover { height: 120px; }
+body:not(.is-app) .settings-hero-body { align-items: center; padding: 0 22px 16px; }
+body:not(.is-app) .settings-avatar { margin-top: -40px; }
+body:not(.is-app) .settings-avatar-image { width: 88px; height: 88px; }
+body:not(.is-app) .settings-identity { padding-top: 10px; }
+body:not(.is-app) .settings-identity h2 { font-size: 20px; }
+body:not(.is-app) .settings-layout { display: block; margin-top: 18px; }
+body:not(.is-app) .settings-nav { position: static; display: flex; gap: 2px; margin: 0 0 16px; padding: 0; overflow-x: auto; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: transparent; scrollbar-width: none; }
+body:not(.is-app) .settings-nav::-webkit-scrollbar { display: none; }
+body:not(.is-app) .settings-nav a { flex: none; gap: 8px; padding: 10px 14px; border-radius: 0; white-space: nowrap; }
+body:not(.is-app) .settings-nav a:hover { background: transparent; }
+body:not(.is-app) .settings-nav a[aria-current] { background: transparent; color: var(--text); box-shadow: inset 0 -2px 0 var(--accent); }
+body:not(.is-app) .settings-nav a[aria-current] svg { color: var(--accent); }
+body.settings-tabbed .settings-sections > section:not(.is-shown) { display: none; }
+body:not(.is-app) .settings-card { padding: 24px 26px; }
+.settings-subhead { margin: 2px 0 -6px; color: var(--muted); font-size: 11.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
+.settings-label-row { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 6px; }
+.settings-fields .settings-label-row label { margin: 0; }
+.settings-label-row .settings-inline-link { min-height: 0; font-size: 12.5px; text-decoration: none; }
+.settings-label-row .settings-inline-link:hover { text-decoration: underline; }
+.logout-dialog-body { display: grid; justify-items: center; gap: 8px; padding: 26px 24px 22px; text-align: center; }
+.logout-dialog-body .logout-dialog-actions { grid-template-columns: 1fr; }
+
 /* ---------- Anti-flash guard: keep at the very end of the file ---------- */
 :root { --cp-icon: auto; }
 body { opacity: 1; animation: none; }

@@ -1,0 +1,133 @@
+<?php
+// Checks the Security part of user Profile and admin Settings: a new password needs the current one (wrong guesses
+// count like failed sign-ins), and "Forgot your password?" emails a reset link to a signed-in user.
+// Rolled-back transaction; command-line runs never send real email (it goes to an outbox).
+// Usage: php tests/settings_security.php            (runs every scenario in its own process)
+//        php tests/settings_security.php <scenario> (internal)
+if (PHP_SAPI !== 'cli') {
+    http_response_code(404);
+    exit;
+}
+
+$scenarios = ['user_change_needs_current', 'user_wrong_current_refused', 'user_right_current_changes', 'user_wrong_guesses_count',
+    'user_forgot_sends_link', 'admin_change_needs_current', 'admin_right_current_changes'];
+$scenario = $argv[1] ?? null;
+
+if ($scenario === null) {
+    $failed = 0;
+    foreach ($scenarios as $name) {
+        $output = [];
+        exec(escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg(__FILE__) . ' ' . escapeshellarg($name) . ' 2>&1', $output, $code);
+        $line = trim(implode(' ', $output));
+        $passed = $code === 0 && str_contains($line, 'PASS');
+        if (!$passed) $failed++;
+        fwrite(STDOUT, ($passed ? '  ok   ' : '  FAIL ') . $name . ($passed ? '' : ' — ' . substr($line, 0, 400)) . "\n");
+    }
+    fwrite($failed ? STDERR : STDOUT, $failed ? "{$failed} settings security check(s) failed.\n" : "All settings security checks passed.\n");
+    exit($failed ? 1 : 0);
+}
+
+require_once __DIR__ . '/../includes/init.php';
+
+$conn->begin_transaction();
+$GLOBALS['campus_db_outer_transaction'] = true;
+$prefix = 'zzsec' . bin2hex(random_bytes(3));
+$oldPassword = 'Old password long 123';
+$newPassword = 'Brand new password 456';
+
+$testCheck = static fn(): array => [false, 'scenario did not finish'];
+register_shutdown_function(static function () use (&$testCheck, $conn): void {
+    while (ob_get_level() > 0) $GLOBALS['zz_out'] = ($GLOBALS['zz_out'] ?? '') . (string) ob_get_clean();
+    try {
+        [$passed, $message] = $testCheck();
+    } catch (Throwable $error) {
+        [$passed, $message] = [false, get_class($error) . ': ' . $error->getMessage() . ' line ' . $error->getLine()];
+    }
+    $conn->rollback();
+    if (!$passed) $message .= ' | flash: ' . json_encode($_SESSION['flash'] ?? null) . ' | out: ' . substr(trim(strip_tags($GLOBALS['zz_out'] ?? '')), 0, 200);
+    fwrite($passed ? STDOUT : STDERR, ($passed ? 'PASS ' : 'FAIL ') . $message . "\n");
+    exit($passed ? 0 : 1);
+});
+
+$makeUser = static function () use ($conn, $prefix, $oldPassword): int {
+    $hash = password_hash($oldPassword, PASSWORD_DEFAULT);
+    $stmt = $conn->prepare("INSERT INTO users (username, password_hash, first_name, last_name, middle_name, email, phone, department_course, email_verified_at) VALUES (?, ?, 'Zz', 'Security', 'Test', ?, '09170000000', 'BS Testing', NOW())");
+    $username = $prefix;
+    $email = "{$prefix}@example.test";
+    $stmt->bind_param('sss', $username, $hash, $email);
+    $stmt->execute();
+    return (int) $conn->insert_id;
+};
+$makeAdmin = static function () use ($conn, $prefix, $oldPassword): int {
+    $hash = password_hash($oldPassword, PASSWORD_DEFAULT);
+    $stmt = $conn->prepare("INSERT INTO admins (username, password_hash, must_change_password, role, is_active, first_name, last_name, email) VALUES (?, ?, 0, 'admin', 1, 'Zz', 'Admin', ?)");
+    $username = "{$prefix}-admin";
+    $email = "{$prefix}-admin@example.test";
+    $stmt->bind_param('sss', $username, $hash, $email);
+    $stmt->execute();
+    return (int) $conn->insert_id;
+};
+$hashOf = static fn(string $table, int $id): string => (string) $conn->query("SELECT password_hash FROM {$table} WHERE id = {$id}")->fetch_row()[0];
+/** The fields the user Profile form sends, with a password change. */
+$userForm = static fn(string $current) => ['_csrf' => csrf_token(), 'first_name' => 'Zz', 'last_name' => 'Security', 'middle_name' => 'Test', 'email' => "{$prefix}@example.test",
+    'phone' => '09170000000', 'department_course' => 'BS Testing', 'rfid_supported' => '0', 'ui_theme' => 'light',
+    'current_password' => $current, 'new_password' => $newPassword, 'confirm_password' => $newPassword];
+$adminForm = static fn(string $current) => ['_csrf' => csrf_token(), 'first_name' => 'Zz', 'last_name' => 'Admin', 'email' => "{$prefix}-admin@example.test", 'ui_theme' => 'light',
+    'current_password' => $current, 'new_password' => $newPassword, 'confirm_password' => $newPassword];
+$page = null; // the page to post to (loaded at the end, at the top level, where $conn is in scope)
+
+switch ($scenario) {
+    case 'user_change_needs_current':
+    case 'user_wrong_current_refused':
+    case 'user_right_current_changes':
+        $id = $makeUser();
+        $_SESSION['user'] = ['id' => $id, 'username' => $prefix];
+        $_POST = $userForm(['user_change_needs_current' => '', 'user_wrong_current_refused' => 'not my password at all', 'user_right_current_changes' => $oldPassword][$scenario]);
+        $testCheck = match ($scenario) {
+            'user_change_needs_current' => static fn() => [password_verify($oldPassword, $hashOf('users', $id)) && str_contains($_SESSION['flash']['error'] ?? '', 'current password'),
+                'a new password is refused without the current one'],
+            'user_wrong_current_refused' => static fn() => [password_verify($oldPassword, $hashOf('users', $id)) && str_contains($_SESSION['flash']['error'] ?? '', 'incorrect'),
+                'a wrong current password is refused and nothing changes'],
+            default => static fn() => [password_verify($newPassword, $hashOf('users', $id)) && empty($_SESSION['flash']['error']),
+                'with the right current password, the new password is saved'],
+        };
+        $page = 'user/settings.php';
+        break;
+    case 'user_wrong_guesses_count':
+        $id = $makeUser();
+        $_SESSION['user'] = ['id' => $id, 'username' => $prefix];
+        for ($i = 0; $i < 8; $i++) verify_current_password($conn, 'user', $prefix, $hashOf('users', $id), 'wrong guess ' . $i);
+        $locked = verify_current_password($conn, 'user', $prefix, $hashOf('users', $id), $oldPassword);
+        $testCheck = static fn() => [is_string($locked) && str_contains($locked, 'Too many') && auth_guard_status($conn, 'user', $prefix)['locked'],
+            'repeated wrong current passwords pause it (even the right one is refused until the pause ends), like sign-in'];
+        break;
+    case 'user_forgot_sends_link':
+        $id = $makeUser();
+        $_SESSION['user'] = ['id' => $id, 'username' => $prefix];
+        $_POST = ['_csrf' => csrf_token(), 'action' => 'send_reset_link'];
+        $testCheck = static function () use ($conn, $id, $prefix): array {
+            $mail = $GLOBALS['campus_mail_outbox'][0] ?? null;
+            $tokens = (int) $conn->query("SELECT COUNT(*) FROM password_reset_tokens WHERE user_id = {$id} AND used_at IS NULL AND expires_at > NOW()")->fetch_row()[0];
+            return [$mail && $mail['to'] === "{$prefix}@example.test" && str_contains($mail['body'], 'reset_password.php?token=') && $tokens === 1
+                && str_contains($_SESSION['flash']['ok'] ?? '', 'reset link'),
+                '"Forgot your password?" emails a one-hour reset link to the account address (captured, not really sent)'];
+        };
+        $page = 'user/settings.php';
+        break;
+    case 'admin_change_needs_current':
+    case 'admin_right_current_changes':
+        $id = $makeAdmin();
+        $_SESSION['admin'] = ['id' => $id, 'username' => "{$prefix}-admin", 'role' => 'admin'];
+        $_POST = $adminForm($scenario === 'admin_right_current_changes' ? $oldPassword : 'wrong password here');
+        $testCheck = $scenario === 'admin_right_current_changes'
+            ? static fn() => [password_verify($newPassword, $hashOf('admins', $id)) && empty($_SESSION['flash']['error']), 'staff: the right current password lets the new one be saved']
+            : static fn() => [password_verify($oldPassword, $hashOf('admins', $id)) && str_contains($_SESSION['flash']['error'] ?? '', 'incorrect'), 'staff: a wrong current password is refused'];
+        $page = 'admin/settings.php';
+        break;
+}
+if ($page !== null) {
+    $_SERVER['REQUEST_METHOD'] = 'POST';
+    $_SERVER['SCRIPT_NAME'] = '/CampusPresense_2.0/' . $page;
+    ob_start();
+    require __DIR__ . '/../' . $page;
+}

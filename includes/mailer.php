@@ -145,6 +145,20 @@ function campus_email_code(mysqli $conn, int $userId, string $email, string $pur
     return campus_send_email($email, $subject, "{$intro}\n\nYour verification code is {$code}. It expires in 10 minutes. If you did not request this, you can ignore this email.");
 }
 
+/** Creates a one-hour password reset link for a user and emails it. Returns whether the email went out. */
+function campus_send_password_reset(mysqli $conn, int $userId, string $email): bool
+{
+    $token = bin2hex(random_bytes(32));
+    $hash = hash('sha256', $token);
+    $expires = date('Y-m-d H:i:s', time() + 3600);
+    $insert = $conn->prepare('INSERT INTO password_reset_tokens (user_id, token_hash, expires_at) VALUES (?, ?, ?)');
+    $insert->bind_param('iss', $userId, $hash, $expires);
+    $insert->execute();
+    $insert->close();
+    $url = rtrim(getenv('CAMPUSPRESENSE_BASE_URL') ?: 'http://localhost/CampusPresense_2.0', '/') . '/reset_password.php?token=' . rawurlencode($token);
+    return campus_send_email($email, 'Reset your Campus Presence password', "A password reset was requested for your account. Use this link within one hour:\n\n{$url}\n\nIf you did not request this, ignore this message.");
+}
+
 /** "maria.reyes@gmail.com" → "ma•••s@gmail.com", to show where a code went without revealing the address. */
 function campus_mask_email(string $email): string
 {

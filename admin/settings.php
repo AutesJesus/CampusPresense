@@ -60,16 +60,27 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($newPassword !== '' || $confirmPassword !== '') {
         if ($newPassword !== $confirmPassword) {
             flash('error', 'New password and confirmation do not match.');
-            redirect('settings.php');
+            redirect('settings.php#security');
         }
         if (strlen($newPassword) < 12 || strlen($newPassword) > 72) {
             flash('error', 'Password must be between 12 and 72 characters.');
-            redirect('settings.php');
+            redirect('settings.php#security');
+        }
+        // A new password needs the current one first (wrong guesses count like failed sign-ins).
+        $accountQuery = $conn->prepare('SELECT password_hash FROM admins WHERE id = ? LIMIT 1');
+        $accountQuery->bind_param('i', $adminId);
+        $accountQuery->execute();
+        $currentHash = (string) ($accountQuery->get_result()->fetch_assoc()['password_hash'] ?? '');
+        $accountQuery->close();
+        $passwordProblem = verify_current_password($conn, 'admin', (string) $profile['username'], $currentHash, (string) ($_POST['current_password'] ?? ''));
+        if ($passwordProblem !== null) {
+            flash('error', $passwordProblem);
+            redirect('settings.php#security');
         }
     }
     if (!empty(current_admin()['must_change_password']) && $newPassword === '') {
         flash('error', 'Set a new password of at least 12 characters to finish securing this admin account.');
-        redirect('settings.php');
+        redirect('settings.php#security');
     }
 
     $profilePicture = $profile['profile_picture'] ?? null;
@@ -169,7 +180,12 @@ $icon = static fn(string $name): string => '<svg viewBox="0 0 24 24" aria-hidden
 
             <section class="settings-card<?php echo $mustChange ? ' settings-card-attention' : ''; ?>" id="security" aria-labelledby="security-title">
                 <header class="settings-card-head"><span class="settings-card-icon"><?php echo $icon('shield'); ?></span><div><h3 id="security-title">Security</h3><p><?php echo $mustChange ? 'A new password is required before you can use the admin portal.' : 'Leave blank to keep your current password.'; ?></p></div></header>
+                <h4 class="settings-subhead">Change password</h4>
                 <div class="settings-fields">
+                    <div class="settings-field-wide">
+                        <div class="settings-label-row"><label for="current_password">Current password</label><button type="button" class="settings-inline-link" data-open-dialog="staff-forgot-dialog">Forgot your password?</button></div>
+                        <input id="current_password" name="current_password" type="password" maxlength="72" autocomplete="current-password" placeholder="<?php echo $mustChange ? 'The temporary password you signed in with' : 'Needed to set a new password'; ?>" data-password-current <?php echo $mustChange ? 'required' : ''; ?>>
+                    </div>
                     <div><label for="new_password">New password<?php echo $mustChange ? '' : ' <span class="settings-optional">optional</span>'; ?></label><input id="new_password" name="new_password" type="password" minlength="12" maxlength="72" autocomplete="new-password" placeholder="At least 12 characters" data-password <?php echo $mustChange ? 'required' : ''; ?>></div>
                     <div><label for="confirm_password">Confirm new password</label><input id="confirm_password" name="confirm_password" type="password" maxlength="72" autocomplete="new-password" data-password-confirm <?php echo $mustChange ? 'required' : ''; ?>></div>
                     <div class="settings-field-wide settings-password-feedback">
@@ -197,6 +213,15 @@ $icon = static fn(string $name): string => '<svg viewBox="0 0 24 24" aria-hidden
     </div>
 </form>
 </div>
+<dialog class="logout-dialog" id="staff-forgot-dialog" aria-labelledby="staff-forgot-title">
+    <div class="logout-dialog-body">
+        <span class="logout-dialog-icon" aria-hidden="true"><?php echo $icon('lock'); ?></span>
+        <h2 id="staff-forgot-title">Forgot your password?</h2>
+        <p>For security, staff passwords aren't reset by email. Ask another administrator to open <strong>Roles &amp; access</strong>, find your account and choose <strong>Reset password</strong>. They'll give you a temporary password, and you'll pick a new one when you sign in.</p>
+        <p class="logout-dialog-note">If you're the only administrator, the server owner can reset it with the setup script (scripts/bootstrap_admin.php --reset).</p>
+        <div class="logout-dialog-actions"><button type="button" class="btn-outline" data-dialog-close>Got it</button></div>
+    </div>
+</dialog>
 <dialog class="image-crop-dialog" id="profile-image-crop" aria-labelledby="image-crop-title"><div class="image-crop-content"><div><p class="kicker">Photo adjustment</p><h2 id="image-crop-title">Position your photo</h2><p class="muted">Drag the image to choose what appears in the frame.</p></div><div class="image-crop-frame" data-crop-frame><img alt="Image crop preview" draggable="false"></div><label class="image-crop-zoom">Zoom <input type="range" min="1" max="3" step="0.01" value="1" data-crop-zoom data-no-dirty></label><div class="dialog-actions"><button type="button" class="btn btn-outline" data-crop-cancel>Cancel</button><button type="button" data-crop-apply>Use this crop</button></div></div></dialog>
 <script src="../assets/js/settings-page.js?v=<?php echo (int) filemtime(__DIR__ . '/../assets/js/settings-page.js'); ?>"></script>
 <script src="../assets/js/profile-crop.js?v=<?php echo (int) filemtime(__DIR__ . '/../assets/js/profile-crop.js'); ?>"></script>

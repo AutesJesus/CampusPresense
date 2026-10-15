@@ -14,12 +14,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     record_auth_attempt($conn, 'reset', $email, false);
     if (!$resetPaused && filter_var($email, FILTER_VALIDATE_EMAIL)) {
         $q = $conn->prepare('SELECT id FROM users WHERE email = ? AND deleted_at IS NULL AND is_banned = 0 LIMIT 1'); $q->bind_param('s', $email); $q->execute(); $user = $q->get_result()->fetch_assoc(); $q->close();
-        if ($user && campus_mail_ready()) {
-            $uid = (int)$user['id']; $token = bin2hex(random_bytes(32)); $hash = hash('sha256', $token); $expires = date('Y-m-d H:i:s', time()+3600);
-            $ins = $conn->prepare('INSERT INTO password_reset_tokens (user_id, token_hash, expires_at) VALUES (?, ?, ?)'); $ins->bind_param('iss', $uid, $hash, $expires); $ins->execute(); $ins->close();
-            $base = rtrim(getenv('CAMPUSPRESENSE_BASE_URL') ?: 'http://localhost/CampusPresense_2.0', '/'); $url = $base . '/reset_password.php?token=' . rawurlencode($token);
-            campus_send_email($email, 'Reset your Campus Presence password', "A password reset was requested for your account. Use this link within one hour:\n\n{$url}\n\nIf you did not request this, ignore this message.");
-        }
+        if ($user && campus_mail_ready()) campus_send_password_reset($conn, (int) $user['id'], $email);
     }
     flash('ok', 'If that email belongs to an active account, a password reset link will be sent shortly.'); redirect('forgot_password.php');
 }

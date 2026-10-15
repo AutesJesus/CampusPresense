@@ -190,6 +190,23 @@ function auth_attempt_limited(mysqli $conn, string $accountType, string $usernam
     return auth_guard_status($conn, $accountType, $username)['locked'];
 }
 
+/**
+ * Checks the current password before a password change in Settings. Wrong guesses count like failed
+ * sign-ins (the same pause after too many), so an unlocked, unattended session can't be used to guess it.
+ * Returns null when the password is right, otherwise the message to show.
+ */
+function verify_current_password(mysqli $conn, string $accountType, string $username, string $passwordHash, string $typed): ?string
+{
+    $guard = auth_guard_status($conn, $accountType, $username);
+    if ($guard['locked']) return 'Too many wrong passwords. Try again in ' . auth_wait_text((int) $guard['retryAfter']) . '.';
+    if ($typed === '') return 'Enter your current password to set a new one.';
+    if (!password_verify($typed, $passwordHash)) {
+        record_auth_attempt($conn, $accountType, $username, false);
+        return 'Your current password is incorrect.';
+    }
+    return null;
+}
+
 /** "45 seconds", "5 minutes", "1 hour" (rounded up, so the wait is never shorter than said). */
 function auth_wait_text(int $seconds): string
 {

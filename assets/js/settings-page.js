@@ -1,5 +1,5 @@
 // Shared behaviour for the admin and user profile settings pages: unsaved-change tracking with a
-// sticky save bar, a password strength meter, and a section menu that follows the scroll position.
+// sticky save bar, a password strength meter, and tabs that show one section at a time.
 (() => {
     const form = document.querySelector('[data-settings-form]');
     if (!form) return;
@@ -40,6 +40,8 @@
     const meter = form.querySelector('[data-password-meter]');
     const hint = form.querySelector('[data-password-hint]');
     const match = form.querySelector('[data-password-match]');
+    const current = form.querySelector('[data-password-current]');
+    const currentRequired = current?.required;
     function strength(value) {
         if (!value) return 0;
         if (value.length < 12) return 1;
@@ -54,6 +56,8 @@
         const level = strength(password.value);
         meter.dataset.level = String(level);
         hint.textContent = ['Leave blank to keep your current password.', 'Too short: use at least 12 characters.', 'Fair: add capitals, numbers or symbols.', 'Good password.', 'Strong password.'][level];
+        // Setting a new password needs the current one.
+        if (current) current.required = currentRequired || password.value !== '';
         if (!confirm.value) { match.textContent = ''; match.dataset.state = ''; return; }
         const same = confirm.value === password.value;
         match.textContent = same ? 'Passwords match' : "Passwords don't match";
@@ -61,21 +65,15 @@
     }
     if (password) { password.addEventListener('input', syncPassword); confirm.addEventListener('input', syncPassword); syncPassword(); }
 
-    // ---------- section menu ----------
+    // ---------- small dialogs (e.g. staff "Forgot your password?") ----------
+    document.querySelectorAll('[data-open-dialog]').forEach((button) => button.addEventListener('click', () => document.getElementById(button.dataset.openDialog)?.showModal()));
+    document.querySelectorAll('dialog [data-dialog-close]').forEach((button) => button.addEventListener('click', () => button.closest('dialog').close()));
+
+    // ---------- tabs: one section at a time (a long page of every setting is hard to scan) ----------
     const links = [...document.querySelectorAll('[data-settings-nav] a[href^="#"]')];
     const sections = links.map((link) => document.querySelector(link.getAttribute('href'))).filter(Boolean);
     const setCurrent = (id) => links.forEach((link) => link.toggleAttribute('aria-current', link.getAttribute('href') === `#${id}`));
-    if ('IntersectionObserver' in window && sections.length) {
-        const visible = new Map();
-        const observer = new IntersectionObserver((entries) => {
-            entries.forEach((entry) => visible.set(entry.target.id, entry.isIntersecting ? entry.intersectionRatio : 0));
-            const best = sections.find((section) => (visible.get(section.id) || 0) > 0);
-            if (best) setCurrent(best.id);
-        }, { rootMargin: '-80px 0px -55% 0px', threshold: [0, 0.01] });
-        sections.forEach((section) => observer.observe(section));
-    }
-    // Phone app: the menu becomes tabs and only the chosen section shows (one long page is hard to use on a phone).
-    if (document.body.classList.contains('is-app') && sections.length) {
+    if (sections.length) {
         const form = sections[0].closest('form');
         const show = (id, scroll) => {
             if (!sections.some((section) => section.id === id)) return false;
@@ -84,12 +82,13 @@
             const nav = document.querySelector('[data-settings-nav]');
             const tab = nav.querySelector(`a[href="#${id}"]`);
             if (tab) nav.scrollTo({ left: nav.scrollLeft + tab.getBoundingClientRect().left - nav.getBoundingClientRect().left - (nav.clientWidth - tab.offsetWidth) / 2, behavior: 'smooth' }); // only the tab row scrolls sideways
-            if (scroll) nav.scrollIntoView({ block: 'start' });
+            if (scroll && nav.getBoundingClientRect().top < 0) nav.scrollIntoView({ block: 'start' });
             return true;
         };
         document.body.classList.add('settings-tabbed');
-        if (!show(location.hash.slice(1), false)) show(sections[0].id, false);
-        else requestAnimationFrame(() => document.querySelector('[data-settings-nav]').scrollIntoView({ block: 'start' }));
+        // Opens the tab from the address (#security after a password error), else one that needs attention, else the first.
+        const attention = sections.find((section) => section.classList.contains('settings-card-attention'));
+        if (!show(location.hash.slice(1), false) && !(attention && show(attention.id, false))) show(sections[0].id, false);
         // Links to a section (tabs, the card chip, a tapped notification) switch tabs instead of scrolling.
         document.addEventListener('click', (event) => {
             const link = event.target.closest('a[href^="#"]');
@@ -103,7 +102,5 @@
             const section = event.target.closest('.settings-sections > section');
             if (section && !section.classList.contains('is-shown')) show(section.id, false);
         }, true);
-        return;
     }
-    links.forEach((link) => link.addEventListener('click', () => setCurrent(link.getAttribute('href').slice(1))));
 })();

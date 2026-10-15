@@ -21,6 +21,25 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
         redirect('settings.php');
     }
+    if (($_POST['action'] ?? '') === 'send_reset_link') {
+        // "Forgot your password?" while signed in: a reset link to the account's own email (no form, no robot check).
+        // Counted like the public "Forgot password" page, so it can't be used to flood an inbox.
+        $resetEmail = strtolower((string) ($profile['email'] ?? ''));
+        $resetGuard = auth_guard_status($conn, 'reset', $resetEmail);
+        if ($resetGuard['locked']) {
+            flash('error', 'Too many reset requests. Try again in ' . auth_wait_text((int) $resetGuard['retryAfter']) . '.');
+        } elseif (!campus_mail_ready() || !filter_var($resetEmail, FILTER_VALIDATE_EMAIL)) {
+            flash('error', "Email isn't set up on this server, so we can't send a reset link. Ask an administrator.");
+        } else {
+            record_auth_attempt($conn, 'reset', $resetEmail, false);
+            if (campus_send_password_reset($conn, (int) current_user()['id'], $resetEmail)) {
+                flash('ok', 'We emailed a password reset link to ' . campus_mask_email($resetEmail) . '. It works for one hour; check Spam if you don\'t see it.');
+            } else {
+                flash('error', "We couldn't send the reset email right now. Try again in a few minutes.");
+            }
+        }
+        redirect('settings.php#security');
+    }
     if (($_POST['action'] ?? '') === 'save_notifications') {
         $enabled = isset($_POST['receive_email_notifications']) ? 1 : 0;
         $texts = isset($_POST['receive_sms_notifications']) ? 1 : 0;
@@ -232,11 +251,23 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($newPassword !== '' || $confirmPassword !== '') {
         if ($newPassword !== $confirmPassword) {
             flash('error', 'New password and confirmation do not match.');
-            redirect('settings.php');
+            redirect('settings.php#security');
         }
         if (strlen($newPassword) < 12 || strlen($newPassword) > 72) {
             flash('error', 'Password must be between 12 and 72 characters.');
-            redirect('settings.php');
+            redirect('settings.php#security');
+        }
+        // A new password needs the current one first (wrong guesses count like failed sign-ins).
+        $accountQuery = $conn->prepare('SELECT username, password_hash FROM users WHERE id = ? LIMIT 1');
+        $accountId = (int) current_user()['id'];
+        $accountQuery->bind_param('i', $accountId);
+        $accountQuery->execute();
+        $account = $accountQuery->get_result()->fetch_assoc();
+        $accountQuery->close();
+        $passwordProblem = verify_current_password($conn, 'user', (string) ($account['username'] ?? ''), (string) ($account['password_hash'] ?? ''), (string) ($_POST['current_password'] ?? ''));
+        if ($passwordProblem !== null) {
+            flash('error', $passwordProblem);
+            redirect('settings.php#security');
         }
     }
 
@@ -460,7 +491,12 @@ $icon = static fn(string $name): string => '<svg viewBox="0 0 24 24" aria-hidden
 
             <section class="settings-card" id="security" aria-labelledby="security-title">
                 <header class="settings-card-head"><span class="settings-card-icon"><?php echo $icon('lock'); ?></span><div><h3 id="security-title">Security</h3><p>Your password and how you sign in.</p></div></header>
+                <h4 class="settings-subhead">Change password</h4>
                 <div class="settings-fields">
+                    <div class="settings-field-wide">
+                        <div class="settings-label-row"><label for="current_password">Current password</label><button type="submit" class="settings-inline-link" form="send-reset-form">Forgot your password?</button></div>
+                        <input id="current_password" name="current_password" type="password" maxlength="72" autocomplete="current-password" placeholder="Needed to set a new password" data-password-current>
+                    </div>
                     <div><label for="new_password">New password</label><input id="new_password" name="new_password" type="password" minlength="12" maxlength="72" autocomplete="new-password" placeholder="At least 12 characters" data-password></div>
                     <div><label for="confirm_password">Confirm new password</label><input id="confirm_password" name="confirm_password" type="password" maxlength="72" autocomplete="new-password" data-password-confirm></div>
                     <div class="settings-field-wide settings-password-feedback">
@@ -549,6 +585,7 @@ $icon = static fn(string $name): string => '<svg viewBox="0 0 24 24" aria-hidden
         <button type="submit" id="save-profile-changes" data-save-button disabled>Save changes</button>
     </div>
 </form>
+<form id="send-reset-form" method="post" action="settings.php" hidden><input type="hidden" name="_csrf" value="<?php echo e(csrf_token()); ?>"><input type="hidden" name="action" value="send_reset_link"></form>
 <?php if (is_user_app()): ?>
 <form class="app-logout-row" method="post" action="/CampusPresense_2.0/logout.php"><button class="sidebar-logout app-logout-button" type="submit"><svg class="nav-icon" aria-hidden="true"><use href="#icon-logout"/></svg>Log out</button></form>
 <?php endif; ?>
