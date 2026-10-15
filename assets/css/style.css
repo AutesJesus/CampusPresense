@@ -6446,6 +6446,45 @@ main.app-content[aria-busy="true"] [data-ajax-region] { opacity: .55; pointer-ev
     .hotline-card .hotline-action:not(.is-call) { flex: none; width: 46px; min-height: 42px; }
 }
 
+/* Hotlines: compact sizing */
+.hotline-911 { gap: 12px; margin-bottom: 14px; padding: 9px 10px 9px 12px; border-radius: 12px; box-shadow: 0 4px 14px rgba(143, 42, 52, .22); }
+.hotline-911-icon { width: 32px; height: 32px; flex-basis: 32px; border-radius: 9px; }
+.hotline-911-icon svg { width: 18px; height: 18px; }
+.hotline-911-text strong { display: inline; font-size: 14px; }
+.hotline-911-text p { display: inline; margin: 0 0 0 6px; font-size: 13px; }
+.hotline-911-call { min-height: 36px; padding: 0 14px; gap: 7px; border-radius: 9px; font-size: 14.5px; box-shadow: none; }
+.hotline-911-call svg { width: 16px; height: 16px; }
+.hotline-directory.card { gap: 10px; padding: 14px 16px; }
+.hotline-directory-head .history-search { max-width: 280px; }
+.hotline-tab, button.hotline-tab { min-height: 34px; padding: 0 10px; font-size: 13px; }
+.hotline-section-title { margin-bottom: 8px; font-size: 14px; }
+.hotline-grid, .hotline-pinned, .hotline-directory .hotline-list { grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); gap: 10px; }
+.hotline-pinned { margin-bottom: 14px; }
+.hotline-card, .hotline-directory .hotline-card { gap: 8px; padding: 12px; border-radius: 12px; box-shadow: inset 0 2px 0 var(--hotline, var(--accent)); }
+.hotline-card.is-pinned { padding: 12px; box-shadow: inset 0 2px 0 var(--hotline, var(--accent)), var(--shadow); }
+.hotline-card .hotline-card-head { gap: 10px; }
+.hotline-card .hotline-card-head .hotline-icon { width: 30px; height: 30px; flex-basis: 30px; border-radius: 8px; }
+.hotline-card .hotline-card-head .hotline-icon svg { width: 16px; height: 16px; }
+.hotline-card .hotline-card-head strong { font-size: 14px; }
+.hotline-card .hotline-card-head small { font-size: 12px; }
+.hotline-card .hotline-number, .hotline-directory .hotline-number { gap: 8px; padding: 6px 6px 6px 10px; border-radius: 9px; }
+.hotline-card .hotline-digits, .hotline-number.is-large .hotline-digits { font-size: 15.5px; }
+.hotline-card .hotline-digits small { font-size: 9.5px; }
+.hotline-card .hotline-actions { gap: 4px; }
+.hotline-card .hotline-action, .hotline-number.is-large .hotline-action { min-height: 30px; border-radius: 8px; font-size: 12.5px; }
+.hotline-card .hotline-action svg { width: 14px; height: 14px; }
+.hotline-card .hotline-action:not(.is-call) { width: 30px; }
+.hotline-card .hotline-action.is-call { padding: 0 11px; }
+.hotline-footnote { margin-top: 10px; font-size: 12px; }
+@media (max-width: 600px) {
+    .hotline-911-text p { display: block; margin: 1px 0 0; }
+    .hotline-911-call { min-height: 40px; }
+}
+@media (max-width: 480px) {
+    .hotline-card .hotline-action.is-call { min-height: 36px; }
+    .hotline-card .hotline-action:not(.is-call) { width: 40px; min-height: 36px; }
+}
+
 /* ---------- Anti-flash guard: keep at the very end of the file ---------- */
 :root { --cp-icon: auto; }
 body { opacity: 1; animation: none; }
