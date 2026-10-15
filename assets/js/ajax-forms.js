@@ -126,6 +126,24 @@
         currentMain.dispatchEvent(new CustomEvent('campus:ajax-updated', { bubbles: true, detail: { form, quiet } }));
     };
 
+    // Page header: the page's own icon (copied from its side-menu link) on a tile beside the description, so the
+    // header reads as a header now that the repeated title is hidden. Runs again after in-place updates.
+    const decoratePageHead = () => {
+        const head = document.querySelector('main.app-content .dashboard-head:not(.admin-dash-head), main.app-content .an-head');
+        const intro = head?.firstElementChild;
+        if (!intro || intro.querySelector('.page-head-icon')) return;
+        const icon = document.querySelector('.side-link.is-active svg.nav-icon');
+        if (!icon) return;
+        const tile = document.createElement('span');
+        tile.className = 'page-head-icon';
+        tile.setAttribute('aria-hidden', 'true');
+        tile.append(icon.cloneNode(true));
+        intro.classList.add('page-head-intro');
+        intro.prepend(tile);
+    };
+    decoratePageHead();
+    document.addEventListener('campus:ajax-updated', decoratePageHead);
+
     /** Re-fetches the current page and swaps in its content without moving the reader (used by live updates). */
     window.campusRefreshPage = async () => {
         const response = await fetch(location.href, { credentials: 'same-origin', cache: 'no-store', headers: { 'X-Requested-With': 'XMLHttpRequest', Accept: 'text/html' } });

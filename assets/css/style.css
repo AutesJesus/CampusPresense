@@ -6358,11 +6358,11 @@ main.app-content[aria-busy="true"] [data-ajax-region] { opacity: .55; pointer-ev
 
 /* The top bar already names the page, so the repeated title under it is hidden; its description stays and leads
    the page. (The Dashboard keeps its greeting.) */
-.dashboard-head:not(.admin-dash-head) > div:first-child > h2:first-child,
-.an-head > div:first-child > h2:first-child,
+.dashboard-head:not(.admin-dash-head) > div:first-child > h2:first-of-type,
+.an-head > div:first-child > h2:first-of-type,
 .role-requests-page .section-heading h2 { display: none; }
-.dashboard-head:not(.admin-dash-head) > div:first-child > h2:first-child + .page-subtitle,
-.an-head > div:first-child > h2:first-child + p { margin-top: 0; color: var(--muted); font-size: 14.5px; }
+.dashboard-head:not(.admin-dash-head) > div:first-child > h2:first-of-type + .page-subtitle,
+.an-head > div:first-child > h2:first-of-type + p { margin-top: 0; font-size: 14.5px; }
 .dashboard-head:not(.admin-dash-head) { align-items: center; }
 
 /* Profile photo guidelines (shown before the photo picker opens) */
@@ -6484,6 +6484,14 @@ main.app-content[aria-busy="true"] [data-ajax-region] { opacity: .55; pointer-ev
     .hotline-card .hotline-action.is-call { min-height: 36px; }
     .hotline-card .hotline-action:not(.is-call) { width: 40px; min-height: 36px; }
 }
+
+/* Page header (all pages but the Dashboard): a soft card with the page's icon tile, its description and actions */
+body:not(.is-app) .dashboard-head:not(.admin-dash-head), body:not(.is-app) .an-head { margin-bottom: 18px; padding: 14px 16px; border: 1px solid var(--line); border-radius: 16px; background: linear-gradient(120deg, color-mix(in srgb, var(--accent) 7%, var(--surface)), var(--surface) 55%); box-shadow: var(--shadow); }
+.page-head-intro { display: flex; align-items: center; gap: 14px; min-width: 0; }
+.page-head-icon { display: grid; width: 44px; height: 44px; flex: 0 0 44px; place-items: center; border-radius: 13px; background: var(--accent-soft); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 22%, transparent); color: var(--accent); }
+.page-head-icon .nav-icon { width: 22px; height: 22px; margin: 0; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+body:not(.is-app) .page-head-intro .page-subtitle, body:not(.is-app) .an-head .page-head-intro > p { margin: 0; color: var(--text); font-size: 14.5px; font-weight: 500; line-height: 1.45; opacity: .82; }
+body.is-app .page-head-icon { display: none; }
 
 /* ---------- Anti-flash guard: keep at the very end of the file ---------- */
 :root { --cp-icon: auto; }
