@@ -6767,6 +6767,53 @@ body.is-app .map-key.is-sheet { display: grid; grid-template-columns: repeat(2, 
 [data-occ-simulate][aria-pressed="true"] { border-color: var(--warn); color: var(--warn); }
 body.occ-simulating .occ-stats .history-stat strong { color: var(--warn); }
 
+/* ===== Occupancy map: buttons, heat settings panel, legend card, building pills ===== */
+.occ-map-stage .leaflet-top.leaflet-left { top: 12px; left: 12px; }
+.occ-map-stage .leaflet-left .leaflet-control { margin: 0; }
+.occ-map-stage .leaflet-control-zoom { overflow: hidden; border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 6px 18px rgba(20, 18, 24, .16); }
+.occ-map-stage .leaflet-control-zoom a { width: 36px; height: 36px; border-color: var(--line); background: var(--surface); color: var(--text); font-size: 18px; line-height: 36px; }
+.occ-map-stage .leaflet-control-zoom a:hover { background: var(--surface-soft); }
+.occ-map-btn, button.occ-map-btn { display: inline-flex; align-items: center; gap: 7px; min-height: 36px; margin: 0; padding: 0 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); box-shadow: 0 6px 18px rgba(20, 18, 24, .16); color: var(--text); font-size: 13px; font-weight: 700; }
+.occ-map-btn:hover { background: var(--surface-soft); color: var(--text); }
+.occ-map-btn svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.occ-map-btn[aria-expanded="true"] { border-color: color-mix(in srgb, var(--accent) 55%, var(--line)); color: var(--accent); }
+.occ-fit { position: absolute; top: 94px; left: 12px; z-index: 600; }
+.occ-fit[hidden] { display: none; }
+.occ-heat-tools { position: absolute; top: 12px; right: 12px; z-index: 650; display: grid; justify-items: end; gap: 8px; }
+.occ-heat-tools[hidden] { display: none; }
+.occ-heat-panel { display: grid; gap: 12px; width: min(290px, calc(100vw - 48px)); max-height: min(560px, calc(100vh - 260px)); padding: 0 14px 14px; overflow-y: auto; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); box-shadow: 0 18px 40px rgba(20, 18, 24, .25); animation: map-panel-in .2s cubic-bezier(.2, .8, .3, 1); }
+.occ-heat-panel[hidden] { display: none; }
+.occ-heat-panel header { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; justify-content: space-between; margin: 0 -14px; padding: 12px 14px 10px; border-bottom: 1px solid var(--line); background: var(--surface); }
+.occ-heat-panel header strong { font-size: 14px; }
+.occ-heat-close, button.occ-heat-close { display: grid; width: 28px; min-height: 28px; height: 28px; place-items: center; padding: 0; border: 0; border-radius: 8px; background: transparent; color: var(--muted); }
+.occ-heat-close:hover { background: var(--surface-soft); color: var(--text); }
+.occ-heat-close svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; }
+.occ-heat-styles { display: grid; gap: 6px; margin: 0; padding: 0; border: 0; }
+.occ-heat-styles legend, .occ-heat-range > span { margin-bottom: 6px; padding: 0; color: var(--muted); font-size: 11px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; }
+.occ-heat-styles label { display: grid; grid-template-columns: auto 64px 1fr; align-items: center; gap: 10px; margin: 0; padding: 7px 10px; border: 1px solid var(--line); border-radius: 10px; cursor: pointer; font-size: 13px; font-weight: 600; }
+.occ-heat-styles label:has(input:checked) { border-color: color-mix(in srgb, var(--accent) 55%, var(--line)); background: var(--accent-soft); }
+.occ-heat-styles input { margin: 0; accent-color: var(--accent); }
+.occ-heat-styles i { height: 10px; border-radius: 6px; }
+.occ-heat-range { display: grid; gap: 4px; margin: 0; }
+.occ-heat-range > span { display: flex; justify-content: space-between; margin: 0; }
+.occ-heat-range b { color: var(--text); font-size: 12px; letter-spacing: 0; text-transform: none; }
+.occ-heat-range input[type="range"] { width: 100%; min-height: 0; margin: 0; padding: 0; accent-color: var(--accent); }
+.occ-heat-range small, .occ-heat-check small { display: block; color: var(--muted); font-size: 11.5px; font-weight: 500; }
+.occ-heat-check { display: flex; align-items: flex-start; gap: 9px; margin: 0; font-size: 13px; font-weight: 600; cursor: pointer; }
+.occ-heat-check input { margin: 2px 0 0; accent-color: var(--accent); }
+.occ-heat-panel [data-occ-heat-reset] { justify-self: start; }
+/* Legend: a small card at the bottom left. */
+.occ-legend { bottom: 12px; left: 12px; gap: 6px 12px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 12px; background: color-mix(in srgb, var(--surface) 94%, transparent); box-shadow: 0 6px 18px rgba(20, 18, 24, .14); font-size: 12px; font-weight: 600; }
+.occ-legend i { border-radius: 50%; }
+.occ-legend i.occ-heat-scale { border-radius: 6px; }
+/* Building numbers: white pills with a ring in the building's colour. */
+.occ-label span { min-width: 30px; height: 26px; padding: 0 8px; border: 2.5px solid var(--c); background: #fff; box-shadow: 0 3px 10px rgba(0, 0, 0, .22); color: #1d1c21; font-size: 12.5px; font-weight: 800; }
+
+/* Occupancy map: a calm, low-colour base map (light), a dimmed inverted one in dark mode. */
+.occ-map .leaflet-tile-pane { filter: saturate(.25) brightness(1.06) contrast(.92); }
+body[data-theme="dark"] .occ-map .leaflet-tile-pane { filter: invert(1) hue-rotate(180deg) saturate(.2) brightness(.85) contrast(.9); }
+@media (prefers-color-scheme: dark) { body:not([data-theme="light"]) .occ-map .leaflet-tile-pane { filter: invert(1) hue-rotate(180deg) saturate(.2) brightness(.85) contrast(.9); } }
+
 /* ---------- Anti-flash guard: keep at the very end of the file ---------- */
 :root { --cp-icon: auto; }
 body { opacity: 1; animation: none; }
