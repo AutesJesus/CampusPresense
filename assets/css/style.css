@@ -6382,6 +6382,70 @@ main.app-content[aria-busy="true"] [data-ajax-region] { opacity: .55; pointer-ev
 .photo-guide-actions button { min-height: 42px; margin: 0; justify-content: center; }
 @media (prefers-reduced-motion: reduce) { .photo-guide[open] { animation: none; } }
 
+/* ===== Emergency hotlines (user): 911 banner, card grid, underline tabs ===== */
+.hotline-911 { display: flex; align-items: center; gap: 16px; margin: 0 0 18px; padding: 16px 18px; border-radius: 16px; background: linear-gradient(135deg, #b23b45, #8f2a34); box-shadow: 0 10px 26px rgba(143, 42, 52, .28); color: #fff; }
+.hotline-911-icon { display: grid; width: 46px; height: 46px; flex: 0 0 46px; place-items: center; border-radius: 13px; background: rgba(255, 255, 255, .16); }
+.hotline-911-icon svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.hotline-911-text { flex: 1; min-width: 0; }
+.hotline-911-text strong { display: block; font-size: 16px; }
+.hotline-911-text p { margin: 2px 0 0; color: rgba(255, 255, 255, .85); font-size: 13.5px; line-height: 1.45; }
+.hotline-911-call { display: inline-flex; flex: none; align-items: center; gap: 9px; min-height: 48px; padding: 0 22px; border-radius: 12px; background: #fff; color: #9b2f39; font-size: 17px; font-weight: 800; letter-spacing: .01em; text-decoration: none; box-shadow: 0 4px 12px rgba(0, 0, 0, .18); }
+.hotline-911-call:hover { color: #7d2430; text-decoration: none; transform: translateY(-1px); }
+.hotline-911-call svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+
+.hotline-directory { gap: 14px; }
+.hotline-directory-head { gap: 12px; }
+.hotline-tabs { gap: 2px; margin: 0; padding: 0; border-bottom: 1px solid var(--line); scrollbar-width: none; }
+.hotline-tabs::-webkit-scrollbar { display: none; }
+.hotline-tab, button.hotline-tab { min-height: 40px; padding: 0 12px; border: 0; border-radius: 0; background: transparent; box-shadow: none; color: var(--muted); font-weight: 600; }
+.hotline-tab:hover, button.hotline-tab:hover { background: transparent; color: var(--text); }
+.hotline-tab.is-active, button.hotline-tab.is-active { border: 0; background: transparent; color: var(--text); box-shadow: inset 0 -2px 0 var(--hotline, var(--accent)); }
+.hotline-tab span, .hotline-tab.is-active span { border-radius: 6px; background: var(--surface-soft); color: var(--muted); }
+.hotline-group h3 { margin: 4px 0 10px; color: var(--muted); font-size: 11.5px; letter-spacing: .06em; }
+
+/* Cards: a grid of tidy cards (name on top, each number with a big Call button) */
+.hotline-directory .hotline-list, .hotline-pinned { grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 12px; }
+.hotline-card, .hotline-directory .hotline-card { display: flex; flex-direction: column; gap: 10px; padding: 16px; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); box-shadow: inset 0 3px 0 var(--hotline, var(--accent)); }
+.hotline-card .hotline-card-head { gap: 12px; }
+.hotline-card .hotline-card-head strong { font-size: 15.5px; }
+.hotline-card .hotline-number, .hotline-directory .hotline-number { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 12px; background: var(--surface-soft); }
+.hotline-card .hotline-digits { display: grid; gap: 1px; font-size: 19px; }
+.hotline-card .hotline-digits small { color: var(--muted); font-size: 10.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
+.hotline-card .hotline-actions { flex-wrap: nowrap; gap: 6px; }
+.hotline-card .hotline-action { min-height: 38px; padding: 0 10px; border-radius: 10px; }
+.hotline-card .hotline-action:not(.is-call) span { display: none; } /* Text / Copy as icon buttons; the label stays for screen readers */
+.hotline-card .hotline-action:not(.is-call) { width: 38px; justify-content: center; padding: 0; }
+.hotline-card .hotline-action.is-call { padding: 0 16px; font-weight: 700; }
+.hotline-card.is-pinned { box-shadow: inset 0 3px 0 var(--hotline, var(--accent)), var(--shadow); }
+.hotline-footnote { margin-top: 16px; }
+@media (min-width: 860px) {
+    .hotline-directory .hotline-card { display: flex; }
+    .hotline-directory .hotline-number { grid-column: auto; }
+}
+@media (max-width: 600px) {
+    .hotline-911 { flex-wrap: wrap; }
+    .hotline-911-call { width: 100%; justify-content: center; }
+    .hotline-directory .hotline-list, .hotline-pinned { grid-template-columns: 1fr; }
+}
+
+/* One grid for every hotline (each card names its type; the tabs filter by type) */
+.hotline-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 12px; }
+.hotline-grid .hotline-group, .hotline-grid .hotline-list { display: contents; }
+.hotline-grid .hotline-group > h3 { display: none; }
+.hotline-directory .hotline-card { align-items: stretch; }
+.hotline-directory .hotline-card-head { grid-row: auto; }
+@media (max-width: 600px) { .hotline-grid { grid-template-columns: 1fr; } }
+
+/* Hotlines on narrow screens: the tab row scrolls instead of widening the page; numbers stack above their buttons */
+.hotline-directory { grid-template-columns: minmax(0, 1fr); }
+.hotline-directory > * { min-width: 0; }
+@media (max-width: 480px) {
+    .hotline-card .hotline-number, .hotline-directory .hotline-number { grid-template-columns: minmax(0, 1fr); }
+    .hotline-card .hotline-actions { width: 100%; }
+    .hotline-card .hotline-action.is-call { flex: 1; justify-content: center; min-height: 42px; }
+    .hotline-card .hotline-action:not(.is-call) { flex: none; width: 46px; min-height: 42px; }
+}
+
 /* ---------- Anti-flash guard: keep at the very end of the file ---------- */
 :root { --cp-icon: auto; }
 body { opacity: 1; animation: none; }

@@ -47,6 +47,12 @@ $card = static function (array $hotline, bool $large = false) use ($numberAction
 
 <div class="map-offline-banner" data-hotline-offline role="status" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8.8a15 15 0 0 1 20 0M5.5 12.4a10 10 0 0 1 13 0M9 16a5 5 0 0 1 6 0M12 19.5h.01M3 3l18 18"/></svg><span><strong>You're offline.</strong> These numbers were saved on this device <span data-hotline-saved></span>. Calls still work without data.</span></div>
 
+<section class="hotline-911" aria-label="National emergency number">
+    <span class="hotline-911-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 4 21 20H3L12 4Zm0 6v4.5m0 2.5v.5"/></svg></span>
+    <div class="hotline-911-text"><strong>Life-threatening emergency?</strong><p>Call the national emergency hotline. It's free, and it's answered day and night.</p></div>
+    <a class="hotline-911-call" href="tel:911" aria-label="Call 911, the national emergency hotline"><?php echo hotline_svg(HOTLINE_PHONE_ICON); ?>Call 911</a>
+</section>
+
 <?php if (!$hotlines): ?>
 <section class="card hotline-empty">
     <?php echo hotline_icon('other', 'hotline-icon hotline-icon-lg'); ?>
@@ -82,12 +88,14 @@ $card = static function (array $hotline, bool $large = false) use ($numberAction
         <?php endforeach; ?>
     </nav>
     <?php endif; ?>
+    <div class="hotline-grid">
     <?php foreach ($byCategory as $category => $items): ?>
     <div class="hotline-group" data-hotline-group="<?php echo e($category); ?>">
         <h3><?php echo hotline_icon($category, 'hotline-icon hotline-icon-sm'); ?><?php echo e(HOTLINE_CATEGORIES[$category]['label']); ?></h3>
         <ul class="hotline-list"><?php foreach ($items as $hotline) echo $card($hotline); ?></ul>
     </div>
     <?php endforeach; ?>
+    </div>
     <p class="history-empty" data-hotline-none hidden><strong>No hotline matches your search</strong></p>
 </section>
 <?php endif; ?>
