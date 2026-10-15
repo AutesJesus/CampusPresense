@@ -29,7 +29,7 @@
                 if (error.code === error.PERMISSION_DENIED) alert('Location is off for Campus Presense. Turn it on in your phone settings, or open your maps app directly.');
                 else open(null, null); // no GPS fix yet: the maps app finds the location itself
             },
-            { enableHighAccuracy: true, timeout: 12000, maximumAge: 60000 }
+            { enableHighAccuracy: true, timeout: 15000, maximumAge: 10000 }
         );
     });
 })();
