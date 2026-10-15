@@ -27,6 +27,7 @@ $notificationTotal = $notificationCounts['total'];
     <meta name="csrf-token" content="<?php echo e(csrf_token()); ?>">
     <title><?php echo e($pageTitle); ?></title>
     <?php echo page_head_guard($uiTheme === 'dark' ? 'dark' : 'light') . page_head_icons('../'); ?>
+    <link rel="preload" href="../assets/fonts/plus-jakarta-sans-latin.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="stylesheet" href="../assets/css/style.css?v=<?php echo (int) filemtime(__DIR__ . '/../assets/css/style.css'); ?>">
     <?php echo $layoutHead ?? ''; ?>
 </head>
