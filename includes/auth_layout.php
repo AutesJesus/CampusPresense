@@ -47,6 +47,7 @@ function auth_page_start(string $title, array $options = []): void
     <meta name="csrf-token" content="<?php echo e(csrf_token()); ?>">
     <title><?php echo e($title); ?> | Campus Presense</title>
     <?php echo page_head_guard() . page_head_icons($base); ?>
+    <link rel="preload" href="<?php echo e($base); ?>assets/fonts/plus-jakarta-sans-latin.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="stylesheet" href="<?php echo e($stylesheet); ?>">
 </head>
 <body class="auth-body page-enter<?php echo is_user_app() ? ' is-app' : ''; ?>">

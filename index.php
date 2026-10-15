@@ -13,6 +13,7 @@ if (is_user_app()) redirect('login.php');
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Campus Presense | Campus access &amp; safety</title>
     <?php echo page_head_guard() . page_head_icons(); ?>
+    <link rel="preload" href="assets/fonts/plus-jakarta-sans-latin.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="stylesheet" href="assets/css/style.css?v=<?php echo (int) filemtime(__DIR__ . '/assets/css/style.css'); ?>">
 </head>
 <body class="landing-body page-enter">

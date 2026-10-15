@@ -16,3 +16,6 @@
 
 # The offline scanner's SQLite engine (sql.js).
 AddType application/wasm .wasm
+
+# Self-hosted web fonts (assets/fonts).
+AddType font/woff2 .woff2
