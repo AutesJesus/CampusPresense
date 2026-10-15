@@ -6493,6 +6493,46 @@ body:not(.is-app) .dashboard-head:not(.admin-dash-head), body:not(.is-app) .an-h
 body:not(.is-app) .page-head-intro .page-subtitle, body:not(.is-app) .an-head .page-head-intro > p { margin: 0; color: var(--text); font-size: 14.5px; font-weight: 500; line-height: 1.45; opacity: .82; }
 body.is-app .page-head-icon { display: none; }
 
+/* ===== Phone app: compact hotlines, so most contacts fit on one screen ===== */
+body.is-app .hotline-911 { gap: 10px; margin-bottom: 10px; padding: 7px 8px 7px 10px; border-radius: 12px; flex-wrap: nowrap; }
+body.is-app .hotline-911-icon { width: 28px; height: 28px; flex-basis: 28px; border-radius: 8px; }
+body.is-app .hotline-911-icon svg { width: 16px; height: 16px; }
+body.is-app .hotline-911-text strong { font-size: 13px; }
+body.is-app .hotline-911-text p { display: none; }
+body.is-app .hotline-911-call { width: auto; min-height: 34px; padding: 0 12px; font-size: 13.5px; }
+body.is-app .hotline-section-title { margin: 0 0 6px; font-size: 13px; }
+body.is-app .hotline-pinned { margin-bottom: 10px; }
+body.is-app .hotline-directory.card { gap: 8px; padding: 10px; }
+body.is-app .hotline-directory-head { gap: 8px; }
+body.is-app .hotline-directory-head .history-search { max-width: none; }
+body.is-app .hotline-directory-head .history-search input { min-height: 34px; font-size: 13px; }
+body.is-app .hotline-tab, body.is-app button.hotline-tab { min-height: 32px; padding: 0 8px; font-size: 12px; }
+body.is-app .hotline-grid, body.is-app .hotline-pinned, body.is-app .hotline-directory .hotline-list { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+body.is-app .hotline-card, body.is-app .hotline-directory .hotline-card { gap: 4px; padding: 8px 8px 8px 10px; border-radius: 10px; box-shadow: inset 3px 0 0 var(--hotline, var(--accent)); }
+body.is-app .hotline-card.is-pinned { padding: 8px 8px 8px 10px; box-shadow: inset 3px 0 0 var(--hotline, var(--accent)); }
+body.is-app .hotline-card .hotline-card-head { gap: 8px; }
+body.is-app .hotline-card .hotline-card-head .hotline-icon { width: 24px; height: 24px; flex-basis: 24px; border-radius: 7px; }
+body.is-app .hotline-card .hotline-card-head .hotline-icon svg { width: 13px; height: 13px; }
+body.is-app .hotline-card .hotline-card-head > div { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 6px; }
+body.is-app .hotline-card .hotline-card-head strong { font-size: 13px; }
+body.is-app .hotline-card .hotline-card-head small { overflow: hidden; font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
+body.is-app .hotline-card .hotline-number, body.is-app .hotline-directory .hotline-number { grid-template-columns: minmax(0, 1fr) auto; gap: 6px; padding: 2px 0 2px 32px; border-radius: 0; background: transparent; }
+body.is-app .hotline-card .hotline-digits, body.is-app .hotline-number.is-large .hotline-digits { display: flex; align-items: baseline; gap: 6px; font-size: 14.5px; }
+body.is-app .hotline-card .hotline-digits small { font-size: 9px; }
+body.is-app .hotline-card .hotline-actions { width: auto; gap: 4px; }
+body.is-app .hotline-card .hotline-action, body.is-app .hotline-card .hotline-action.is-call { flex: none; min-height: 30px; font-size: 12px; }
+body.is-app .hotline-card .hotline-action.is-call { padding: 0 10px; }
+body.is-app .hotline-card .hotline-action:not(.is-call) { width: 30px; }
+body.is-app .hotline-card .hotline-action svg { width: 13px; height: 13px; }
+body.is-app .hotline-footnote { margin-top: 8px; font-size: 11px; }
+
+/* Phone app, hotlines: the intro and "Copy all numbers" share one line */
+body.is-app .dashboard-head:has([data-copy-done]) { display: flex; flex-direction: row; flex-wrap: nowrap; align-items: center; gap: 8px; margin-bottom: 10px; }
+body.is-app .dashboard-head:has([data-copy-done]) > div:first-child { flex: 1; min-width: 0; }
+body.is-app .dashboard-head:has([data-copy-done]) .page-subtitle { font-size: 12px; line-height: 1.35; }
+body.is-app .dashboard-head:has([data-copy-done]) .dashboard-head-actions { width: auto; flex: none; }
+body.is-app .dashboard-head [data-copy-done] { min-height: 32px; padding: 0 10px; font-size: 12px; white-space: nowrap; }
+
 /* ---------- Anti-flash guard: keep at the very end of the file ---------- */
 :root { --cp-icon: auto; }
 body { opacity: 1; animation: none; }
