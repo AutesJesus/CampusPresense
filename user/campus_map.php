@@ -72,6 +72,7 @@ $jsonFlags = JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APO
                     <button type="button" class="btn-outline btn-sm map-layers-reset" data-map-layers-reset>Reset to default</button>
                 </div>
             </div>
+            <button type="button" class="map-tool map-places-toggle" data-map-places aria-expanded="false" aria-controls="campus-safety-panel" title="Map key and safety places"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13"/><circle cx="3.5" cy="6" r="1"/><circle cx="3.5" cy="12" r="1"/><circle cx="3.5" cy="18" r="1"/></svg><span class="visually-hidden">Map key and safety places</span></button>
             <button type="button" class="map-tool map-recenter" data-map-recenter title="Show the whole campus"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10.5 12 4l9 6.5"/><path d="M5.5 9v10h13V9M10 19v-5h4v5"/></svg><span>Campus</span></button>
             <button type="button" class="map-tool map-locate" data-map-locate aria-pressed="false" title="Show where I am"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.5"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3"/><circle cx="12" cy="12" r="7"/></svg><span class="visually-hidden">My location</span></button>
             <!-- The main actions float on the map, within thumb reach on phones. -->
@@ -80,12 +81,13 @@ $jsonFlags = JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APO
                 <?php if ($canTestPoint): ?><button type="button" class="campus-route-button campus-dock-secondary" id="test-point" aria-pressed="false" title="Place a pin anywhere to practise the route to safety"<?php echo $safetyMarkers ? '' : ' disabled'; ?>><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11Z"/><circle cx="12" cy="10" r="2.4"/></svg><span data-test-label>Test point</span></button><?php endif; ?>
             </div>
         </div>
-        <ul class="map-key" aria-label="Map key">
+        <?php ob_start(); ?>
             <?php foreach ($markersByType as $typeKey => $typeMarkers): ?><li><?php echo safety_icon($typeKey, 'safety-icon safety-icon-xs'); ?><?php echo e(SAFETY_MARKER_TYPES[$typeKey]['label']); ?></li><?php endforeach; ?>
             <li><span class="map-legend is-walkways" aria-hidden="true"></span>Walkway</li>
             <?php if ($safetyHazards): ?><li><span class="map-legend is-hazards" aria-hidden="true"></span>Danger area</li><?php endif; ?>
             <li><span class="map-legend is-fence" aria-hidden="true"></span>Campus</li>
-        </ul>
+        <?php $mapKeyItems = ob_get_clean(); ?>
+        <ul class="map-key" aria-label="Map key"><?php echo $mapKeyItems; ?></ul>
         <details class="campus-map-help">
             <summary>How routes work</summary>
             <p><strong>Route to safety</strong> uses your location only on this device; it is never sent or saved.<?php if ($canTestPoint): ?> <strong>Test point</strong> lets you practise: drag the pin or tap the map to see the route from any spot.<?php endif; ?> Routes follow mapped walkways and avoid danger areas, but always follow staff instructions. <strong>Layers</strong> (top right of the map) changes the map style and what's shown.</p>
@@ -93,7 +95,18 @@ $jsonFlags = JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APO
         </details>
     </section>
 
-    <aside class="card campus-safety-panel" aria-label="Safety places">
+    <!-- Phone app: the map fills the screen, and this panel opens as a sheet from the "Map key" button. -->
+    <div class="campus-sheet-scrim" data-map-places-close hidden></div>
+    <aside class="card campus-safety-panel" id="campus-safety-panel" aria-label="Map key and safety places">
+        <div class="campus-sheet-head">
+            <span class="campus-sheet-grip" aria-hidden="true"></span>
+            <strong>Map key &amp; safety places</strong>
+            <button type="button" class="campus-sheet-close" data-map-places-close aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+        </div>
+        <section class="campus-safety-section campus-sheet-key">
+            <h3 class="campus-safety-title">What's on the map</h3>
+            <ul class="map-key is-sheet" aria-label="Map key"><?php echo $mapKeyItems; ?></ul>
+        </section>
         <?php if ($mapHotlines): ?>
         <section class="campus-safety-section">
             <h3 class="campus-safety-title">Emergency hotlines <a href="hotlines.php" class="campus-safety-more">All</a></h3>
@@ -172,6 +185,35 @@ $jsonFlags = JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APO
         statusCard.classList.add('is-new');
     };
     document.getElementById('print-map').addEventListener('click', () => window.print());
+
+    // Phone app: the map fills the space between the top bar and the tab bar (their heights differ per phone),
+    // and the key / safety places open as a sheet from the button under Layers.
+    const inApp = document.body.classList.contains('is-app');
+    if (inApp) {
+        const fit = () => {
+            const top = document.querySelector('.app-top'), tabs = document.querySelector('.app-tabbar');
+            document.documentElement.style.setProperty('--app-top-h', `${top ? top.offsetHeight : 52}px`);
+            document.documentElement.style.setProperty('--app-tabs-h', `${tabs ? tabs.offsetHeight : 64}px`);
+        };
+        fit();
+        window.removeEventListener('resize', window.campusMapFit || (() => {}));
+        window.campusMapFit = fit;
+        window.addEventListener('resize', fit);
+    }
+    const placesPanel = document.getElementById('campus-safety-panel');
+    const placesButton = document.querySelector('[data-map-places]');
+    const scrim = document.querySelector('.campus-sheet-scrim');
+    const showPlaces = (open) => {
+        placesPanel.classList.toggle('is-open', open);
+        placesButton.setAttribute('aria-expanded', String(open));
+        scrim.hidden = !open;
+        if (open) placesPanel.scrollTop = 0;
+    };
+    placesButton.addEventListener('click', (event) => { event.stopPropagation(); showPlaces(!placesPanel.classList.contains('is-open')); });
+    document.querySelectorAll('[data-map-places-close]').forEach((close) => close.addEventListener('click', () => showPlaces(false)));
+    // Picking a place shows it on the map, so get the sheet out of the way.
+    placesPanel.addEventListener('click', (event) => { if (inApp && event.target.closest('.safety-row')) showPlaces(false); });
+    document.addEventListener('keydown', (event) => { if (event.key === 'Escape' && placesPanel.classList.contains('is-open')) showPlaces(false); });
 
     // ---------- offline copy (saved on this device by user/offline-sw.js) ----------
     const savedAt = <?php echo time() * 1000; ?>; // when the server made this page
