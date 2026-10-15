@@ -2235,17 +2235,17 @@ body[data-theme] .user-status-active { background: var(--ok-soft); color: var(--
 .dashboard-head-actions .btn .nav-count { margin-left: 2px; }
 
 /* User management: directory ---------------------------------------------- */
-.user-status-chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 14px; }
-.user-status-chip { display: inline-flex; align-items: center; gap: 8px; min-height: 36px; padding: 6px 12px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--text); font-size: 13px; font-weight: 500; text-decoration: none; transition: border-color .15s ease, background .15s ease; }
-.user-status-chip:hover { border-color: var(--line-strong); background: var(--surface-soft); text-decoration: none; }
-.user-status-chip strong { min-width: 22px; padding: 0 7px; border-radius: 999px; background: var(--surface-soft); color: var(--muted); font-size: 12px; text-align: center; }
-.user-status-chip::before { width: 7px; height: 7px; border-radius: 50%; background: var(--line-strong); content: ""; }
-.user-status-chip-ok::before { background: var(--ok); }
-.user-status-chip-warn::before { background: var(--warn); }
-.user-status-chip-danger::before { background: var(--danger); }
-.user-status-chip:not([class*="user-status-chip-"])::before { display: none; }
-.user-status-chip.is-active { border-color: var(--text); background: var(--text); color: var(--surface); }
-.user-status-chip.is-active strong { background: color-mix(in srgb, var(--surface) 18%, transparent); color: var(--surface); }
+.user-status-chips { display: flex; gap: 2px; margin: 0 0 16px; overflow-x: auto; border-bottom: 1px solid var(--line); scrollbar-width: none; }
+.user-status-chips::-webkit-scrollbar { display: none; }
+.user-status-chip { display: inline-flex; flex: none; align-items: center; gap: 8px; min-height: 42px; padding: 8px 14px; color: var(--muted); font-size: 13.5px; font-weight: 600; text-decoration: none; white-space: nowrap; transition: color .15s ease, box-shadow .15s ease; }
+.user-status-chip:hover { color: var(--text); text-decoration: none; }
+.user-status-chip strong { min-width: 22px; padding: 0 6px; border-radius: 6px; background: var(--surface-soft); color: var(--muted); font-size: 11.5px; line-height: 18px; text-align: center; }
+.user-status-chip-ok strong { color: var(--ok); }
+.user-status-chip-warn strong { color: var(--warn); }
+.user-status-chip-danger strong { color: var(--danger); }
+.user-status-chip.is-active { color: var(--text); box-shadow: inset 0 -2px 0 var(--accent); }
+.user-status-chip.is-active strong { background: var(--accent-soft); }
+.user-status-chip.is-active:not([class*="user-status-chip-"]) strong { color: var(--accent); }
 
 .user-directory.card { padding: 0; overflow: hidden; }
 .user-filter-bar { display: grid; grid-template-columns: minmax(220px, 1fr) repeat(3, minmax(130px, auto)) auto auto; align-items: center; gap: 8px; padding: 14px 16px; border-bottom: 1px solid var(--line); }
