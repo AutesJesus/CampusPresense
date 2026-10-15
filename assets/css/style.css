@@ -6286,7 +6286,7 @@ body.settings-tabbed .settings-sections > section.is-shown { animation: settings
 .notice-filters a.is-active { background: transparent; color: var(--text); box-shadow: inset 0 -2px 0 var(--accent); }
 .notice-filters a span, .notice-filters a.is-active span { min-width: 20px; padding: 0 6px; border-radius: 6px; background: var(--surface-soft); color: var(--muted); font-size: 11px; }
 .notice-filters a.is-active span { background: var(--accent-soft); color: var(--accent); }
-.notice-row { position: relative; display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; align-items: start; gap: 14px; padding: 14px 18px; cursor: pointer; transition: background .15s ease; }
+.notice-row { position: relative; display: grid; grid-template-columns: 22px minmax(0, 1fr); align-items: start; gap: 14px; padding: 14px 18px; cursor: pointer; transition: background .15s ease; }
 .notice-row + .notice-row { border-top: 1px solid var(--line); }
 .notice-row:hover { background: var(--surface-soft); }
 .notice-row.is-unread { box-shadow: inset 3px 0 0 var(--tone); }
@@ -6302,7 +6302,7 @@ body.settings-tabbed .settings-sections > section.is-shown { animation: settings
 .notice-open { align-self: center; min-height: 32px; padding: 0 14px; }
 @media (max-width: 640px) {
     .notice-row { grid-template-columns: 20px minmax(0, 1fr); gap: 10px; padding: 12px 14px; }
-    .notice-open { display: none; } /* tapping the row opens it */
+    /* tapping the row opens it */
 }
 
 /* ---------- Notification popup: read the whole message ---------- */

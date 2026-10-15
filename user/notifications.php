@@ -85,7 +85,7 @@ $noticeIcon = static fn(string $category): string => '<svg viewBox="0 0 24 24" a
                             <h4 data-notice-title><?php echo e($item['title']); ?></h4>
                             <?php if ($body !== ''): ?><p class="notice-snippet" data-notice-body><?php echo e($body); ?></p><?php endif; ?>
                         </div>
-                        <button type="button" class="btn-outline btn-sm notice-open" data-notice-open aria-label="Open: <?php echo e($item['title']); ?>">Open</button>
+                        <button type="button" class="visually-hidden notice-open" data-notice-open aria-label="Open: <?php echo e($item['title']); ?>">Open</button>
                     </article>
                 <?php endforeach; ?>
             </div>
