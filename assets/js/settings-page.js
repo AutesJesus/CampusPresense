@@ -81,11 +81,17 @@
             setCurrent(id);
             const nav = document.querySelector('[data-settings-nav]');
             const tab = nav.querySelector(`a[href="#${id}"]`);
+            // The underline slides from the old tab to the new one.
+            let glider = nav.querySelector('.settings-nav-glider');
+            if (!glider) { glider = document.createElement('span'); glider.className = 'settings-nav-glider'; glider.setAttribute('aria-hidden', 'true'); nav.append(glider); nav.classList.add('has-glider'); }
+            if (tab) glider.style.cssText = `left:${tab.offsetLeft}px;width:${tab.offsetWidth}px`;
             if (tab) nav.scrollTo({ left: nav.scrollLeft + tab.getBoundingClientRect().left - nav.getBoundingClientRect().left - (nav.clientWidth - tab.offsetWidth) / 2, behavior: 'smooth' }); // only the tab row scrolls sideways
             if (scroll && nav.getBoundingClientRect().top < 0) nav.scrollIntoView({ block: 'start' });
             return true;
         };
         document.body.classList.add('settings-tabbed');
+        // Keep the underline under the open tab when the window is resized.
+        window.addEventListener('resize', () => { const open = sections.find((section) => section.classList.contains('is-shown')); if (open) show(open.id, false); });
         // Opens the tab from the address (#security after a password error), else one that needs attention, else the first.
         const attention = sections.find((section) => section.classList.contains('settings-card-attention'));
         if (!show(location.hash.slice(1), false) && !(attention && show(attention.id, false))) show(sections[0].id, false);

@@ -9,7 +9,7 @@ function logout_dialog(string $name, bool $userPortal): void
 <dialog class="logout-dialog" id="logout-dialog" aria-labelledby="logout-dialog-title" aria-describedby="logout-dialog-text">
     <form method="post" action="/CampusPresense_2.0/logout.php" data-native>
         <input type="hidden" name="_csrf" value="<?php echo e(csrf_token()); ?>">
-        <span class="logout-dialog-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M10 17l5-5-5-5m5 5H3m9-9h6a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-6"/></svg></span>
+        <span class="logout-dialog-brand" aria-hidden="true"><?php echo brand_logo_animated('is-intro'); // draws itself each time the popup opens ?></span>
         <h2 id="logout-dialog-title">Log out?</h2>
         <p id="logout-dialog-text">You're signed in as <strong><?php echo e($name); ?></strong>. You'll need your password to sign back in.</p>
         <?php if ($userPortal): ?><p class="logout-dialog-note">The offline copy of the campus map will also be removed from this device.</p><?php endif; ?>

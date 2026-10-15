@@ -6225,14 +6225,14 @@ body.is-app .verify-banner-link { padding: 6px 10px; font-size: 12px; }
 @media (max-width: 760px) { .occ-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 
 /* ===== Settings (admin) and Profile (user): simpler layout — slim header, tabs on top, one section at a time ===== */
-.settings-page { max-width: 920px; margin-inline: auto; }
+.settings-page { max-width: 1200px; margin-inline: auto; }
 .settings-photo-help { display: none; } /* the photo dialog explains sizes when a photo is chosen */
-body:not(.is-app) .settings-cover { height: 120px; }
+body:not(.is-app) .settings-cover { height: 150px; }
 body:not(.is-app) .settings-hero-body { align-items: center; padding: 0 22px 16px; }
-body:not(.is-app) .settings-avatar { margin-top: -40px; }
-body:not(.is-app) .settings-avatar-image { width: 88px; height: 88px; }
+body:not(.is-app) .settings-avatar { margin-top: -46px; }
+body:not(.is-app) .settings-avatar-image { width: 100px; height: 100px; }
 body:not(.is-app) .settings-identity { padding-top: 10px; }
-body:not(.is-app) .settings-identity h2 { font-size: 20px; }
+body:not(.is-app) .settings-identity h2 { font-size: 22px; }
 body:not(.is-app) .settings-layout { display: block; margin-top: 18px; }
 body:not(.is-app) .settings-nav { position: static; display: flex; gap: 2px; margin: 0 0 16px; padding: 0; overflow-x: auto; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: transparent; scrollbar-width: none; }
 body:not(.is-app) .settings-nav::-webkit-scrollbar { display: none; }
@@ -6249,6 +6249,34 @@ body:not(.is-app) .settings-card { padding: 24px 26px; }
 .settings-label-row .settings-inline-link:hover { text-decoration: underline; }
 .logout-dialog-body { display: grid; justify-items: center; gap: 8px; padding: 26px 24px 22px; text-align: center; }
 .logout-dialog-body .logout-dialog-actions { grid-template-columns: 1fr; }
+
+/* Settings tabs: a sliding underline and a soft fade-in for the section that opens */
+body:not(.is-app) .settings-nav { position: relative; }
+.settings-nav-glider { display: none; }
+body:not(.is-app) .settings-nav.has-glider .settings-nav-glider { position: absolute; bottom: 0; display: block; height: 2px; border-radius: 2px; background: var(--accent); transition: left .28s cubic-bezier(.2, .8, .2, 1), width .28s cubic-bezier(.2, .8, .2, 1); pointer-events: none; }
+body:not(.is-app) .settings-nav.has-glider a[aria-current] { box-shadow: none; }
+body:not(.is-app) .settings-nav a { transition: color .2s ease; }
+body.settings-tabbed .settings-sections > section.is-shown { animation: settings-tab-in .3s cubic-bezier(.2, .8, .2, 1); }
+@keyframes settings-tab-in { from { opacity: 0; transform: translateY(8px); } }
+@media (prefers-reduced-motion: reduce) {
+    .settings-nav-glider { transition: none !important; }
+    body.settings-tabbed .settings-sections > section.is-shown { animation: none; }
+}
+
+/* Log-out popup: the Campus Presense mark on a white tile, drawing itself (quickly) each time the popup opens */
+.logout-dialog-brand { display: grid; width: 68px; height: 68px; margin-bottom: 8px; place-items: center; border-radius: 20px; background: #fff; box-shadow: 0 10px 26px rgba(20, 18, 24, .16), inset 0 0 0 1px rgba(0, 0, 0, .05); animation: logout-brand-in .4s cubic-bezier(.2, .9, .3, 1.2) both; }
+.logout-dialog-brand .brand-logo { width: 46px; height: 46px; }
+.logout-dialog .brand-logo-animated.is-intro .bl-pin { animation-duration: .5s; animation-delay: .1s; }
+.logout-dialog .brand-logo-animated.is-intro .bl-roof { animation-duration: .3s; animation-delay: .45s; }
+.logout-dialog .brand-logo-animated.is-intro .bl-door { animation-duration: .22s; animation-delay: .65s; }
+.logout-dialog .brand-logo-animated.is-intro .bl-post { animation-duration: .15s; animation-delay: .8s; }
+.logout-dialog .brand-logo-animated.is-intro .bl-base { animation-duration: .3s; animation-delay: .85s; }
+@keyframes logout-brand-in { from { opacity: 0; transform: scale(.8); } }
+@media (prefers-reduced-motion: reduce) {
+    .logout-dialog-brand { animation: none; }
+    .logout-dialog .brand-logo-animated path { animation: none !important; stroke-dashoffset: 0; }
+    .logout-dialog .brand-logo-animated .bl-base { transform: none; }
+}
 
 /* ---------- Anti-flash guard: keep at the very end of the file ---------- */
 :root { --cp-icon: auto; }
