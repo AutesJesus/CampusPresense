@@ -116,8 +116,8 @@ $notifications = user_notification_items($conn, $userId, 3);
 $unreadCount = user_unread_notification_count($conn, $userId);
 
 $activeNav = 'home';
-$pageTitle = 'Dashboard | Campus Presense';
-$pageHeading = 'Dashboard';
+$pageTitle = 'Home | Campus Presense';
+$pageHeading = 'Home'; // matches the menu and the app's tab
 require __DIR__ . '/../includes/user_layout_start.php';
 
 $hourNow = (int) date('G');

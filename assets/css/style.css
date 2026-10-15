@@ -6656,60 +6656,60 @@ body.is-app .map-locate { top: 126px; left: 10px; width: 34px; min-height: 34px;
 .dash-kpi-off b { color: #fff; font-size: 22px; font-weight: 800; line-height: 1.1; font-variant-numeric: tabular-nums; }
 .dash-kpi-hero .dash-kpi-off small { color: rgba(255, 255, 255, .78); font-size: 11.5px; white-space: nowrap; }
 
-/* ===== User pages on phones ===== */
+/* ===== User pages on phones (website and app; ":root body" keeps these ahead of the older app rules) ===== */
 /* Profile: the page and form columns follow the screen, never their widest child (that pushed the page sideways). */
 .settings-page, .settings-form { grid-template-columns: minmax(0, 1fr); }
 .settings-page > *, .settings-form > * { min-width: 0; }
 @media (max-width: 760px) {
     /* Profile: smaller tabs that scroll, with a fade at the edge so the rest are discoverable. */
-    body:not(.is-app) .settings-nav { -webkit-mask-image: linear-gradient(90deg, #000 85%, transparent); mask-image: linear-gradient(90deg, #000 85%, transparent); scrollbar-width: none; }
-    body:not(.is-app) .settings-nav::-webkit-scrollbar { display: none; }
-    body:not(.is-app) .settings-nav a { gap: 6px; padding: 10px 10px; font-size: 13.5px; }
-    body:not(.is-app) .settings-nav a svg { width: 16px; height: 16px; }
-    body:not(.is-app) .settings-nav a:last-child { margin-right: 28px; }
+    :root body .settings-nav { -webkit-mask-image: linear-gradient(90deg, #000 85%, transparent); mask-image: linear-gradient(90deg, #000 85%, transparent); scrollbar-width: none; }
+    :root body .settings-nav::-webkit-scrollbar { display: none; }
+    :root body .settings-nav a { gap: 6px; padding: 10px 10px; font-size: 13.5px; }
+    :root body .settings-nav a svg { width: 16px; height: 16px; }
+    :root body .settings-nav a:last-child { margin-right: 28px; }
     /* Profile: the save bar appears once something changed (or right after saving), instead of covering the form. */
-    body:not(.is-app) .settings-savebar:not(.is-dirty):not(.is-ok):not(.is-error) { display: none; }
+    :root body .settings-savebar:not(.is-dirty):not(.is-ok):not(.is-error) { display: none; }
 }
 @media (max-width: 640px) {
     /* History: a styled month box between the arrows. */
-    body:not(.is-app) .history-month-nav { display: flex; gap: 8px; }
-    body:not(.is-app) .history-month-form input[type="month"] { height: 40px; padding: 0 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--text); font-size: 15px; font-weight: 700; text-align: center; }
-    body:not(.is-app) .history-nav-arrow { width: 40px; min-height: 40px; padding: 0; font-size: 20px; }
+    :root body .history-month-nav { display: flex; gap: 8px; }
+    :root body .history-month-form input[type="month"] { height: 40px; padding: 0 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--text); font-size: 15px; font-weight: 700; text-align: center; }
+    :root body .history-nav-arrow { width: 40px; min-height: 40px; padding: 0; font-size: 20px; }
     /* History: a phone calendar of small square days; tapping a day still opens its scans. */
-    body:not(.is-app) .history-calendar-card { padding: 14px 12px; }
-    body:not(.is-app) .history-legend span:has(b.is-entry), body:not(.is-app) .history-legend span:has(b.is-exit) { display: none; }
-    body:not(.is-app) .history-weekdays span { font-size: 11px; }
-    body:not(.is-app) .history-days { gap: 5px; }
-    body:not(.is-app) .history-day, body:not(.is-app) button.history-day { position: relative; display: grid; place-items: center; place-content: center; min-height: 0; aspect-ratio: 1; padding: 0; border-radius: 10px; }
-    body:not(.is-app) .history-day-top { justify-content: center; }
-    body:not(.is-app) .history-day-counts, body:not(.is-app) .history-day-hours, body:not(.is-app) .history-day-io { display: none; }
-    body:not(.is-app) .history-day-num { font-size: 14px; font-weight: 700; }
-    body:not(.is-app) .history-day.is-present .history-day-num::after { display: none; }
-    body:not(.is-app) .history-day.is-present { border-color: color-mix(in srgb, var(--ok) 40%, var(--line)); background: var(--ok-soft); color: var(--ok); }
-    body:not(.is-app) .history-day.is-future { border-color: transparent; background: transparent; }
-    body:not(.is-app) .history-day.is-blank { border: 0; background: transparent; }
-    body:not(.is-app) .history-day.has-alert::after, body:not(.is-app) .history-day.is-missing::after { position: absolute; top: 5px; right: 5px; width: 7px; height: 7px; border-radius: 50%; content: ""; }
-    body:not(.is-app) .history-day.is-missing::after { background: var(--warn); }
-    body:not(.is-app) .history-day.has-alert::after { background: var(--danger); }
-    body:not(.is-app) .history-day.is-today { box-shadow: inset 0 0 0 2px var(--accent); }
+    :root body .history-calendar-card { padding: 14px 12px; }
+    :root body .history-legend span:has(b.is-entry), :root body .history-legend span:has(b.is-exit) { display: none; }
+    :root body .history-weekdays span { font-size: 11px; }
+    :root body .history-days { gap: 5px; }
+    :root body .history-day, :root body button.history-day { position: relative; display: grid; place-items: center; place-content: center; min-height: 0; aspect-ratio: 1; padding: 0; border-radius: 10px; }
+    :root body .history-day-top { justify-content: center; }
+    :root body .history-day-counts, :root body .history-day-hours, :root body .history-day-io { display: none; }
+    :root body .history-day-num { font-size: 14px; font-weight: 700; }
+    :root body .history-day.is-present .history-day-num::after { display: none; }
+    :root body .history-day.is-present { border-color: color-mix(in srgb, var(--ok) 40%, var(--line)); background: var(--ok-soft); color: var(--ok); }
+    :root body .history-day.is-future { border-color: transparent; background: transparent; }
+    :root body .history-day.is-blank { border: 0; background: transparent; }
+    :root body .history-day.has-alert::after, :root body .history-day.is-missing::after { position: absolute; top: 5px; right: 5px; width: 7px; height: 7px; border-radius: 50%; content: ""; }
+    :root body .history-day.is-missing::after { background: var(--warn); }
+    :root body .history-day.has-alert::after { background: var(--danger); }
+    :root body .history-day.is-today { box-shadow: inset 0 0 0 2px var(--accent); }
 }
 @media (max-width: 640px) {
-    body:not(.is-app) .history-day-top { width: auto; }
-    body:not(.is-app) .history-day-num { margin: 0; text-align: center; }
+    :root body .history-day-top { width: auto; }
+    :root body .history-day-num { margin: 0; text-align: center; }
     /* Scan log: type chips in one swipeable row; Week and Order side by side, search below. */
-    body:not(.is-app) .history-chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
-    body:not(.is-app) .history-chips::-webkit-scrollbar { display: none; }
-    body:not(.is-app) .history-chip { flex: none; }
-    body:not(.is-app) .history-filterbar { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; padding: 10px; }
-    body:not(.is-app) .history-filterbar .history-select { min-width: 0; }
-    body:not(.is-app) .history-filterbar .history-select select { width: 100%; min-width: 0; }
-    body:not(.is-app) .history-filterbar .history-select > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; } /* the choices ("All weeks", "Newest first") say it */
-    body:not(.is-app) .history-filterbar .history-select { padding: 0; }
-    body:not(.is-app) .history-filterbar .history-search, body:not(.is-app) .history-filterbar .history-clear { grid-column: 1 / -1; }
+    :root body .history-chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+    :root body .history-chips::-webkit-scrollbar { display: none; }
+    :root body .history-chip { flex: none; }
+    :root body .history-filterbar { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; padding: 10px; }
+    :root body .history-filterbar .history-select { min-width: 0; }
+    :root body .history-filterbar .history-select select { width: 100%; min-width: 0; }
+    :root body .history-filterbar .history-select > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; } /* the choices ("All weeks", "Newest first") say it */
+    :root body .history-filterbar .history-select { padding: 0; }
+    :root body .history-filterbar .history-search, :root body .history-filterbar .history-clear { grid-column: 1 / -1; }
     /* Home: the three shortcuts share one row. */
-    body:not(.is-app) .me-hero-side { width: 100%; align-self: stretch; justify-self: stretch; }
-    body:not(.is-app) .me-actions { display: flex; flex-wrap: nowrap; gap: 8px; width: 100%; align-self: stretch; justify-self: stretch; }
-    body:not(.is-app) .me-actions a { flex: 1 1 0; flex-direction: column; justify-content: center; gap: 4px; min-width: 0; min-height: 58px; padding: 8px 4px; font-size: 12.5px; white-space: nowrap; }
+    :root body .me-hero-side { width: 100%; align-self: stretch; justify-self: stretch; }
+    :root body .me-actions { display: flex; flex-wrap: nowrap; gap: 8px; width: 100%; align-self: stretch; justify-self: stretch; }
+    :root body .me-actions a { flex: 1 1 0; flex-direction: column; justify-content: center; gap: 4px; min-width: 0; min-height: 58px; padding: 8px 4px; font-size: 12.5px; white-space: nowrap; }
 }
 /* ===== Campus map in the phone app: the map fills the screen; key and safety places open as a sheet ===== */
 body:not(.is-app) .map-places-toggle, body:not(.is-app) .campus-sheet-head, body:not(.is-app) .campus-sheet-key, body:not(.is-app) .campus-sheet-scrim { display: none !important; }
@@ -6813,6 +6813,26 @@ body.occ-simulating .occ-stats .history-stat strong { color: var(--warn); }
 .occ-map .leaflet-tile-pane { filter: saturate(.25) brightness(1.06) contrast(.92); }
 body[data-theme="dark"] .occ-map .leaflet-tile-pane { filter: invert(1) hue-rotate(180deg) saturate(.2) brightness(.85) contrast(.9); }
 @media (prefers-color-scheme: dark) { body:not([data-theme="light"]) .occ-map .leaflet-tile-pane { filter: invert(1) hue-rotate(180deg) saturate(.2) brightness(.85) contrast(.9); } }
+
+/* ===== Phone app: tidier page headers ===== */
+/* Notifications: the summary and "Mark all as read" share one row. */
+body.is-app .dashboard-head:has(form [value="mark_all_read"]) { display: flex; flex-direction: row; align-items: center; justify-content: space-between; gap: 10px; text-align: left; }
+body.is-app .dashboard-head:has(form [value="mark_all_read"]) > :first-child { flex: 1; min-width: 0; }
+body.is-app .dashboard-head:has(form [value="mark_all_read"]) .page-subtitle { margin: 0; text-align: left; font-size: 13px; }
+body.is-app .dashboard-head > form:has([value="mark_all_read"]) { flex: none; margin: 0; }
+body.is-app .dashboard-head:has(form [value="mark_all_read"]) .dashboard-head-actions { flex: none; margin: 0; }
+body.is-app .dashboard-head form [value="mark_all_read"] ~ button { min-height: 32px; padding: 0 12px; border-radius: 999px; font-size: 12.5px; }
+/* History: month arrows and box on one compact row. */
+body.is-app .history-month-nav { margin-top: 8px; }
+@media (max-width: 640px) {
+    /* History: the calendar legend wraps under the month name instead of running off the edge. */
+    :root body .history-calendar-card .history-card-head { flex-wrap: wrap; row-gap: 6px; }
+    :root body .history-calendar-card .history-legend { flex: 1 0 100%; flex-wrap: wrap; gap: 4px 12px; }
+    /* Scan log: "Expand all · Collapse all" on its own row under the filters. */
+    :root body .history-filterbar .history-expand { display: flex; grid-column: 1 / -1; align-items: center; gap: 8px; white-space: nowrap; }
+}
+/* Home: the tab bar already has History, Map and Profile, so the shortcut buttons stay hidden in the app. */
+:root body.is-app .me-actions { display: none; }
 
 /* ---------- Anti-flash guard: keep at the very end of the file ---------- */
 :root { --cp-icon: auto; }
