@@ -389,7 +389,7 @@
      * Draws a route on a Leaflet layer group: a green line along the walkways and the start. When no
      * route exists, only the start is shown (plus the nearest mapped path, if any), never a guessed line.
      */
-    function draw(group, result, pane = 'overlayPane') {
+    function draw(group, result, pane = 'overlayPane', { start: showStart = true } = {}) {
         group.clearLayers();
         const start = result.path[0];
         if (result.noRoute) {
@@ -402,7 +402,8 @@
             L.polyline(result.path, { ...style, color: '#ffffff', weight: 11, opacity: 0.95 }).addTo(group);
             L.polyline(result.path, { ...style, color: '#1f8a5b', weight: 6, opacity: 1 }).addTo(group);
         }
-        L.circleMarker(start, { pane, radius: 8, color: '#ffffff', weight: 3, fillColor: '#2f6fd1', fillOpacity: 1 }).bindTooltip('Start').addTo(group);
+        // A live "you are here" dot already marks the start, so callers can leave this one out.
+        if (showStart) L.circleMarker(start, { pane, radius: 8, color: '#ffffff', weight: 3, fillColor: '#2f6fd1', fillOpacity: 1 }).bindTooltip('Start').addTo(group);
         return group;
     }
 
