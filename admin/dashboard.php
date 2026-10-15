@@ -181,15 +181,15 @@ $chartTotalExits = array_sum(array_column($chartDays, 'exit'));
 <section class="dash-kpis" aria-label="Key numbers">
     <a class="dash-kpi dash-kpi-hero" href="scan_history.php">
         <span class="dash-kpi-icon"><?php echo $icon($icons['people']); ?></span>
-        <span class="dash-kpi-label"><span class="live-dot" aria-hidden="true"></span>On campus now</span>
-        <span class="dash-kpi-hero-row">
+        <span class="dash-kpi-hero-main">
+            <span class="dash-kpi-label"><span class="live-dot" aria-hidden="true"></span>On campus now</span>
             <strong data-live-metric="inside"><?php echo $insideCampusCount; ?></strong>
-            <span class="dash-kpi-off" aria-label="Off campus now">
-                <span>Students outside <b data-live-metric="students_outside"><?php echo number_format($presence['studentsOutside']); ?></b></span>
-                <span>Staff outside <b data-live-metric="staff_outside"><?php echo number_format($presence['staffOutside']); ?></b></span>
-            </span>
+            <small>Scanned in and not out yet</small>
         </span>
-        <small>Scanned in and not out yet · <b data-live-metric="outside"><?php echo number_format($presence['outside']); ?></b> off campus in all</small>
+        <span class="dash-kpi-off" aria-label="Off campus now">
+            <span><b data-live-metric="students_outside"><?php echo number_format($presence['studentsOutside']); ?></b><small>Students outside</small></span>
+            <span><b data-live-metric="staff_outside"><?php echo number_format($presence['staffOutside']); ?></b><small>Staff outside</small></span>
+        </span>
     </a>
     <?php foreach ($kpis as [$metric, $label, $path, $value, $change, $tone, $href]): ?>
     <<?php echo $href ? 'a href="' . e($href) . '"' : 'div'; ?> class="dash-kpi <?php echo $tone; ?>">
