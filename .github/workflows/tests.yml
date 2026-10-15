@@ -1,0 +1,57 @@
+# Runs every test suite (tests/*.php) on each push and pull request, against a fresh MariaDB.
+# The suites build their own synthetic data inside rolled-back transactions; nothing here touches the live site.
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  tests:
+    name: PHP ${{ matrix.php }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        # 8.0 = local XAMPP, 8.4 = the Lightsail server.
+        php: ['8.0', '8.4']
+    services:
+      mariadb:
+        image: mariadb:10.11
+        env:
+          MARIADB_ROOT_PASSWORD: ci-only-password
+        ports: ['3306:3306']
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=5s --health-timeout=5s --health-retries=24
+    env:
+      CAMPUSPRESENSE_DB_HOST: 127.0.0.1
+      CAMPUSPRESENSE_DB_USER: root
+      CAMPUSPRESENSE_DB_PASSWORD: ci-only-password
+      CAMPUSPRESENSE_DB_NAME: campus_presense_ci
+      # Test runs never send email (command-line runs keep it in an outbox); these only make email count as set up.
+      CAMPUSPRESENSE_SMTP_HOST: smtp.invalid
+      CAMPUSPRESENSE_SMTP_USER: ci
+      CAMPUSPRESENSE_SMTP_PASSWORD: ci
+      CAMPUSPRESENSE_SMTP_FROM_EMAIL: ci@example.test
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          extensions: mysqli, mbstring, openssl, curl, zlib
+          coverage: none
+
+      - name: Run test suites
+        run: |
+          failed=0
+          for suite in tests/*.php; do
+            echo "::group::$suite"
+            if php "$suite"; then echo "::endgroup::"; else echo "::endgroup::"; echo "::error file=$suite::$suite failed"; failed=$((failed + 1)); fi
+          done
+          echo "$failed suite(s) failed"
+          test "$failed" -eq 0
