@@ -79,6 +79,8 @@ body {
 
 body {
     font-family: "Plus Jakarta Sans", "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
+    /* Plus Jakarta Sans has tall lowercase letters (x-height 0.54); scale all text to the 0.50 the sizes were designed with. */
+    font-size-adjust: 0.5;
     color: var(--text);
     background: var(--page);
     transition: background-color .2s ease, color .2s ease;
