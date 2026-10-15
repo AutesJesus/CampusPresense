@@ -199,3 +199,19 @@ function occupancy_building_input(array $post): array
     if (!$validRing) return [$data, 'Pick the building on the map first.'];
     return [$data, null];
 }
+
+/**
+ * Dashboard headline: who is on campus now (last recognized gate scan is an entry, see alert_on_campus_sql) and
+ * everyone else with an account, split into students and staff. Counts only, never names.
+ */
+function campus_presence_counts(mysqli $conn): array
+{
+    $onCampus = alert_on_campus_sql('u');
+    $row = $conn->query("SELECT COUNT(*) AS total, COALESCE(SUM(u.account_role = 'student'), 0) AS students,
+            COALESCE(SUM({$onCampus}), 0) AS inside, COALESCE(SUM(u.account_role = 'student' AND {$onCampus}), 0) AS students_inside
+        FROM users u WHERE u.deleted_at IS NULL")->fetch_assoc();
+    $inside = (int) $row['inside'];
+    $studentsOut = max(0, (int) $row['students'] - (int) $row['students_inside']);
+    $staffOut = max(0, ((int) $row['total'] - (int) $row['students']) - ($inside - (int) $row['students_inside']));
+    return ['total' => (int) $row['total'], 'inside' => $inside, 'outside' => $studentsOut + $staffOut, 'studentsOutside' => $studentsOut, 'staffOutside' => $staffOut];
+}

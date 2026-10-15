@@ -31,7 +31,8 @@ $metricsQuery->execute();
 $metrics = $metricsQuery->get_result()->fetch_assoc();
 $metricsQuery->close();
 
-$insideCount = (int) $conn->query('SELECT COUNT(*) AS total FROM users u WHERE u.deleted_at IS NULL AND ' . alert_on_campus_sql())->fetch_assoc()['total'];
+$presence = campus_presence_counts($conn);
+$insideCount = $presence['inside'];
 $openReports = (int) $conn->query("SELECT COUNT(*) AS total FROM security_reports WHERE status = 'open'")->fetch_assoc()['total'];
 $directionQuery = $conn->prepare("SELECT COALESCE(SUM(direction = 'entry'), 0) AS entries, COALESCE(SUM(direction = 'exit'), 0) AS exits FROM rfid_scans WHERE result = 'recognized' AND direction IN ('entry', 'exit') AND scanned_at >= ? AND scanned_at < ?");
 $directionQuery->bind_param('ss', $periodStart, $periodEnd);
@@ -50,7 +51,9 @@ echo json_encode([
         'flagged' => (int) $metrics['flagged'],
         'inside' => $insideCount,
         // Everyone else with an account (same "not deleted" rule as the dashboard's people count).
-        'outside' => max(0, (int) $conn->query('SELECT COUNT(*) AS total FROM users WHERE deleted_at IS NULL')->fetch_assoc()['total'] - $insideCount),
+        'outside' => $presence['outside'],
+        'students_outside' => $presence['studentsOutside'],
+        'staff_outside' => $presence['staffOutside'],
         'reports' => $openReports,
         'unique' => (int) $metrics['unique_users'],
         'entries' => (int) $directions['entries'],

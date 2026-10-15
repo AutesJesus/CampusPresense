@@ -8,7 +8,7 @@ if (PHP_SAPI !== 'cli') {
 }
 
 $scenarios = ['gate_entry_on_grounds', 'building_entry_inside', 'building_exit_back_to_grounds', 'gate_exit_leaves_campus', 'old_scans_ignored', 'over_capacity',
-    'drrm_can_view', 'security_cannot_view', 'save_building', 'reader_used_once', 'setup_needs_map_permission', 'live_data', 'roll_call_export', 'off_campus_count'];
+    'drrm_can_view', 'security_cannot_view', 'save_building', 'reader_used_once', 'setup_needs_map_permission', 'live_data', 'roll_call_export', 'off_campus_count', 'dashboard_outside_counts'];
 $scenario = $argv[1] ?? null;
 
 if ($scenario === null) {
@@ -89,6 +89,22 @@ $_POST = [];
 $page = null;
 
 switch ($scenario) {
+    case 'dashboard_outside_counts':
+        $before = campus_presence_counts($conn);
+        $a = $makeUser('a');
+        $makeUser('b');
+        $makeUser('c');
+        $e = $makeUser('e', 'employee');
+        $makeUser('f', 'employee');
+        $scan($a, 'Main Gate', 'entry', 10);
+        $scan($e, 'Main Gate', 'entry', 10);
+        $testCheck = static function () use ($conn, $before): array {
+            $now = campus_presence_counts($conn);
+            return [$now['studentsOutside'] === $before['studentsOutside'] + 2 && $now['staffOutside'] === $before['staffOutside'] + 1
+                && $now['inside'] === $before['inside'] + 2 && $now['inside'] + $now['outside'] === $now['total'],
+                'the dashboard splits who is outside into students and staff, and on + off campus = every account'];
+        };
+        break;
     case 'off_campus_count':
         $before = $snap();
         $a = $makeUser('a');
