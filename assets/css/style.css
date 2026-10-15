@@ -6543,6 +6543,55 @@ body.is-app .hotline-card .hotline-number + .hotline-number { border-top: 1px da
 body.is-app .hotline-card .hotline-card-head small { flex-basis: 100%; }
 body.is-app .hotline-footnote { padding: 0 2px; }
 
+/* ===== Compact density (website): slimmer page header, one tighter gap between sections, less padding ===== */
+body:not(.is-app) .app-content { padding: 20px 24px 32px; }
+body:not(.is-app) .dashboard-head:not(.admin-dash-head), body:not(.is-app) .an-head { margin-bottom: 12px; padding: 9px 12px; border-radius: 13px; box-shadow: none; }
+body:not(.is-app) .page-head-icon { width: 34px; height: 34px; flex-basis: 34px; border-radius: 10px; }
+body:not(.is-app) .page-head-icon .nav-icon { width: 18px; height: 18px; }
+body:not(.is-app) .page-head-intro { gap: 11px; }
+body:not(.is-app) .page-head-intro .page-subtitle, body:not(.is-app) .an-head .page-head-intro > p { font-size: 13.5px; }
+body:not(.is-app) .dashboard-head-actions .btn, body:not(.is-app) .dashboard-head-actions button, body:not(.is-app) .an-head-actions .btn, body:not(.is-app) .an-head-actions button { min-height: 34px; padding-block: 0; font-size: 13px; }
+body:not(.is-app) .admin-dash-head { margin-bottom: 12px; }
+body:not(.is-app) .card { padding: 16px 18px; }
+body:not(.is-app) .dash-card.card, body:not(.is-app) .history-log-card.card { padding: 16px 18px; }
+body:not(.is-app) .history-stats, body:not(.is-app) .dash-kpis { gap: 10px; margin-bottom: 12px; }
+body:not(.is-app) .history-overview, body:not(.is-app) .dash-grid, body:not(.is-app) .me-grid, body:not(.is-app) .occ-layout { gap: 12px; margin-bottom: 12px; }
+body:not(.is-app) .an-section { margin-bottom: 16px; }
+body:not(.is-app) .an-grid { gap: 10px; }
+body:not(.is-app) .settings-sections { gap: 12px; }
+body:not(.is-app) .settings-layout { margin-top: 12px; }
+body:not(.is-app) .settings-nav { margin-bottom: 12px; }
+body:not(.is-app) .notice-group + .notice-group { margin-top: 14px; }
+
+body:not(.is-app) .history-day, body:not(.is-app) button.history-day { min-height: 66px; }
+body:not(.is-app) .history-days { gap: 6px; }
+
+/* ===== Emergency hotlines (website): a list — one row per contact, numbers in columns ===== */
+body:not(.is-app) .hotline-grid, body:not(.is-app) .hotline-pinned { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; overflow: hidden; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+body:not(.is-app) .hotline-pinned { margin-bottom: 12px; }
+body:not(.is-app) .hotline-grid .hotline-card, body:not(.is-app) .hotline-pinned .hotline-card, body:not(.is-app) .hotline-directory .hotline-card { display: grid; grid-template-columns: minmax(220px, 1.25fr) minmax(0, 1fr) minmax(0, 1fr); align-items: center; gap: 14px; margin-bottom: -1px; padding: 10px 14px 10px 16px; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: transparent; box-shadow: inset 3px 0 0 var(--hotline, var(--accent)); }
+body:not(.is-app) .hotline-grid .hotline-card:hover, body:not(.is-app) .hotline-pinned .hotline-card:hover { background: var(--surface-soft); }
+body:not(.is-app) .hotline-grid .hotline-card[hidden] { display: none; }
+body:not(.is-app) .hotline-card .hotline-card-head { min-width: 0; }
+body:not(.is-app) .hotline-card .hotline-card-head small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+body:not(.is-app) .hotline-card .hotline-number, body:not(.is-app) .hotline-directory .hotline-number { grid-template-columns: minmax(0, 1fr) auto; gap: 8px; padding: 0; border-radius: 0; background: transparent; }
+body:not(.is-app) .hotline-card .hotline-digits, body:not(.is-app) .hotline-number.is-large .hotline-digits { font-size: 15px; }
+body:not(.is-app) .hotline-card .hotline-digits small { font-size: 9.5px; }
+body:not(.is-app) .hotline-card.is-pinned { box-shadow: inset 3px 0 0 var(--hotline, var(--accent)); }
+body:not(.is-app) .hotline-pinned .hotline-card, body:not(.is-app) .hotline-pinned .hotline-card.is-pinned { border: 0; border-radius: 0; }
+body:not(.is-app) .hotline-card.is-pinned::before { display: none; }
+body:not(.is-app) .hotline-pinned .hotline-card.is-pinned { background: transparent; }
+body:not(.is-app) .hotline-pinned .hotline-card.is-pinned:hover { background: var(--surface-soft); }
+body:not(.is-app) .hotline-card .hotline-number, body:not(.is-app) .hotline-directory .hotline-number { grid-template-columns: 148px auto; justify-content: start; }
+body:not(.is-app) .dashboard-head-actions [data-copy] { white-space: nowrap; }
+@media (max-width: 1100px) {
+    body:not(.is-app) .hotline-grid .hotline-card, body:not(.is-app) .hotline-pinned .hotline-card, body:not(.is-app) .hotline-directory .hotline-card { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+    body:not(.is-app) .hotline-card .hotline-card-head { grid-column: 1 / -1; }
+}
+@media (max-width: 640px) {
+    body:not(.is-app) .hotline-grid .hotline-card, body:not(.is-app) .hotline-pinned .hotline-card, body:not(.is-app) .hotline-directory .hotline-card { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+}
+
 /* ---------- Anti-flash guard: keep at the very end of the file ---------- */
 :root { --cp-icon: auto; }
 body { opacity: 1; animation: none; }
