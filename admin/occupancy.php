@@ -154,6 +154,17 @@ $svg = static fn(string $paths): string => '<svg viewBox="0 0 24 24" aria-hidden
         <div class="occ-map-stage">
             <div id="occ-map" class="campus-map geo-map occ-map" role="application" aria-label="Building occupancy map"></div>
             <button type="button" class="occ-map-btn occ-fit" data-occ-fit title="Show the whole campus"><?php echo $svg('<path d="M3 10.5 12 4l9 6.5"/><path d="M5.5 9v10h13V9M10 19v-5h4v5"/>'); ?><span>Campus</span></button>
+            <div class="occ-base" data-occ-base>
+                <button type="button" class="occ-map-btn" data-occ-base-toggle aria-expanded="false" aria-controls="occ-base-panel" title="Background map"><?php echo $svg('<path d="m12 3 9 5-9 5-9-5 9-5Z"/><path d="m3 13 9 5 9-5"/>'); ?><span>Layers</span></button>
+                <div class="occ-base-panel" id="occ-base-panel" data-occ-base-panel hidden>
+                    <strong>Background map</strong>
+                    <div class="occ-base-options" role="radiogroup" aria-label="Background map">
+                        <?php foreach (['soft' => 'Soft', 'standard' => 'Standard', 'dark' => 'Dark', 'satellite' => 'Satellite'] as $key => $label): ?>
+                        <label><input type="radio" name="occ_base" value="<?php echo $key; ?>"><span class="occ-base-swatch is-<?php echo $key; ?>" aria-hidden="true"></span><span><?php echo $label; ?></span></label>
+                        <?php endforeach; ?>
+                    </div>
+                </div>
+            </div>
             <!-- Heat map settings, shown in the Heat map view. -->
             <div class="occ-heat-tools" data-occ-heat-tools hidden>
                 <button type="button" class="occ-map-btn" data-occ-heat-toggle aria-expanded="false" aria-controls="occ-heat-panel"><?php echo $svg('<path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/>'); ?><span>Heat settings</span></button>
@@ -317,6 +328,9 @@ $svg = static fn(string $paths): string => '<svg viewBox="0 0 24 24" aria-hidden
     // Where each building's count label was dragged to (this browser only), by building id.
     let labelSpots = {};
     try { labelSpots = JSON.parse(localStorage.getItem('occ-label-spots') || '{}') || {}; } catch (_) { /* storage blocked or bad data */ }
+    const insidePolygon = (polygon, lat, lng) => { const ring = polygon.coordinates[0]; let hit = false; for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) { const [xi, yi] = ring[i], [xj, yj] = ring[j]; if ((yi > lat) !== (yj > lat) && lng < (xj - xi) * (lat - yi) / (yj - yi) + xi) hit = !hit; } return hit; };
+    // A building's spot: where its label was dragged (if still inside the building), else its middle.
+    const buildingSpot = (b) => { const spot = labelSpots[b.id]; return spot && insidePolygon(b.polygon, spot[0], spot[1]) ? spot : centroid(b.polygon); };
     const saveLabelSpots = () => { try { localStorage.setItem('occ-label-spots', JSON.stringify(labelSpots)); } catch (_) { /* storage blocked */ } };
     // Simulation: made-up counts (only in this browser). realSnapshot holds the live data meanwhile.
     let simulating = false, realSnapshot = null, simCounts = {}, simGrounds = 0;
@@ -324,7 +338,20 @@ $svg = static fn(string $paths): string => '<svg viewBox="0 0 24 24" aria-hidden
         // A quiet base map (OpenStreetMap, toned down in CSS: .occ-map .leaflet-tile-pane), so building colours and the heat glow stand out.
         const theme = document.body.dataset.theme;
         const darkMap = theme === 'dark' || (theme !== 'light' && window.matchMedia('(prefers-color-scheme: dark)').matches);
-        L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 20, maxNativeZoom: 19, attribution: '&copy; OpenStreetMap contributors' }).addTo(map);
+        // Background maps (Layers button): OpenStreetMap shown soft, standard or dark (CSS filters, see
+        // .occ-map.base-*), or Esri satellite imagery. Remembered in this browser.
+        const osmTiles = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 20, maxNativeZoom: 19, attribution: '&copy; OpenStreetMap contributors' });
+        const satelliteTiles = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 20, maxNativeZoom: 19, attribution: 'Imagery &copy; Esri, Maxar, Earthstar Geographics' });
+        window.campusOccBase = (name) => {
+            const base = ['soft', 'standard', 'dark', 'satellite'].includes(name) ? name : 'soft';
+            ['soft', 'standard', 'dark', 'satellite'].forEach((key) => mapBox.classList.toggle(`base-${key}`, key === base));
+            if (base === 'satellite') { map.removeLayer(osmTiles); satelliteTiles.addTo(map); } else { map.removeLayer(satelliteTiles); osmTiles.addTo(map); }
+            try { localStorage.setItem('occ-basemap', base); } catch (_) { /* storage blocked */ }
+            document.querySelectorAll('input[name="occ_base"]').forEach((radio) => { radio.checked = radio.value === base; });
+        };
+        let savedBase = 'soft';
+        try { savedBase = localStorage.getItem('occ-basemap') || 'soft'; } catch (_) { /* storage blocked */ }
+        window.campusOccBase(savedBase);
         if (fence) {
             // Dim everything outside the campus fence.
             const rings = (fence.type === 'MultiPolygon' ? fence.coordinates.map((polygon) => polygon[0]) : [fence.coordinates[0]]).map((ring) => ring.map(([lng, lat]) => [lat, lng]));
@@ -365,7 +392,7 @@ $svg = static fn(string $paths): string => '<svg viewBox="0 0 24 24" aria-hidden
             buildings.forEach((b) => {
                 const weight = (snapshot.byBuilding[b.id] || 0) / busiest;
                 if (!weight || weight * 100 < heatPrefs.threshold) return;
-                (heatPrefs.spread ? spreadPoints(b.polygon, radius * 0.8) : [centroid(b.polygon)]).forEach(([lat, lng]) => points.push([lat, lng, weight]));
+                (heatPrefs.spread ? spreadPoints(b.polygon, radius * 0.8) : [buildingSpot(b)]).forEach(([lat, lng]) => points.push([lat, lng, weight]));
             });
             // maxZoom = the current zoom: full strength at every zoom (the layer is redrawn on zoom anyway).
             heatLayer = L.heatLayer(points, { radius, blur: Math.round(radius * 0.62), max: 1, minOpacity: 0.3, maxZoom: zoom, gradient: HEAT_STYLES[heatPrefs.style].stops }).addTo(map);
@@ -388,26 +415,24 @@ $svg = static fn(string $paths): string => '<svg viewBox="0 0 24 24" aria-hidden
             layer.on('click', () => setupMode ? openSetup(building) : focusBuilding(building.id));
             layer.addTo(buildingLayer);
             if (heat && heatPrefs.hideLabels) return;
-            // The count label can be dragged off the building (remembered in this browser; double-click puts it back).
-            const home = centroid(building.polygon);
-            const moved = labelSpots[building.id];
-            const leader = L.polyline(moved ? [home, moved] : [home, home], { color: heat ? '#2a292e' : color, weight: 1.5, opacity: moved ? 0.7 : 0, dashArray: '3 4', interactive: false }).addTo(buildingLayer);
-            const tag = L.marker(moved || home, { draggable: !setupMode, keyboard: false, title: 'Drag to move · double-click to put back', zIndexOffset: 500,
+            // The building's spot (its count label, and the centre of its heat glow) can be dragged anywhere inside
+            // the building, e.g. to where people actually gather. Remembered in this browser; double-click puts it back.
+            const tag = L.marker(buildingSpot(building), { draggable: !setupMode, keyboard: false, title: 'Drag to move within the building · double-click to put back', zIndexOffset: 500,
                 icon: L.divIcon({ className: 'occ-label', html: `<span style="--c:${heat ? '#2a292e' : color}">${count}</span>`, iconSize: null }) }).addTo(buildingLayer);
-            tag.on('drag', () => { leader.setLatLngs([home, tag.getLatLng()]); leader.setStyle({ opacity: 0.7 }); });
-            // A click with a slightly moving mouse is not a drag: under 10 px, the label stays where it was.
-            let dragFrom = null;
-            tag.on('dragstart', () => { dragFrom = tag.getLatLng(); });
+            let dragFrom = null, lastInside = null;
+            tag.on('dragstart', () => { dragFrom = lastInside = tag.getLatLng(); });
+            // It can't leave the building: past the outline it stops at the last spot inside.
+            tag.on('drag', () => {
+                const { lat, lng } = tag.getLatLng();
+                if (insidePolygon(building.polygon, lat, lng)) lastInside = tag.getLatLng(); else tag.setLatLng(lastInside);
+            });
             tag.on('dragend', () => {
-                if (dragFrom && map.latLngToContainerPoint(dragFrom).distanceTo(map.latLngToContainerPoint(tag.getLatLng())) < 10) {
-                    tag.setLatLng(dragFrom);
-                    leader.setLatLngs([home, dragFrom]);
-                    if (!moved) leader.setStyle({ opacity: 0 });
-                    return;
-                }
+                // A click with a slightly moving mouse is not a drag: under 10 px, the spot stays where it was.
+                if (dragFrom && map.latLngToContainerPoint(dragFrom).distanceTo(map.latLngToContainerPoint(tag.getLatLng())) < 10) { tag.setLatLng(dragFrom); return; }
                 const { lat, lng } = tag.getLatLng();
                 labelSpots[building.id] = [lat, lng];
                 saveLabelSpots();
+                if (view === 'heat') drawMap(); // the glow moves with it
             });
             tag.on('dblclick', (event) => { L.DomEvent.stop(event.originalEvent); delete labelSpots[building.id]; saveLabelSpots(); drawMap(); });
             tag.on('click', () => setupMode ? openSetup(building) : focusBuilding(building.id));
@@ -671,6 +696,14 @@ $svg = static fn(string $paths): string => '<svg viewBox="0 0 24 24" aria-hidden
     document.addEventListener('click', (event) => { if (!heatPanel.hidden && !heatTools.contains(event.target)) showHeatPanel(false); });
     if (window.L) L.DomEvent.disableClickPropagation(heatTools);
     syncHeatControls();
+    // Layers: pick the background map.
+    const baseBox = $('[data-occ-base]'), basePanel = $('[data-occ-base-panel]'), baseToggle = $('[data-occ-base-toggle]');
+    const showBase = (open) => { basePanel.hidden = !open; baseToggle.setAttribute('aria-expanded', String(open)); };
+    baseBox.hidden = !map;
+    if (map) L.DomEvent.disableClickPropagation(baseBox);
+    baseToggle.addEventListener('click', () => showBase(basePanel.hidden));
+    basePanel.addEventListener('change', (event) => { if (event.target.name === 'occ_base') { window.campusOccBase(event.target.value); showBase(false); } });
+    document.addEventListener('click', (event) => { if (!basePanel.hidden && !baseBox.contains(event.target)) showBase(false); });
     // "Campus" button: back to the whole campus.
     const fitButton = $('[data-occ-fit]');
     fitButton.hidden = !map;
