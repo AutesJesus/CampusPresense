@@ -130,21 +130,27 @@ $svg = static fn(string $paths): string => '<svg viewBox="0 0 24 24" aria-hidden
                 <label><input type="radio" name="occ_view" value="heat"><span>Heat map</span></label>
             </div>
         </div>
-        <!-- Simulation: made-up numbers to try the map and heat map. Only in this browser; nothing is saved. -->
-        <div class="occ-sim" data-occ-sim hidden>
-            <div class="occ-sim-head">
+        <!-- Simulation: a floating window with made-up numbers to try the map and heat map. Only in this browser; nothing is saved. -->
+        <section class="occ-sim" data-occ-sim role="dialog" aria-modal="false" aria-labelledby="occ-sim-title" hidden>
+            <header class="occ-sim-bar" data-occ-sim-drag title="Drag to move">
                 <span class="occ-sim-badge">Simulation</span>
-                <p>Made-up numbers to test the map. Nothing is saved and nobody is notified; live updates are paused until you stop.</p>
-                <button type="button" class="btn-outline btn-sm" data-occ-sim-stop>Stop simulation</button>
+                <strong id="occ-sim-title">Test crowds</strong>
+                <span class="occ-sim-total" data-occ-sim-total></span>
+                <button type="button" class="occ-sim-win" data-occ-sim-hide aria-expanded="true" aria-controls="occ-sim-body" title="Hide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h12"/></svg><span class="visually-hidden">Hide</span></button>
+                <button type="button" class="occ-sim-win is-close" data-occ-sim-stop title="Stop simulation"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg><span class="visually-hidden">Stop simulation</span></button>
+            </header>
+            <div class="occ-sim-body" id="occ-sim-body">
+                <p class="occ-sim-note">Made-up numbers to test the map. Nothing is saved and nobody is notified; live updates are paused until you stop.</p>
+                <div class="occ-sim-presets" role="group" aria-label="Quick crowds">
+                    <button type="button" class="btn-outline btn-sm" data-sim-preset="random">Random crowd</button>
+                    <button type="button" class="btn-outline btn-sm" data-sim-preset="busy">Near capacity</button>
+                    <button type="button" class="btn-outline btn-sm" data-sim-preset="over">Over capacity</button>
+                    <button type="button" class="btn-outline btn-sm" data-sim-preset="empty">Empty</button>
+                </div>
+                <div class="occ-sim-rows" data-occ-sim-rows></div>
+                <footer class="occ-sim-foot"><button type="button" class="btn-outline btn-sm" data-occ-sim-stop>Stop simulation</button></footer>
             </div>
-            <div class="occ-sim-presets" role="group" aria-label="Quick crowds">
-                <button type="button" class="btn-outline btn-sm" data-sim-preset="random">Random crowd</button>
-                <button type="button" class="btn-outline btn-sm" data-sim-preset="busy">Near capacity</button>
-                <button type="button" class="btn-outline btn-sm" data-sim-preset="over">Over capacity</button>
-                <button type="button" class="btn-outline btn-sm" data-sim-preset="empty">Empty</button>
-            </div>
-            <div class="occ-sim-rows" data-occ-sim-rows></div>
-        </div>
+        </section>
         <div class="occ-map-stage">
             <div id="occ-map" class="campus-map geo-map occ-map" role="application" aria-label="Building occupancy map"></div>
             <button type="button" class="occ-map-btn occ-fit" data-occ-fit title="Show the whole campus"><?php echo $svg('<path d="M3 10.5 12 4l9 6.5"/><path d="M5.5 9v10h13V9M10 19v-5h4v5"/>'); ?><span>Campus</span></button>
@@ -159,10 +165,10 @@ $svg = static fn(string $paths): string => '<svg viewBox="0 0 24 24" aria-hidden
                         <?php endforeach; ?>
                     </fieldset>
                     <label class="occ-heat-range"><span>Radius <b data-heat-out="radius"></b></span><input type="range" min="10" max="100" step="2" data-heat="radius"></label>
-                    <label class="occ-heat-check"><input type="checkbox" data-heat="autoRadius"><span>Grow with zoom <small>Keeps each glow the same size on the ground</small></span></label>
+                    <label class="occ-heat-check"><input type="checkbox" data-heat="autoRadius"><span>Grow with zoom <small>Glows get bigger as you zoom in</small></span></label>
                     <label class="occ-heat-range"><span>Opacity <b data-heat-out="opacity"></b></span><input type="range" min="20" max="100" step="5" data-heat="opacity"></label>
                     <label class="occ-heat-range"><span>Intensity threshold <b data-heat-out="threshold"></b></span><input type="range" min="0" max="90" step="5" data-heat="threshold"><small>Hides buildings quieter than this share of the busiest one</small></label>
-                    <label class="occ-heat-check"><input type="checkbox" data-heat="spread"><span>Spread over each building</span></label>
+                    <label class="occ-heat-check"><input type="checkbox" data-heat="spread"><span>Spread over each building <small>Follows building shapes; nearby busy buildings can merge</small></span></label>
                     <label class="occ-heat-check"><input type="checkbox" data-heat="hideLabels"><span>Hide building numbers</span></label>
                     <label class="occ-heat-check"><input type="checkbox" data-heat="hideOutlines"><span>Hide building outlines</span></label>
                     <button type="button" class="btn-outline btn-sm" data-occ-heat-reset>Reset to default</button>
@@ -243,7 +249,7 @@ $svg = static fn(string $paths): string => '<svg viewBox="0 0 24 24" aria-hidden
 <?php endif; ?>
 
 <script src="../assets/vendor/leaflet/leaflet.js"></script>
-<script src="../assets/vendor/leaflet-heat/leaflet-heat.js"></script>
+<script src="../assets/vendor/leaflet-heat/leaflet-heat.js?v=<?php echo (int) filemtime(__DIR__ . '/../assets/vendor/leaflet-heat/leaflet-heat.js'); ?>"></script>
 <script>
 (() => {
     const mapBox = document.getElementById('occ-map');
@@ -289,12 +295,13 @@ $svg = static fn(string $paths): string => '<svg viewBox="0 0 24 24" aria-hidden
         thermal: { label: 'Blue to red', stops: { 0.2: '#2c7bb6', 0.45: '#00a6ca', 0.65: '#f9d057', 0.85: '#f29e2e', 1: '#d7191c' } },
         single: { label: 'Single colour', stops: { 0: '#dc2626', 1: '#dc2626' } },
     };
-    const HEAT_DEFAULTS = { style: 'classic', radius: 40, autoRadius: true, opacity: 80, threshold: 0, spread: true, hideLabels: false, hideOutlines: false };
+    // Defaults match the original look: one glow per building, sized by zoom (spreading over buildings is opt-in; it merges busy campuses into one blob).
+    const HEAT_DEFAULTS = { style: 'thermal', radius: 42, autoRadius: true, opacity: 85, threshold: 0, spread: false, hideLabels: false, hideOutlines: false };
     let heatPrefs = { ...HEAT_DEFAULTS };
-    try { heatPrefs = { ...HEAT_DEFAULTS, ...JSON.parse(localStorage.getItem('occ-heat') || '{}') }; } catch (_) { /* storage blocked or bad data */ }
+    try { heatPrefs = { ...HEAT_DEFAULTS, ...JSON.parse(localStorage.getItem('occ-heat-2') || '{}') }; } catch (_) { /* storage blocked or bad data */ }
     if (!HEAT_STYLES[heatPrefs.style]) heatPrefs.style = HEAT_DEFAULTS.style;
     // Glow size in screen pixels; "grow with zoom" keeps it the same size on the ground (set at zoom 17).
-    const heatRadius = () => heatPrefs.autoRadius && map ? Math.round(Math.max(8, Math.min(140, heatPrefs.radius * Math.pow(2, map.getZoom() - 17)))) : heatPrefs.radius;
+    const heatRadius = () => heatPrefs.autoRadius && map ? Math.round(Math.max(18, Math.min(70, (map.getZoom() - 14) * 14)) * heatPrefs.radius / 42) : heatPrefs.radius;
     // Points across a building's outline, about one glow apart, so the heat takes the building's shape.
     function spreadPoints(polygon, spacing) {
         const ring = polygon.coordinates[0].map(([lng, lat]) => map.latLngToLayerPoint([lat, lng]));
@@ -347,7 +354,7 @@ $svg = static fn(string $paths): string => '<svg viewBox="0 0 24 24" aria-hidden
                 (heatPrefs.spread ? spreadPoints(b.polygon, radius * 0.8) : [centroid(b.polygon)]).forEach(([lat, lng]) => points.push([lat, lng, weight]));
             });
             // maxZoom = the current zoom: full strength at every zoom (the layer is redrawn on zoom anyway).
-            heatLayer = L.heatLayer(points, { radius, blur: Math.round(radius * 0.75), max: 1, minOpacity: 0.25, maxZoom: zoom, gradient: HEAT_STYLES[heatPrefs.style].stops }).addTo(map);
+            heatLayer = L.heatLayer(points, { radius, blur: Math.round(radius * 0.62), max: 1, minOpacity: 0.3, maxZoom: zoom, gradient: HEAT_STYLES[heatPrefs.style].stops }).addTo(map);
             if (heatLayer._canvas) heatLayer._canvas.style.opacity = heatPrefs.opacity / 100;
         }
         osmBuildings.forEach((item) => {
@@ -614,13 +621,13 @@ $svg = static fn(string $paths): string => '<svg viewBox="0 0 24 24" aria-hidden
         const key = event.target.dataset.heat;
         if (!key) return;
         heatPrefs[key] = event.target.type === 'checkbox' ? event.target.checked : event.target.type === 'radio' ? event.target.value : Number(event.target.value);
-        try { localStorage.setItem('occ-heat', JSON.stringify(heatPrefs)); } catch (_) { /* storage blocked */ }
+        try { localStorage.setItem('occ-heat-2', JSON.stringify(heatPrefs)); } catch (_) { /* storage blocked */ }
         syncHeatControls();
         drawMap();
     });
     $('[data-occ-heat-reset]').addEventListener('click', () => {
         heatPrefs = { ...HEAT_DEFAULTS };
-        try { localStorage.removeItem('occ-heat'); } catch (_) { /* storage blocked */ }
+        try { localStorage.removeItem('occ-heat-2'); } catch (_) { /* storage blocked */ }
         syncHeatControls();
         drawMap();
     });
@@ -651,7 +658,7 @@ $svg = static fn(string $paths): string => '<svg viewBox="0 0 24 24" aria-hidden
         return { ...realSnapshot, byBuilding, inBuildings, grounds: simGrounds, total: inBuildings + simGrounds,
             overCapacity: buildings.filter((b) => b.capacity && byBuilding[b.id] > b.capacity).length, people: [], phones: 0 };
     }
-    function applySim() { snapshot = simSnapshot(); renderAll(); }
+    function applySim() { snapshot = simSnapshot(); renderAll(); $('[data-occ-sim-total]').textContent = `${snapshot.total} people`; }
     function renderSimRows() {
         const row = (key, name, note, value, max) => `<label class="occ-sim-row"><span class="occ-sim-name"><strong>${esc(name)}</strong><small>${esc(note)}</small></span>
             <input type="range" min="0" max="${max}" value="${value}" data-sim-key="${key}" aria-label="${esc(name)} people">
@@ -690,6 +697,7 @@ $svg = static fn(string $paths): string => '<svg viewBox="0 0 24 24" aria-hidden
         simPanel.hidden = !on;
         document.body.classList.toggle('occ-simulating', on);
         if (on) {
+            foldSim(false);
             if (setupMode && setupButton) setupButton.click(); // one mode at a time
             realSnapshot = snapshot;
             simCounts = Object.fromEntries(buildings.map((b) => [b.id, realSnapshot.byBuilding[b.id] || 0]));
@@ -706,7 +714,34 @@ $svg = static fn(string $paths): string => '<svg viewBox="0 0 24 24" aria-hidden
         }
     }
     simButton.addEventListener('click', () => setSimulating(!simulating));
-    $('[data-occ-sim-stop]').addEventListener('click', () => setSimulating(false));
+    document.querySelectorAll('[data-occ-sim-stop]').forEach((button) => button.addEventListener('click', () => setSimulating(false)));
+
+    // The window: Hide folds it to its title bar (the simulation keeps running), and it can be dragged by the bar.
+    const simHide = $('[data-occ-sim-hide]');
+    function foldSim(folded) {
+        simPanel.classList.toggle('is-folded', folded);
+        simHide.setAttribute('aria-expanded', String(!folded));
+        simHide.title = folded ? 'Show' : 'Hide';
+        simHide.querySelector('.visually-hidden').textContent = folded ? 'Show' : 'Hide';
+        simHide.querySelector('path').setAttribute('d', folded ? 'M6 15l6-6 6 6' : 'M6 12h12');
+    }
+    simHide.addEventListener('click', () => foldSim(!simPanel.classList.contains('is-folded')));
+    const simBar = $('[data-occ-sim-drag]');
+    simBar.addEventListener('dblclick', (event) => { if (!event.target.closest('button')) foldSim(!simPanel.classList.contains('is-folded')); });
+    simBar.addEventListener('pointerdown', (event) => {
+        if (event.button !== 0 || event.target.closest('button')) return;
+        const box = simPanel.getBoundingClientRect(), dx = event.clientX - box.left, dy = event.clientY - box.top;
+        simBar.setPointerCapture(event.pointerId);
+        const move = (e) => {
+            const left = Math.min(Math.max(8, e.clientX - dx), window.innerWidth - box.width - 8);
+            const top = Math.min(Math.max(8, e.clientY - dy), window.innerHeight - 48);
+            Object.assign(simPanel.style, { left: `${left}px`, top: `${top}px`, right: 'auto', bottom: 'auto' });
+        };
+        const up = () => { simBar.removeEventListener('pointermove', move); simBar.removeEventListener('pointerup', up); simBar.removeEventListener('pointercancel', up); };
+        simBar.addEventListener('pointermove', move);
+        simBar.addEventListener('pointerup', up);
+        simBar.addEventListener('pointercancel', up);
+    });
     if (setupButton) setupButton.addEventListener('click', () => { if (setupMode && simulating) setSimulating(false); });
 
     renderAll();

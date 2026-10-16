@@ -6811,6 +6811,7 @@ body.occ-simulating .occ-stats .history-stat strong { color: var(--warn); }
 
 /* Occupancy map: a calm, low-colour base map (light), a dimmed inverted one in dark mode. */
 .occ-map .leaflet-tile-pane { filter: saturate(.25) brightness(1.06) contrast(.92); }
+.occ-map .leaflet-tile-container img.leaflet-tile { width: 256.5px !important; height: 256.5px !important; } /* hides hairline seams the filter shows between tiles */
 body[data-theme="dark"] .occ-map .leaflet-tile-pane { filter: invert(1) hue-rotate(180deg) saturate(.2) brightness(.85) contrast(.9); }
 @media (prefers-color-scheme: dark) { body:not([data-theme="light"]) .occ-map .leaflet-tile-pane { filter: invert(1) hue-rotate(180deg) saturate(.2) brightness(.85) contrast(.9); } }
 
@@ -6833,6 +6834,25 @@ body.is-app .history-month-nav { margin-top: 8px; }
 }
 /* Home: the tab bar already has History, Map and Profile, so the shortcut buttons stay hidden in the app. */
 :root body.is-app .me-actions { display: none; }
+
+/* ===== Occupancy simulation: a floating window (drag by the title bar, Hide folds it to the bar) ===== */
+.occ-sim { position: fixed; right: 24px; bottom: 24px; z-index: 1200; display: flex; width: min(420px, calc(100vw - 32px)); max-height: min(560px, calc(100vh - 120px)); flex-direction: column; gap: 0; padding: 0; overflow: hidden; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); box-shadow: 0 24px 60px rgba(20, 18, 24, .3); }
+.occ-sim[hidden] { display: none; }
+.occ-sim-bar { display: flex; align-items: center; gap: 8px; padding: 8px 8px 8px 12px; border-bottom: 1px solid var(--line); background: color-mix(in srgb, var(--warn) 9%, var(--surface)); cursor: grab; touch-action: none; user-select: none; }
+.occ-sim-bar:active { cursor: grabbing; }
+.occ-sim-bar strong { font-size: 13.5px; }
+.occ-sim-total { flex: 1; color: var(--muted); font-size: 12px; font-weight: 600; text-align: right; }
+.occ-sim-win, button.occ-sim-win { display: grid; width: 30px; min-height: 30px; height: 30px; place-items: center; padding: 0; border: 0; border-radius: 8px; background: transparent; box-shadow: none; color: var(--muted); cursor: pointer; }
+.occ-sim-win:hover { background: var(--surface-soft); color: var(--text); }
+.occ-sim-win.is-close:hover { background: var(--danger); color: #fff; }
+.occ-sim-win svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.occ-sim-body { display: grid; gap: 10px; min-height: 0; padding: 12px 14px 14px; overflow-y: auto; }
+.occ-sim.is-folded .occ-sim-body { display: none; }
+.occ-sim.is-folded .occ-sim-bar { border-bottom: 0; }
+.occ-sim-note { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.45; }
+.occ-sim .occ-sim-rows { grid-template-columns: minmax(0, 1fr); max-height: none; overflow: visible; }
+.occ-sim-foot { display: flex; justify-content: flex-end; padding-top: 4px; border-top: 1px solid var(--line); }
+@media (max-width: 640px) { .occ-sim { right: 16px; bottom: 16px; } }
 
 /* ---------- Anti-flash guard: keep at the very end of the file ---------- */
 :root { --cp-icon: auto; }
