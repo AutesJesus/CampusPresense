@@ -73,6 +73,10 @@ try {
     if (!isset($adminColumns['ui_theme'])) {
         $conn->query("ALTER TABLE admins ADD COLUMN ui_theme VARCHAR(10) NOT NULL DEFAULT 'light'");
     }
+    // Two-step sign-in: a code emailed after the password (admin/verify_login.php).
+    if (!isset($adminColumns['email_2fa_enabled'])) {
+        $conn->query('ALTER TABLE admins ADD COLUMN email_2fa_enabled TINYINT(1) NOT NULL DEFAULT 0');
+    }
     $mustChangePasswordColumnWasAdded = !isset($adminColumns['must_change_password']);
     if ($mustChangePasswordColumnWasAdded) {
         $conn->query('ALTER TABLE admins ADD COLUMN must_change_password TINYINT(1) NOT NULL DEFAULT 0');
@@ -284,6 +288,18 @@ try {
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
         INDEX idx_user_email_challenge (user_id, purpose, created_at),
         CONSTRAINT fk_user_email_challenge_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+    ) ENGINE=InnoDB");
+    // The same for staff accounts: sign-in codes and the code that confirms turning two-step sign-in on.
+    $conn->query("CREATE TABLE IF NOT EXISTS admin_email_challenges (
+        id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+        admin_id INT UNSIGNED NOT NULL,
+        purpose VARCHAR(24) NOT NULL,
+        code_hash VARCHAR(255) NOT NULL,
+        attempts TINYINT UNSIGNED NOT NULL DEFAULT 0,
+        expires_at DATETIME NOT NULL,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        INDEX idx_admin_email_challenge (admin_id, purpose, created_at),
+        CONSTRAINT fk_admin_email_challenge_admin FOREIGN KEY (admin_id) REFERENCES admins(id) ON DELETE CASCADE
     ) ENGINE=InnoDB");
     $conn->query("CREATE TABLE IF NOT EXISTS password_reset_tokens (
         id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,

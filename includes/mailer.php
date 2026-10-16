@@ -145,6 +145,68 @@ function campus_email_code(mysqli $conn, int $userId, string $email, string $pur
     return campus_send_email($email, $subject, "{$intro}\n\nYour verification code is {$code}. It expires in 10 minutes. If you did not request this, you can ignore this email.");
 }
 
+/**
+ * Staff two-step sign-in: emails a 6-digit code (10 minutes, 5 tries) to a staff account and returns the
+ * challenge id, or null if it could not be sent. A code sent in the last minute is reused instead of a new one.
+ */
+function campus_admin_email_code(mysqli $conn, int $adminId, string $email, string $purpose, string $subject, string $intro): ?int
+{
+    $recent = $conn->prepare('SELECT id FROM admin_email_challenges WHERE admin_id = ? AND purpose = ? AND attempts < 5 AND expires_at > NOW() AND created_at > NOW() - INTERVAL 60 SECOND ORDER BY id DESC LIMIT 1');
+    $recent->bind_param('is', $adminId, $purpose);
+    $recent->execute();
+    $recentId = $recent->get_result()->fetch_assoc()['id'] ?? null;
+    $recent->close();
+    if ($recentId) return (int) $recentId;
+    if (!campus_mail_ready() || $email === '') return null;
+    $code = (string) random_int(100000, 999999);
+    $hash = password_hash($code, PASSWORD_DEFAULT);
+    $expires = date('Y-m-d H:i:s', time() + 600);
+    $insert = $conn->prepare('INSERT INTO admin_email_challenges (admin_id, purpose, code_hash, expires_at) VALUES (?, ?, ?, ?)');
+    $insert->bind_param('isss', $adminId, $purpose, $hash, $expires);
+    $insert->execute();
+    $challengeId = (int) $insert->insert_id;
+    $insert->close();
+    if (!campus_send_email($email, $subject, "{$intro}\n\nYour code is {$code}. It expires in 10 minutes. If this wasn't you, change your password and tell another administrator.")) {
+        $drop = $conn->prepare('DELETE FROM admin_email_challenges WHERE id = ?');
+        $drop->bind_param('i', $challengeId);
+        $drop->execute();
+        $drop->close();
+        return null;
+    }
+    return $challengeId;
+}
+
+/** Checks a staff code against its challenge. Wrong codes count; a used code is deleted. Returns true when it matches. */
+function campus_admin_check_code(mysqli $conn, int $challengeId, int $adminId, string $purpose, string $code): bool
+{
+    $q = $conn->prepare('SELECT code_hash, attempts, expires_at FROM admin_email_challenges WHERE id = ? AND admin_id = ? AND purpose = ? LIMIT 1');
+    $q->bind_param('iis', $challengeId, $adminId, $purpose);
+    $q->execute();
+    $row = $q->get_result()->fetch_assoc();
+    $q->close();
+    if (!$row) return false;
+    $good = (int) $row['attempts'] < 5 && strtotime($row['expires_at']) > time() && preg_match('/^\d{6}$/', $code) && password_verify($code, $row['code_hash']);
+    if (!$good) {
+        $bad = $conn->prepare('UPDATE admin_email_challenges SET attempts = attempts + 1 WHERE id = ?');
+        $bad->bind_param('i', $challengeId);
+        $bad->execute();
+        $bad->close();
+        return false;
+    }
+    $used = $conn->prepare('DELETE FROM admin_email_challenges WHERE admin_id = ? AND purpose = ?');
+    $used->bind_param('is', $adminId, $purpose);
+    $used->execute();
+    $used->close();
+    return true;
+}
+
+/** Whether a staff account signs in with an emailed code: turned on for it, or required for all staff (needs an email). */
+function admin_two_step_on(mysqli $conn, array $admin): bool
+{
+    if (trim((string) ($admin['email'] ?? '')) === '') return false;
+    return !empty($admin['email_2fa_enabled']) || system_setting($conn, 'auth.staff_email_codes') === '1';
+}
+
 /** Creates a one-hour password reset link for a user and emails it. Returns whether the email went out. */
 function campus_send_password_reset(mysqli $conn, int $userId, string $email): bool
 {

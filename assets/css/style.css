@@ -6954,6 +6954,20 @@ body:not(.is-app) .occ-tabs [role="tab"] { padding: 8px 10px; white-space: nowra
 .occ-base-swatch.is-dark { background: linear-gradient(135deg, #2b2b30 0 40%, #3d3d44 40% 55%, #1e1e22 55%); }
 .occ-base-swatch.is-satellite { background: linear-gradient(135deg, #4b5b3a 0 30%, #6b7a52 30% 50%, #8a8070 50% 65%, #3e4a33 65%); }
 
+/* ===== Admin settings: two-step sign-in card ===== */
+.twofa-status { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-bottom: 14px; color: var(--muted); font-size: 13px; }
+.twofa-status .settings-status-chip { position: static; }
+.settings-status-chip.tone-muted { background: var(--surface-soft); color: var(--muted); }
+.settings-status-chip.tone-muted i { background: var(--line-strong); }
+.twofa-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 12px; }
+.twofa-code { max-width: 220px; font-family: ui-monospace, Consolas, monospace; font-size: 20px; letter-spacing: .35em; text-align: center; }
+.twofa-require { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--line); }
+.twofa-require .settings-subhead { margin: 0 0 10px; }
+.twofa-require-row { display: flex; align-items: flex-start; gap: 10px; margin: 0; cursor: pointer; }
+.twofa-require-row input { margin-top: 3px; accent-color: var(--accent); }
+.twofa-require-row span { display: grid; gap: 2px; }
+.twofa-require-row small { color: var(--muted); font-size: 12.5px; font-weight: 500; }
+
 /* ---------- Anti-flash guard: keep at the very end of the file ---------- */
 :root { --cp-icon: auto; }
 body { opacity: 1; animation: none; }
