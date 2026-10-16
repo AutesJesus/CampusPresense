@@ -6783,6 +6783,7 @@ body.occ-simulating .occ-stats .history-stat strong { color: var(--warn); }
 .occ-heat-tools[hidden] { display: none; }
 .occ-heat-panel { display: grid; gap: 12px; width: min(290px, calc(100vw - 48px)); max-height: min(560px, calc(100vh - 260px)); padding: 0 14px 14px; overflow-y: auto; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); box-shadow: 0 18px 40px rgba(20, 18, 24, .25); animation: map-panel-in .2s cubic-bezier(.2, .8, .3, 1); }
 .occ-heat-panel[hidden] { display: none; }
+.occ-heat-panel { min-width: 260px; min-height: 160px; resize: both; } /* drag the corner to resize */
 .occ-heat-panel header { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; justify-content: space-between; margin: 0 -14px; padding: 12px 14px 10px; border-bottom: 1px solid var(--line); background: var(--surface); }
 .occ-heat-panel header strong { font-size: 14px; }
 .occ-heat-close, button.occ-heat-close { display: grid; width: 28px; min-height: 28px; height: 28px; place-items: center; padding: 0; border: 0; border-radius: 8px; background: transparent; color: var(--muted); }
@@ -6835,9 +6836,9 @@ body.is-app .history-month-nav { margin-top: 8px; }
 /* Home: the tab bar already has History, Map and Profile, so the shortcut buttons stay hidden in the app. */
 :root body.is-app .me-actions { display: none; }
 
-/* ===== Occupancy simulation: a floating window (drag by the title bar, Hide folds it to the bar) ===== */
-.occ-sim { position: fixed; right: 24px; bottom: 24px; z-index: 1200; display: flex; width: min(420px, calc(100vw - 32px)); max-height: min(560px, calc(100vh - 120px)); flex-direction: column; gap: 0; padding: 0; overflow: hidden; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); box-shadow: 0 24px 60px rgba(20, 18, 24, .3); }
-.occ-sim[hidden] { display: none; }
+/* ===== Floating tool windows (occupancy and evacuation simulations): drag by the title bar, Hide folds it, resize from the corner ===== */
+.sim-window { position: fixed; right: 24px; bottom: 24px; z-index: 1200; display: flex; width: min(420px, calc(100vw - 32px)); max-height: calc(100vh - 32px); height: min(560px, calc(100vh - 120px)); min-width: 300px; min-height: 48px; flex-direction: column; resize: both; gap: 0; padding: 0; overflow: hidden; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); box-shadow: 0 24px 60px rgba(20, 18, 24, .3); }
+.sim-window[hidden] { display: none; }
 .occ-sim-bar { display: flex; align-items: center; gap: 8px; padding: 8px 8px 8px 12px; border-bottom: 1px solid var(--line); background: color-mix(in srgb, var(--warn) 9%, var(--surface)); cursor: grab; touch-action: none; user-select: none; }
 .occ-sim-bar:active { cursor: grabbing; }
 .occ-sim-bar strong { font-size: 13.5px; }
@@ -6846,13 +6847,56 @@ body.is-app .history-month-nav { margin-top: 8px; }
 .occ-sim-win:hover { background: var(--surface-soft); color: var(--text); }
 .occ-sim-win.is-close:hover { background: var(--danger); color: #fff; }
 .occ-sim-win svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
-.occ-sim-body { display: grid; gap: 10px; min-height: 0; padding: 12px 14px 14px; overflow-y: auto; }
-.occ-sim.is-folded .occ-sim-body { display: none; }
-.occ-sim.is-folded .occ-sim-bar { border-bottom: 0; }
+.occ-sim-body { display: grid; flex: 1; align-content: start; gap: 10px; min-height: 0; padding: 12px 14px 14px; overflow-y: auto; }
+.sim-window.is-folded .occ-sim-body { display: none; }
+.sim-window.is-folded { height: auto !important; min-height: 0; resize: none; } /* a folded window is just its bar */
+.sim-window.is-folded .occ-sim-bar { border-bottom: 0; }
 .occ-sim-note { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.45; }
-.occ-sim .occ-sim-rows { grid-template-columns: minmax(0, 1fr); max-height: none; overflow: visible; }
+.sim-window .occ-sim-rows { grid-template-columns: minmax(0, 1fr); max-height: none; overflow: visible; }
 .occ-sim-foot { display: flex; justify-content: flex-end; padding-top: 4px; border-top: 1px solid var(--line); }
-@media (max-width: 640px) { .occ-sim { right: 16px; bottom: 16px; } }
+@media (max-width: 640px) { .sim-window { right: 16px; bottom: 16px; } }
+
+/* ===== Map Manager: evacuation drill window ===== */
+.evac-sim { width: min(440px, calc(100vw - 32px)); height: min(640px, calc(100vh - 120px)); }
+.evac-sim-controls { display: grid; gap: 10px; }
+.evac-sim-field { display: grid; gap: 5px; margin: 0; padding: 0; border: 0; }
+.evac-sim-field > span, .evac-sim-field legend { margin-bottom: 4px; padding: 0; color: var(--muted); font-size: 11px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; }
+.evac-sim-field input[type="number"] { width: 120px; min-height: 34px; }
+.evac-sim-capacity { gap: 6px; }
+.evac-sim-capacity label { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 13px; font-weight: 600; cursor: pointer; }
+.evac-sim-capacity input[type="radio"] { margin: 0; accent-color: var(--accent); }
+.evac-sim-capacity input[type="number"] { width: 80px; min-height: 30px; padding: 0 8px; }
+.evac-sim-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.evac-sim-status { margin: 0; padding: 8px 10px; border-radius: 10px; background: var(--surface-soft); font-size: 12.5px; line-height: 1.45; }
+.evac-sim-status:empty { display: none; }
+.evac-sim-results { display: grid; gap: 10px; }
+.evac-sim-results[hidden] { display: none; }
+.evac-sim-summary { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 6px; }
+.evac-sim-stat { display: grid; gap: 1px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; }
+.evac-sim-stat small { color: var(--muted); font-size: 11px; }
+.evac-sim-stat strong { font-size: 15px; font-variant-numeric: tabular-nums; }
+.evac-sim-stat.is-bad strong { color: var(--danger); }
+.evac-sim-stat.is-warn strong { color: var(--warn); }
+.evac-sim-points { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.evac-sim-points li { display: grid; grid-template-columns: 12px minmax(0, 1fr) auto; align-items: center; gap: 4px 10px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; }
+.evac-sim-dot { width: 12px; height: 12px; border-radius: 50%; background: var(--c); }
+.evac-sim-point { display: grid; min-width: 0; }
+.evac-sim-point strong { overflow: hidden; font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }
+.evac-sim-point small { color: var(--muted); font-size: 11.5px; }
+.evac-sim-count { white-space: nowrap; }
+.evac-sim-count b { font-size: 15px; }
+.evac-sim-count small { margin-left: 3px; color: var(--muted); font-size: 11.5px; }
+.evac-sim-bar { grid-column: 2 / -1; height: 5px; overflow: hidden; border-radius: 4px; background: var(--surface-soft); }
+.evac-sim-bar i { display: block; height: 100%; border-radius: 4px; background: var(--c); }
+.evac-sim-key { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 0; color: var(--muted); font-size: 11.5px; }
+.evac-sim-key span { display: inline-flex; align-items: center; gap: 5px; }
+.evac-sim-key i { width: 10px; height: 10px; border-radius: 50%; }
+.evac-sim-key i.is-placed { background: #2f6fd1; }
+.evac-sim-key i.is-full { border: 2px solid #b3261e; background: #fff; }
+.evac-sim-key i.is-none { border: 2px solid #6b6f7b; background: #fff; }
+.evac-sim-label { border: 0; background: none; }
+.evac-sim-label span { display: inline-grid; min-width: 34px; height: 24px; padding: 0 7px; place-items: center; border: 2.5px solid var(--c); border-radius: 999px; background: #fff; box-shadow: 0 3px 10px rgba(0, 0, 0, .25); color: #1d1c21; font-size: 12px; font-weight: 800; transform: translate(-50%, -250%); white-space: nowrap; } /* above the place pin */
+.evac-sim-label span.is-full { border-color: #b3261e; background: #b3261e; color: #fff; }
 
 /* ---------- Anti-flash guard: keep at the very end of the file ---------- */
 :root { --cp-icon: auto; }

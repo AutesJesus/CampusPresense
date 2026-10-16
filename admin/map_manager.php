@@ -316,6 +316,11 @@ $trashIcon = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11
                         <div><strong>Evacuation route</strong><p class="geo-step-status" id="route-status">Walking route to the nearest safe place</p></div>
                         <button type="button" class="btn-outline btn-sm" id="test-route" aria-pressed="false" title="Click a spot on the map to see its route">Test</button>
                     </div>
+                    <div class="geo-test-row">
+                        <span class="geo-step-icon geo-step-icon-quiet" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="7" cy="6" r="2"/><circle cx="17" cy="6" r="2"/><circle cx="12" cy="11" r="2"/><path d="M4 21v-3a3 3 0 0 1 3-3M20 21v-3a3 3 0 0 0-3-3M8 21v-2a4 4 0 0 1 8 0v2"/></svg></span>
+                        <div><strong>Evacuation drill</strong><p class="geo-step-status">Simulate a crowd and how it shares out</p></div>
+                        <button type="button" class="btn-outline btn-sm" id="sim-evac" title="Simulate many people walking to the assembly points">Simulate</button>
+                    </div>
                 </section>
                 <?php if ($mapSetup): ?>
                 <form method="post" class="geo-remove" data-native onsubmit="return confirm('Remove the campus fence, map area, path and saved buildings? Safety places and danger areas are kept.')">
@@ -567,10 +572,51 @@ $trashIcon = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11
 
 <section class="safety-print" id="safety-print" aria-hidden="true"></section>
 
+
+<!-- Evacuation drill: a floating window. Made-up people only; nothing is saved. -->
+<section class="sim-window evac-sim" id="evac-sim" role="dialog" aria-modal="false" aria-labelledby="evac-sim-title" hidden>
+    <header class="occ-sim-bar" data-sim-drag title="Drag to move">
+        <span class="occ-sim-badge">Simulation</span>
+        <strong id="evac-sim-title">Evacuation drill</strong>
+        <span class="occ-sim-total"></span>
+        <button type="button" class="occ-sim-win" data-sim-hide aria-expanded="true" title="Hide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h12"/></svg><span class="visually-hidden">Hide</span></button>
+        <button type="button" class="occ-sim-win is-close" data-evac-close title="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg><span class="visually-hidden">Close</span></button>
+    </header>
+    <div class="occ-sim-body">
+        <p class="occ-sim-note">Places made-up people on campus and walks each one to an open assembly point, sharing them out by distance and space left. Nothing is saved.</p>
+        <div class="evac-sim-controls">
+            <label class="evac-sim-field"><span>People</span><input type="number" min="1" max="1000" step="1" value="100" data-evac-count></label>
+            <fieldset class="evac-sim-field"><legend>Where they are</legend>
+                <div class="ca-segment" role="radiogroup">
+                    <label><input type="radio" name="evac_spread" value="campus" checked><span>Across campus</span></label>
+                    <label><input type="radio" name="evac_spread" value="buildings"><span>Inside buildings</span></label>
+                </div>
+            </fieldset>
+            <fieldset class="evac-sim-field evac-sim-capacity"><legend>Assembly point capacity</legend>
+                <label><input type="radio" name="evac_capacity" value="own" checked><span>Each point's own capacity</span></label>
+                <label><input type="radio" name="evac_capacity" value="same"><span>Same for every point:</span><input type="number" min="1" max="100000" value="10" data-evac-capacity disabled aria-label="People per assembly point"></label>
+            </fieldset>
+        </div>
+        <div class="evac-sim-actions">
+            <button type="button" class="btn btn-sm" data-evac-run>Run</button>
+            <button type="button" class="btn-outline btn-sm" data-evac-shuffle title="Place the people somewhere else and run again">New positions</button>
+            <button type="button" class="btn-outline btn-sm" data-evac-clear>Clear</button>
+        </div>
+        <p class="evac-sim-status" data-evac-status role="status" aria-live="polite"></p>
+        <div class="evac-sim-results" data-evac-results hidden>
+            <div class="evac-sim-summary" data-evac-summary></div>
+            <ul class="evac-sim-points" data-evac-points></ul>
+            <p class="evac-sim-key"><span><i class="is-placed"></i>Placed</span><span><i class="is-full"></i>No space left</span><span><i class="is-none"></i>No route</span></p>
+        </div>
+    </div>
+</section>
+
 <script src="../assets/vendor/leaflet/leaflet.js"></script>
 <script src="../assets/vendor/leaflet-draw/leaflet.draw.js"></script>
 <script src="../assets/js/safety-map.js?v=<?php echo (int) filemtime(__DIR__ . '/../assets/js/safety-map.js'); ?>"></script>
 <script src="../assets/js/evac-route.js?v=<?php echo (int) filemtime(__DIR__ . '/../assets/js/evac-route.js'); ?>"></script>
+<script src="../assets/js/sim-window.js?v=<?php echo (int) filemtime(__DIR__ . '/../assets/js/sim-window.js'); ?>"></script>
+<script src="../assets/js/evac-sim.js?v=<?php echo (int) filemtime(__DIR__ . '/../assets/js/evac-sim.js'); ?>"></script>
 <script>
 (() => {
     const $ = (id) => document.getElementById(id);
@@ -1190,6 +1236,14 @@ $trashIcon = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11
         syncCancel();
         say('Click where someone might be standing to see their walking route to safety.');
     });
+    // ---------- evacuation drill: a simulated crowd shared out between the assembly points ----------
+    const evacSim = EvacSim.attach({
+        map, pane: 'routePane', root: $('evac-sim'),
+        context: () => ({ markers, hazards, osmFeatures: cachedOsmFeatures, pathGeometry: pathShape ? pathShape.toGeoJSON().geometry : null, fenceGeometry: fenceShape ? fenceShape.toGeoJSON().geometry : null }),
+        onOpen: () => { stopEditing(); stopPlacing(); stopTesting(); stopRouteTesting(); if (activeDraw) activeDraw.disable(); showLayer('markers'); showLayer('hazards'); },
+    });
+    $('sim-evac').addEventListener('click', () => evacSim.open());
+
     function testRouteFrom(latlng) {
         const plan = EvacRoute.planFromMarkers(markers);
         const status = $('route-status');

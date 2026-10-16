@@ -131,12 +131,12 @@ $svg = static fn(string $paths): string => '<svg viewBox="0 0 24 24" aria-hidden
             </div>
         </div>
         <!-- Simulation: a floating window with made-up numbers to try the map and heat map. Only in this browser; nothing is saved. -->
-        <section class="occ-sim" data-occ-sim role="dialog" aria-modal="false" aria-labelledby="occ-sim-title" hidden>
-            <header class="occ-sim-bar" data-occ-sim-drag title="Drag to move">
+        <section class="occ-sim sim-window" data-occ-sim role="dialog" aria-modal="false" aria-labelledby="occ-sim-title" hidden>
+            <header class="occ-sim-bar" data-sim-drag title="Drag to move">
                 <span class="occ-sim-badge">Simulation</span>
                 <strong id="occ-sim-title">Test crowds</strong>
                 <span class="occ-sim-total" data-occ-sim-total></span>
-                <button type="button" class="occ-sim-win" data-occ-sim-hide aria-expanded="true" aria-controls="occ-sim-body" title="Hide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h12"/></svg><span class="visually-hidden">Hide</span></button>
+                <button type="button" class="occ-sim-win" data-sim-hide aria-expanded="true" aria-controls="occ-sim-body" title="Hide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h12"/></svg><span class="visually-hidden">Hide</span></button>
                 <button type="button" class="occ-sim-win is-close" data-occ-sim-stop title="Stop simulation"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg><span class="visually-hidden">Stop simulation</span></button>
             </header>
             <div class="occ-sim-body" id="occ-sim-body">
@@ -249,6 +249,7 @@ $svg = static fn(string $paths): string => '<svg viewBox="0 0 24 24" aria-hidden
 <?php endif; ?>
 
 <script src="../assets/vendor/leaflet/leaflet.js"></script>
+<script src="../assets/js/sim-window.js?v=<?php echo (int) filemtime(__DIR__ . '/../assets/js/sim-window.js'); ?>"></script>
 <script src="../assets/vendor/leaflet-heat/leaflet-heat.js?v=<?php echo (int) filemtime(__DIR__ . '/../assets/vendor/leaflet-heat/leaflet-heat.js'); ?>"></script>
 <script>
 (() => {
@@ -697,7 +698,7 @@ $svg = static fn(string $paths): string => '<svg viewBox="0 0 24 24" aria-hidden
         simPanel.hidden = !on;
         document.body.classList.toggle('occ-simulating', on);
         if (on) {
-            foldSim(false);
+            simWindow.fold(false);
             if (setupMode && setupButton) setupButton.click(); // one mode at a time
             realSnapshot = snapshot;
             simCounts = Object.fromEntries(buildings.map((b) => [b.id, realSnapshot.byBuilding[b.id] || 0]));
@@ -716,32 +717,8 @@ $svg = static fn(string $paths): string => '<svg viewBox="0 0 24 24" aria-hidden
     simButton.addEventListener('click', () => setSimulating(!simulating));
     document.querySelectorAll('[data-occ-sim-stop]').forEach((button) => button.addEventListener('click', () => setSimulating(false)));
 
-    // The window: Hide folds it to its title bar (the simulation keeps running), and it can be dragged by the bar.
-    const simHide = $('[data-occ-sim-hide]');
-    function foldSim(folded) {
-        simPanel.classList.toggle('is-folded', folded);
-        simHide.setAttribute('aria-expanded', String(!folded));
-        simHide.title = folded ? 'Show' : 'Hide';
-        simHide.querySelector('.visually-hidden').textContent = folded ? 'Show' : 'Hide';
-        simHide.querySelector('path').setAttribute('d', folded ? 'M6 15l6-6 6 6' : 'M6 12h12');
-    }
-    simHide.addEventListener('click', () => foldSim(!simPanel.classList.contains('is-folded')));
-    const simBar = $('[data-occ-sim-drag]');
-    simBar.addEventListener('dblclick', (event) => { if (!event.target.closest('button')) foldSim(!simPanel.classList.contains('is-folded')); });
-    simBar.addEventListener('pointerdown', (event) => {
-        if (event.button !== 0 || event.target.closest('button')) return;
-        const box = simPanel.getBoundingClientRect(), dx = event.clientX - box.left, dy = event.clientY - box.top;
-        simBar.setPointerCapture(event.pointerId);
-        const move = (e) => {
-            const left = Math.min(Math.max(8, e.clientX - dx), window.innerWidth - box.width - 8);
-            const top = Math.min(Math.max(8, e.clientY - dy), window.innerHeight - 48);
-            Object.assign(simPanel.style, { left: `${left}px`, top: `${top}px`, right: 'auto', bottom: 'auto' });
-        };
-        const up = () => { simBar.removeEventListener('pointermove', move); simBar.removeEventListener('pointerup', up); simBar.removeEventListener('pointercancel', up); };
-        simBar.addEventListener('pointermove', move);
-        simBar.addEventListener('pointerup', up);
-        simBar.addEventListener('pointercancel', up);
-    });
+    // The window: drag by its title bar, Hide folds it (the simulation keeps running), resize from the corner.
+    const simWindow = SimWindow.attach(simPanel);
     if (setupButton) setupButton.addEventListener('click', () => { if (setupMode && simulating) setSimulating(false); });
 
     renderAll();
