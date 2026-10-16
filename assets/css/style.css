@@ -7021,6 +7021,21 @@ body:not(.is-app) .occ-tabs [role="tab"] { padding: 8px 10px; white-space: nowra
 .occ-sim .occ-sim-row input[type="number"] { width: 56px; min-height: 26px; height: 26px; padding: 0 6px; font-size: 12px; text-align: center; }
 .occ-sim .occ-sim-foot { padding-top: 8px; }
 
+/* ===== Advanced settings: email service picker ===== */
+.mail-service { margin-bottom: 14px; }
+.mail-service-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; }
+.mail-service-option { position: relative; display: flex; align-items: flex-start; gap: 10px; margin: 0; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; cursor: pointer; }
+.mail-service-option input { margin-top: 3px; accent-color: var(--accent); }
+.mail-service-option:has(input:checked) { border-color: var(--accent); background: var(--accent-soft); }
+.mail-service-option.is-off { cursor: not-allowed; opacity: .65; }
+.mail-service-body { display: grid; gap: 3px; min-width: 0; }
+.mail-service-top { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
+.mail-service-top strong { font-size: 14px; }
+.mail-service-body small { overflow-wrap: anywhere; color: var(--muted); font-size: 12.5px; }
+.mail-service-chip { padding: 1px 8px; border-radius: 999px; background: var(--surface-soft); color: var(--muted); font-size: 11px; font-weight: 700; }
+.mail-service-chip.is-on { background: color-mix(in srgb, var(--ok) 16%, transparent); color: var(--ok); }
+.mail-service-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 12px; }
+
 /* ---------- Anti-flash guard: keep at the very end of the file ---------- */
 :root { --cp-icon: auto; }
 body { opacity: 1; animation: none; }

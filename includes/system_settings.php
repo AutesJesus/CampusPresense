@@ -12,6 +12,7 @@ const SYSTEM_SETTING_DEFAULTS = [
     'lockdown.user_signin' => '0',     // 1 = students and employees can't sign in (and are signed out)
     'lockdown.staff_admins_only' => '0', // 1 = only Admins can use the staff console
     'auth.staff_email_codes' => '0',   // 1 = every staff account with an email signs in with an emailed code
+    'mail.provider' => 'smtp',         // which mailer sends email: smtp (mailer 1) or ses (mailer 2), see includes/mailer.php
 ];
 const AUTH_ATTEMPT_CHOICES = [3, 5, 7, 10];
 const AUTH_CAPTCHA_CHOICES = [0 => 'Always, on every sign-in', 1 => 'After 1 wrong password', 2 => 'After 2 wrong passwords', 3 => 'After 3 wrong passwords'];

@@ -1,23 +1,54 @@
 <?php
 /**
- * Outgoing email over any SMTP service (Brevo now; AWS SES settings still work as a fallback).
- * Settings: CAMPUSPRESENSE_SMTP_HOST / _PORT / _USER / _PASSWORD / _FROM_EMAIL / _FROM_NAME,
- * falling back to the older CAMPUSPRESENSE_SES_* names.
+ * Outgoing email over SMTP. Two mailers can be set up in the private config, and an Admin picks which one is
+ * used (Campus Alerts > Email service; system setting mail.provider). Only one sends at a time.
+ *   Mailer 1 "smtp": CAMPUSPRESENSE_SMTP_HOST / _PORT / _USER / _PASSWORD / _FROM_EMAIL / _FROM_NAME (e.g. Gmail, Brevo)
+ *   Mailer 2 "ses":  CAMPUSPRESENSE_SES_SMTP_HOST / _SMTP_PORT / _SMTP_USER / _SMTP_PASSWORD, CAMPUSPRESENSE_SES_FROM_EMAIL / _FROM_NAME
+ *                    (Amazon SES; the host defaults to email-smtp.<CAMPUSPRESENSE_AWS_REGION>.amazonaws.com)
  */
-function campus_mail_setting(string $name): string
+const CAMPUS_MAIL_PROVIDERS = ['smtp', 'ses'];
+
+/** The mailer in use: the one an Admin picked (defaults to mailer 1). */
+function campus_mail_provider(): string
 {
-    $value = getenv('CAMPUSPRESENSE_SMTP_' . $name);
-    if ($value === false || $value === '') {
-        $value = getenv(in_array($name, ['FROM_EMAIL', 'FROM_NAME'], true) ? 'CAMPUSPRESENSE_SES_' . $name : 'CAMPUSPRESENSE_SES_SMTP_' . $name);
+    $conn = $GLOBALS['conn'] ?? null;
+    $picked = $conn instanceof mysqli && function_exists('system_setting') ? system_setting($conn, 'mail.provider') : 'smtp';
+    return in_array($picked, CAMPUS_MAIL_PROVIDERS, true) ? $picked : 'smtp';
+}
+
+/** One setting of a mailer (the one in use unless $provider is given): HOST, PORT, USER, PASSWORD, FROM_EMAIL, FROM_NAME. */
+function campus_mail_setting(string $name, ?string $provider = null): string
+{
+    $provider = $provider ?? campus_mail_provider();
+    if ($provider === 'ses') {
+        $key = in_array($name, ['FROM_EMAIL', 'FROM_NAME'], true) ? 'CAMPUSPRESENSE_SES_' . $name : 'CAMPUSPRESENSE_SES_SMTP_' . $name;
+        $value = getenv($key);
+        if (($value === false || $value === '') && $name === 'HOST') return 'email-smtp.' . (getenv('CAMPUSPRESENSE_AWS_REGION') ?: 'ap-southeast-1') . '.amazonaws.com';
+    } else {
+        $value = getenv('CAMPUSPRESENSE_SMTP_' . $name);
     }
     return $value === false ? '' : (string) $value;
 }
 
-function campus_mail_ready(): bool
+function campus_mail_ready(?string $provider = null): bool
 {
-    return campus_mail_setting('USER') !== ''
-        && campus_mail_setting('PASSWORD') !== ''
-        && filter_var(campus_mail_setting('FROM_EMAIL'), FILTER_VALIDATE_EMAIL) !== false;
+    return campus_mail_setting('USER', $provider) !== ''
+        && campus_mail_setting('PASSWORD', $provider) !== ''
+        && campus_mail_setting('HOST', $provider) !== ''
+        && filter_var(campus_mail_setting('FROM_EMAIL', $provider), FILTER_VALIDATE_EMAIL) !== false;
+}
+
+/** Both mailers, for the picker: label (from the host), whether set up, and where mail comes from. */
+function campus_mail_providers(): array
+{
+    $out = [];
+    foreach (CAMPUS_MAIL_PROVIDERS as $i => $provider) {
+        $host = strtolower(campus_mail_setting('HOST', $provider));
+        $label = str_contains($host, 'gmail') ? 'Gmail' : (str_contains($host, 'brevo') || str_contains($host, 'sendinblue') ? 'Brevo'
+            : (str_contains($host, 'amazonaws') ? 'Amazon SES' : ($host !== '' ? $host : ($provider === 'ses' ? 'Amazon SES' : 'SMTP'))));
+        $out[$provider] = ['number' => $i + 1, 'label' => $label, 'ready' => campus_mail_ready($provider), 'host' => campus_mail_setting('HOST', $provider), 'from' => campus_mail_setting('FROM_EMAIL', $provider)];
+    }
+    return $out;
 }
 
 /**
@@ -27,8 +58,8 @@ function campus_mail_ready(): bool
 function campus_mail_check(): array
 {
     if (!campus_mail_ready()) return ['ok' => false, 'message' => 'Email is not set up.'];
-    $region = getenv('CAMPUSPRESENSE_AWS_REGION') ?: 'ap-southeast-1';
-    $host = campus_mail_setting('HOST') ?: "email-smtp.{$region}.amazonaws.com";
+    $host = campus_mail_setting('HOST');
+
     $port = (int) (campus_mail_setting('PORT') ?: 587);
     $socket = @stream_socket_client("tcp://{$host}:{$port}", $errno, $errstr, 6);
     if (!$socket) return ['ok' => false, 'message' => "The email server ({$host}) can't be reached right now."];
@@ -59,8 +90,7 @@ function campus_send_email(string $to, string $subject, string $body): bool
         return false;
     }
     if (campus_mail_captured($to, $subject, $body)) return true;
-    $region = getenv('CAMPUSPRESENSE_AWS_REGION') ?: 'ap-southeast-1';
-    $host = campus_mail_setting('HOST') ?: "email-smtp.{$region}.amazonaws.com";
+    $host = campus_mail_setting('HOST');
     $port = (int) (campus_mail_setting('PORT') ?: 587);
     $user = campus_mail_setting('USER');
     $pass = campus_mail_setting('PASSWORD');

@@ -1,6 +1,6 @@
 <?php
 /**
- * Data reset (Backup & Restore → Advanced database settings): wipes the chosen kinds of data in one
+ * Data reset (Advanced settings → Advanced database settings): wipes the chosen kinds of data in one
  * transaction. Admin and staff accounts are never touched. A safety copy is saved first (see admin/backup.php).
  */
 

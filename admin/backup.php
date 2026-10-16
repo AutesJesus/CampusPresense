@@ -175,6 +175,23 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         redirect('backup.php#reset');
     }
 
+    // ---------- email service: which of the two mailers sends email ----------
+    if ($action === 'mail_provider') {
+        $picked = (string) ($_POST['mail_provider'] ?? '');
+        $mailers = campus_mail_providers();
+        if (!isset($mailers[$picked])) {
+            flash('error', 'Choose an email service.');
+        } elseif (!$mailers[$picked]['ready']) {
+            flash('error', $mailers[$picked]['label'] . ' is not set up in the server\'s private config yet, so it can\'t be used.');
+        } else {
+            $before = campus_mail_provider();
+            system_settings_save($conn, ['mail.provider' => $picked], $adminId);
+            admin_audit_log($conn, 'mail_provider_changed', 'system', null, ['from' => $mailers[$before]['label'] ?? $before, 'to' => $mailers[$picked]['label']]);
+            flash('ok', 'Email now goes out through ' . $mailers[$picked]['label'] . '. Send a test email from Campus Alerts to check it.');
+        }
+        redirect('backup.php#email-service');
+    }
+
     // ---------- download a safety copy ----------
     if ($action === 'download_copy') {
         $name = (string) ($_POST['name'] ?? '');
@@ -209,8 +226,8 @@ $tableLabels = [
 ];
 
 $activeNav = 'backup';
-$pageTitle = 'Backup & Restore | Campus Presense';
-$pageHeading = 'Backup & Restore';
+$pageTitle = 'Advanced Settings | Campus Presense';
+$pageHeading = 'Advanced settings';
 require __DIR__ . '/../includes/admin_layout_start.php';
 $svg = static fn(string $path): string => '<svg viewBox="0 0 24 24" aria-hidden="true">' . $path . '</svg>';
 $icons = [
@@ -220,14 +237,36 @@ $icons = [
     'history' => '<path d="M3 12a9 9 0 1 0 2.6-6.4L3 8"/><path d="M3 3v5h5m4-1v5l3 2"/>',
     'file' => '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8l-5-5Z"/><path d="M14 3v5h5"/>',
     'trash' => '<path d="M4 7h16M10 11v6m4-6v6M6 7l1 13h10l1-13M9 7V4h6v3"/>',
+    'mail' => '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/>',
     'shield' => '<path d="M12 22s8-4 8-11V5l-8-3-8 3v6c0 7 8 11 8 11Z"/><path d="m9 12 2 2 4-4"/>',
 ];
 ?>
 <div class="dashboard-head">
-    <div><h2>Backup &amp; restore</h2><p class="page-subtitle">Save an encrypted copy of all campus data to your computer, or bring one back</p></div>
+    <div><h2>Advanced settings</h2><p class="page-subtitle">Email service, encrypted backups and restore, and database tools</p></div>
 </div>
 <?php if ($error): ?><div class="alert alert-error" role="alert"><?php echo e($error); ?></div><?php endif; ?>
 <?php if ($ok): ?><div class="alert alert-ok" role="status"><?php echo e($ok); ?></div><?php endif; ?>
+
+<?php $mailers = campus_mail_providers(); $activeMailer = campus_mail_provider(); ?>
+<section class="settings-card mail-service" id="email-service" aria-labelledby="mail-service-title">
+    <header class="settings-card-head"><span class="settings-card-icon"><?php echo $svg($icons['mail']); ?></span><div><h3 id="mail-service-title">Email service</h3><p>Sign-up and sign-in codes, password resets and email alerts go out through one service. Pick which one.</p></div></header>
+    <form method="post" action="backup.php" class="mail-service-form" data-native>
+        <input type="hidden" name="_csrf" value="<?php echo e(csrf_token()); ?>">
+        <input type="hidden" name="action" value="mail_provider">
+        <div class="mail-service-options" role="radiogroup" aria-label="Email service">
+            <?php foreach ($mailers as $key => $mailer): ?>
+            <label class="mail-service-option<?php echo $mailer['ready'] ? '' : ' is-off'; ?>">
+                <input type="radio" name="mail_provider" value="<?php echo e($key); ?>" <?php echo $key === $activeMailer ? 'checked' : ''; ?> <?php echo $mailer['ready'] ? '' : 'disabled'; ?>>
+                <span class="mail-service-body">
+                    <span class="mail-service-top"><strong>Mailer <?php echo (int) $mailer['number']; ?> · <?php echo e($mailer['label']); ?></strong><?php if ($key === $activeMailer): ?><span class="mail-service-chip is-on">In use</span><?php elseif (!$mailer['ready']): ?><span class="mail-service-chip">Not set up</span><?php endif; ?></span>
+                    <small><?php echo $mailer['ready'] ? 'From ' . e(campus_mask_email($mailer['from'])) . ' · ' . e($mailer['host']) : 'Add its settings to the server\'s private config (' . ($key === 'ses' ? 'CAMPUSPRESENSE_SES_…' : 'CAMPUSPRESENSE_SMTP_…') . ') to use it.'; ?></small>
+                </span>
+            </label>
+            <?php endforeach; ?>
+        </div>
+        <div class="mail-service-actions"><button type="submit" class="btn-outline btn-sm">Use selected service</button><small class="muted">Only one service sends at a time. Then send a test email from Campus Alerts.</small></div>
+    </form>
+</section>
 
 <div class="backup-layout">
     <div class="backup-column">

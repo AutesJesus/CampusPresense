@@ -180,8 +180,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 
 $activeNav = 'settings';
-$pageTitle = 'Admin Settings | Campus Presense';
-$pageHeading = 'Settings';
+$pageTitle = 'Profile | Campus Presense';
+$pageHeading = 'Profile';
 require __DIR__ . '/../includes/admin_layout_start.php';
 $mustChange = !empty(current_admin()['must_change_password']);
 $fullName = trim(($profile['first_name'] ?? '') . ' ' . ($profile['last_name'] ?? ''));
