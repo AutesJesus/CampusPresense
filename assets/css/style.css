@@ -6970,6 +6970,16 @@ body:not(.is-app) .occ-tabs [role="tab"] { padding: 8px 10px; white-space: nowra
 .twofa-require-row span { display: grid; gap: 2px; }
 .twofa-require-row small { color: var(--muted); font-size: 12.5px; font-weight: 500; }
 
+/* ===== Occupancy: Area heat (Beta) ===== */
+.occ-beta { display: inline-block; margin-left: 5px; padding: 0 6px; border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent); border-radius: 999px; color: var(--accent); font-size: 9.5px; font-weight: 700; letter-spacing: .06em; line-height: 1.6; text-transform: uppercase; vertical-align: 1px; }
+.occ-sim-area { display: grid; gap: 8px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface-soft); }
+.occ-sim-area h4, .occ-sim-subhead { display: flex; align-items: center; margin: 0; font-size: 13px; font-weight: 700; }
+.occ-sim-area-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+.occ-sim-area-count { display: inline-flex; align-items: center; gap: 8px; margin: 0; font-size: 13px; font-weight: 600; }
+.occ-sim-area-count input { width: 90px; min-height: 32px; padding: 0 8px; }
+.occ-area-tip { padding: 3px 8px; border: 0; border-radius: 8px; background: #b3261e; box-shadow: 0 3px 10px rgba(0, 0, 0, .25); color: #fff; font-size: 11.5px; font-weight: 700; }
+.occ-area-tip::before { border-top-color: #b3261e; }
+
 /* ---------- Anti-flash guard: keep at the very end of the file ---------- */
 :root { --cp-icon: auto; }
 body { opacity: 1; animation: none; }
