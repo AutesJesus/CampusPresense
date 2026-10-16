@@ -28,12 +28,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         };
         if ($twoStep === 'twofa_start') {
             $email = trim((string) ($account['email'] ?? ''));
-            if ($email === '') { flash('error', 'Add your email in Profile and save it first: that is where the codes go.'); redirect('settings.php#two-step'); }
-            if (!campus_mail_ready()) { flash('error', 'Email is not set up on this server yet, so codes can\'t be sent.'); redirect('settings.php#two-step'); }
-            if ($problem = $passwordOk()) { flash('error', $problem); redirect('settings.php#two-step'); }
+            if ($email === '') { flash('error', 'Add your email in Profile and save it first: that is where the codes go.'); redirect('settings.php#security'); }
+            if (!campus_mail_ready()) { flash('error', 'Email is not set up on this server yet, so codes can\'t be sent.'); redirect('settings.php#security'); }
+            if ($problem = $passwordOk()) { flash('error', $problem); redirect('settings.php#security'); }
             // Prove the address works before switching it on, so nobody locks themselves out with a mistyped email.
             $challengeId = campus_admin_email_code($conn, $adminId, $email, 'enable', 'Confirm two-step sign-in', 'You are turning on two-step sign-in for your Campus Presense staff account.');
-            if (!$challengeId) { flash('error', 'We could not send the code. Wait a minute and try again.'); redirect('settings.php#two-step'); }
+            if (!$challengeId) { flash('error', 'We could not send the code. Wait a minute and try again.'); redirect('settings.php#security'); }
             $_SESSION['admin_2fa_challenge'] = $challengeId;
             flash('ok', 'We emailed a 6-digit code to ' . campus_mask_email($email) . '. Enter it below to finish.');
         } elseif ($twoStep === 'twofa_confirm') {
@@ -41,7 +41,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $code = preg_replace('/\s+/', '', (string) ($_POST['twofa_code'] ?? ''));
             if (!$challengeId || !campus_admin_check_code($conn, $challengeId, $adminId, 'enable', $code)) {
                 flash('error', 'That code is wrong or has expired. Check the newest email, or start again.');
-                redirect('settings.php#two-step');
+                redirect('settings.php#security');
             }
             unset($_SESSION['admin_2fa_challenge']);
             $on = $conn->prepare('UPDATE admins SET email_2fa_enabled = 1 WHERE id = ?');
@@ -53,7 +53,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         } elseif ($twoStep === 'twofa_cancel') {
             unset($_SESSION['admin_2fa_challenge']);
         } elseif ($twoStep === 'twofa_off') {
-            if ($problem = $passwordOk()) { flash('error', $problem); redirect('settings.php#two-step'); }
+            if ($problem = $passwordOk()) { flash('error', $problem); redirect('settings.php#security'); }
             $off = $conn->prepare('UPDATE admins SET email_2fa_enabled = 0 WHERE id = ?');
             $off->bind_param('i', $adminId);
             $off->execute();
@@ -63,14 +63,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 ? 'Turned off for your account, but codes are still required for all staff (see below).'
                 : 'Two-step sign-in is off.');
         } elseif ($twoStep === 'twofa_require') {
-            if (staff_role() !== 'admin') { flash('error', 'Only Admins can change this.'); redirect('settings.php#two-step'); }
-            if ($problem = $passwordOk()) { flash('error', $problem); redirect('settings.php#two-step'); }
+            if (staff_role() !== 'admin') { flash('error', 'Only Admins can change this.'); redirect('settings.php#security'); }
+            if ($problem = $passwordOk()) { flash('error', $problem); redirect('settings.php#security'); }
             $required = !empty($_POST['twofa_require_all']) ? '1' : '0';
             system_settings_save($conn, ['auth.staff_email_codes' => $required], $adminId);
             admin_audit_log($conn, 'staff_two_step_required', 'system', null, ['required' => $required === '1']);
             flash('ok', $required === '1' ? 'Every staff account with an email now signs in with an emailed code.' : 'Emailed codes are now each staff member\'s own choice.');
         }
-        redirect('settings.php#two-step');
+        redirect('settings.php#security');
     }
 
     if (($_POST['action'] ?? '') === 'save_theme') {
@@ -225,7 +225,6 @@ $icon = static fn(string $name): string => '<svg viewBox="0 0 24 24" aria-hidden
         <nav class="settings-nav" aria-label="Settings sections" data-settings-nav>
             <a href="#profile"><?php echo $icon('person'); ?>Profile</a>
             <a href="#security"><?php echo $icon('lock'); ?>Security</a>
-            <a href="#two-step"><?php echo $icon('mail'); ?>Two-step sign-in</a>
             <a href="#appearance"><?php echo $icon('sliders'); ?>Appearance</a>
         </nav>
 
@@ -255,10 +254,6 @@ $icon = static fn(string $name): string => '<svg viewBox="0 0 24 24" aria-hidden
                         <small data-password-hint aria-live="polite"></small><small class="settings-match" data-password-match aria-live="polite"></small>
                     </div>
                 </div>
-            </section>
-
-
-
 
             <?php
             $twoStepRequired = system_setting($conn, 'auth.staff_email_codes') === '1';
@@ -267,8 +262,9 @@ $icon = static fn(string $name): string => '<svg viewBox="0 0 24 24" aria-hidden
             $hasEmail = trim((string) ($profile['email'] ?? '')) !== '';
             $twoStepActive = $hasEmail && ($twoStepOn || $twoStepRequired);
             ?>
-            <section class="settings-card" id="two-step" aria-labelledby="two-step-title">
-                <header class="settings-card-head"><span class="settings-card-icon"><?php echo $icon('mail'); ?></span><div><h3 id="two-step-title">Two-step sign-in</h3><p>After your password, a 6-digit code is emailed to you. Someone who learns your password still can't get in.</p></div></header>
+            <div class="twofa-block" id="two-step">
+                <h4 class="settings-subhead">Two-step sign-in</h4>
+                <p class="twofa-intro">After your password, a 6-digit code is emailed to you. Someone who learns your password still can't get in.</p>
                 <div class="twofa-status">
                     <span class="settings-status-chip <?php echo $twoStepActive ? 'tone-ok' : 'tone-muted'; ?>"><i aria-hidden="true"></i><?php echo $twoStepActive ? 'On' : 'Off'; ?></span>
                     <span><?php echo $twoStepActive ? 'Codes go to <strong>' . e(campus_mask_email((string) $profile['email'])) . '</strong>' . ($twoStepRequired && !$twoStepOn ? ' · required for all staff' : '') : ($hasEmail ? 'Only your password is needed to sign in.' : 'Add your email in Profile and save it first: that is where the codes go.'); ?></span>
@@ -280,7 +276,7 @@ $icon = static fn(string $name): string => '<svg viewBox="0 0 24 24" aria-hidden
                 <div class="twofa-actions"><button type="submit" form="admin-2fa-form" name="action" value="twofa_confirm">Confirm and turn on</button><button type="submit" form="admin-2fa-form" name="action" value="twofa_cancel" class="btn-outline" formnovalidate>Cancel</button></div>
                 <?php elseif ($hasEmail): ?>
                 <div class="settings-fields">
-                    <div class="settings-field-wide"><label for="twofa_password">Current password</label><input id="twofa_password" name="twofa_password" form="admin-2fa-form" type="password" maxlength="72" autocomplete="current-password" placeholder="Needed to change two-step sign-in" data-no-dirty></div>
+                    <div class="settings-field-wide"><label for="twofa_password">Confirm with your current password</label><input id="twofa_password" name="twofa_password" form="admin-2fa-form" type="password" maxlength="72" autocomplete="current-password" placeholder="Needed to change two-step sign-in" data-no-dirty></div>
                 </div>
                 <div class="twofa-actions">
                     <?php if ($twoStepOn): ?><button type="submit" form="admin-2fa-form" name="action" value="twofa_off" class="btn-outline is-danger-text">Turn off for my account</button>
@@ -294,6 +290,7 @@ $icon = static fn(string $name): string => '<svg viewBox="0 0 24 24" aria-hidden
                     <div class="twofa-actions"><button type="submit" form="admin-2fa-form" name="action" value="twofa_require" class="btn-outline">Save for all staff</button><small class="muted">Uses the current password above.</small></div>
                 </div>
                 <?php endif; ?>
+            </div>
             </section>
 
             <section class="settings-card" id="appearance" aria-labelledby="appearance-title">
