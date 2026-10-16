@@ -314,6 +314,10 @@ $svg = static fn(string $paths): string => '<svg viewBox="0 0 24 24" aria-hidden
         }
         return out.length ? out.slice(0, 60) : [centroid(polygon)];
     }
+    // Where each building's count label was dragged to (this browser only), by building id.
+    let labelSpots = {};
+    try { labelSpots = JSON.parse(localStorage.getItem('occ-label-spots') || '{}') || {}; } catch (_) { /* storage blocked or bad data */ }
+    const saveLabelSpots = () => { try { localStorage.setItem('occ-label-spots', JSON.stringify(labelSpots)); } catch (_) { /* storage blocked */ } };
     // Simulation: made-up counts (only in this browser). realSnapshot holds the live data meanwhile.
     let simulating = false, realSnapshot = null, simCounts = {}, simGrounds = 0;
     if (map) {
@@ -384,8 +388,16 @@ $svg = static fn(string $paths): string => '<svg viewBox="0 0 24 24" aria-hidden
             layer.on('click', () => setupMode ? openSetup(building) : focusBuilding(building.id));
             layer.addTo(buildingLayer);
             if (heat && heatPrefs.hideLabels) return;
-            const [lat, lng] = centroid(building.polygon);
-            L.marker([lat, lng], { interactive: false, icon: L.divIcon({ className: 'occ-label', html: `<span style="--c:${heat ? '#2a292e' : color}">${count}</span>`, iconSize: null }) }).addTo(buildingLayer);
+            // The count label can be dragged off the building (remembered in this browser; double-click puts it back).
+            const home = centroid(building.polygon);
+            const moved = labelSpots[building.id];
+            const leader = L.polyline(moved ? [home, moved] : [home, home], { color: heat ? '#2a292e' : color, weight: 1.5, opacity: moved ? 0.7 : 0, dashArray: '3 4', interactive: false }).addTo(buildingLayer);
+            const tag = L.marker(moved || home, { draggable: !setupMode, keyboard: false, title: 'Drag to move · double-click to put back', zIndexOffset: 500,
+                icon: L.divIcon({ className: 'occ-label', html: `<span style="--c:${heat ? '#2a292e' : color}">${count}</span>`, iconSize: null }) }).addTo(buildingLayer);
+            tag.on('drag', () => { leader.setLatLngs([home, tag.getLatLng()]); leader.setStyle({ opacity: 0.7 }); });
+            tag.on('dragend', () => { const { lat, lng } = tag.getLatLng(); labelSpots[building.id] = [lat, lng]; saveLabelSpots(); });
+            tag.on('dblclick', (event) => { L.DomEvent.stop(event.originalEvent); delete labelSpots[building.id]; saveLabelSpots(); drawMap(); });
+            tag.on('click', () => setupMode ? openSetup(building) : focusBuilding(building.id));
         });
     }
     function focusBuilding(id) {
@@ -656,7 +668,9 @@ $svg = static fn(string $paths): string => '<svg viewBox="0 0 24 24" aria-hidden
             if (all.length) map.flyToBounds(L.geoJSON({ type: 'FeatureCollection', features: all.map((g) => ({ type: 'Feature', geometry: g, properties: {} })) }).getBounds(), { padding: [30, 30], duration: 0.6 });
         });
     }
-    if (map) map.on('zoomend', () => { if (view === 'heat') drawMap(); }); // the glow follows the zoom level
+    // Labels shrink when zoomed out, so they never cover the buildings they count.
+    const markFar = () => map.getContainer().classList.toggle('is-far', map.getZoom() < 17);
+    if (map) { markFar(); map.on('zoomend', () => { markFar(); if (view === 'heat') drawMap(); }); } // the glow follows the zoom level
 
     // ---------- simulation: try made-up crowds on the map (nothing is saved) ----------
     const simButton = $('[data-occ-simulate]'), simPanel = $('[data-occ-sim]'), simRows = $('[data-occ-sim-rows]');
