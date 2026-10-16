@@ -36,7 +36,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         redirect('login.php');
     }
 
-    $stmt = $conn->prepare('SELECT id, username, password_hash, must_change_password, role, is_active FROM admins WHERE username = ? LIMIT 1');
+    $stmt = $conn->prepare('SELECT id, username, password_hash, must_change_password, role, is_active, email, email_2fa_enabled FROM admins WHERE username = ? LIMIT 1');
     $stmt->bind_param('s', $username);
     $stmt->execute();
     $admin = $stmt->get_result()->fetch_assoc();
@@ -63,6 +63,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($admin['role'] !== 'admin' && lockdown_on($conn, 'lockdown.staff_admins_only')) {
         flash('error', 'The staff console is limited to Admins right now. Contact an administrator.');
         redirect('login.php');
+    }
+
+    // Two-step sign-in: the password was right; a code sent to the account's email finishes it (verify_login.php).
+    if (admin_two_step_on($conn, $admin)) {
+        $challengeId = campus_admin_email_code($conn, (int) $admin['id'], (string) $admin['email'], 'login', 'Your staff sign-in code',
+            'Someone (hopefully you) entered the right password for your Campus Presense staff account.');
+        if (!$challengeId) {
+            flash('error', 'We could not email your sign-in code. Wait a minute and try again, or ask another administrator to check the mail settings.');
+            redirect('login.php');
+        }
+        session_regenerate_id(true);
+        $_SESSION['pending_admin_challenge'] = $challengeId;
+        $_SESSION['pending_admin_id'] = (int) $admin['id'];
+        admin_audit_log($conn, 'admin_login_code_sent', 'admin', (int) $admin['id'], ['to' => campus_mask_email((string) $admin['email'])]);
+        redirect('verify_login.php');
     }
 
     record_auth_attempt($conn, 'admin', $username, true);
