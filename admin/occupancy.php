@@ -333,6 +333,15 @@ $svg = static fn(string $paths): string => '<svg viewBox="0 0 24 24" aria-hidden
         if (all.length) map.fitBounds(L.geoJSON({ type: 'FeatureCollection', features: all.map((g) => ({ type: 'Feature', geometry: g, properties: {} })) }).getBounds(), { padding: [20, 20] });
         else map.setView([12.8797, 121.774], 5);
     }
+    // The map fills the screen below the header and stats, however tall they wrap (see --occ-map-top in style.css).
+    function fitMapHeight() {
+        document.documentElement.style.setProperty('--occ-map-top', `${Math.round(mapBox.getBoundingClientRect().top + window.scrollY)}px`);
+        if (map) map.invalidateSize();
+    }
+    fitMapHeight();
+    window.removeEventListener('resize', window.campusOccFit || (() => {}));
+    window.campusOccFit = fitMapHeight;
+    window.addEventListener('resize', fitMapHeight);
     const centroid = (polygon) => { const ring = polygon.coordinates[0]; return ring.reduce((sum, [lng, lat]) => [sum[0] + lat / ring.length, sum[1] + lng / ring.length], [0, 0]); };
     // An OSM outline that is already set up as a building (same spot) isn't drawn twice.
     const isSetUp = (polygon) => { const [lat, lng] = centroid(polygon); return buildings.some((b) => { const [blat, blng] = centroid(b.polygon); return Math.abs(blat - lat) < 0.00004 && Math.abs(blng - lng) < 0.00004; }); };

@@ -6898,6 +6898,38 @@ body.is-app .history-month-nav { margin-top: 8px; }
 .evac-sim-label span { display: inline-grid; min-width: 34px; height: 24px; padding: 0 7px; place-items: center; border: 2.5px solid var(--c); border-radius: 999px; background: #fff; box-shadow: 0 3px 10px rgba(0, 0, 0, .25); color: #1d1c21; font-size: 12px; font-weight: 800; transform: translate(-50%, -250%); white-space: nowrap; } /* above the place pin */
 .evac-sim-label span.is-full { border-color: #b3261e; background: #b3261e; color: #fff; }
 
+/* ===== Occupancy: map-first layout (slim stats strip, controls on the map, map fills the screen) ===== */
+body:not(.is-app) .occ-stats { gap: 8px; margin-bottom: 10px; }
+body:not(.is-app) .occ-stats .history-stat { gap: 10px; min-height: 0; padding: 8px 12px; border-radius: 12px; }
+body:not(.is-app) .occ-stats .history-stat-icon { width: 32px; height: 32px; flex: 0 0 32px; border-radius: 9px; }
+body:not(.is-app) .occ-stats .history-stat-icon svg { width: 17px; height: 17px; }
+body:not(.is-app) .occ-stats .history-stat > div { display: grid; min-width: 0; }
+body:not(.is-app) .occ-stats .history-stat small { font-size: 11.5px; }
+body:not(.is-app) .occ-stats .history-stat strong { font-size: 19px; line-height: 1.2; }
+body:not(.is-app) .occ-stats .history-stat em { overflow: hidden; font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
+/* The map card is all map: the message and the Capacity / Heat map switch float on it. */
+.occ-map-card { position: relative; }
+.occ-map-card .geo-map-toolbar { position: absolute; top: 12px; right: 12px; left: 60px; z-index: 700; display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; padding: 0; border: 0; background: none; pointer-events: none; }
+.occ-map-card .geo-map-toolbar > * { pointer-events: auto; }
+.occ-map-card .geo-map-message { max-width: min(460px, 55%); padding: 7px 12px; border: 1px solid var(--line); border-radius: 12px; background: color-mix(in srgb, var(--surface) 94%, transparent); box-shadow: 0 6px 18px rgba(20, 18, 24, .14); color: var(--text); font-size: 12.5px; font-weight: 600; line-height: 1.4; }
+.occ-map-card .occ-view { border: 1px solid var(--line); background: var(--surface); box-shadow: 0 6px 18px rgba(20, 18, 24, .14); }
+.occ-heat-tools { top: 58px; }
+@media (min-width: 1001px) {
+    body:not(.is-app) .occ-layout { grid-template-columns: minmax(0, 1fr) 340px; align-items: stretch; gap: 12px; }
+    body:not(.is-app) .occ-layout .occ-map.geo-map { height: calc(100vh - 228px); min-height: 380px; }
+    /* The side panel takes the map's height and scrolls inside. */
+    body:not(.is-app) .occ-side { position: static; max-height: none; contain: size; }
+}
+body:not(.is-app) .occ-building, body:not(.is-app) button.occ-building { padding: 8px 10px; }
+
+/* Stats strip: the detail sits beside the number, so every tile is one short row. */
+body:not(.is-app) .occ-stats .history-stat > div { grid-template-columns: auto minmax(0, 1fr); align-items: end; column-gap: 10px; }
+body:not(.is-app) .occ-stats .history-stat > div > small { grid-column: 1 / -1; }
+body:not(.is-app) .occ-stats .history-stat > div > strong { grid-row: 2 / span 2; align-self: center; }
+body:not(.is-app) .occ-stats .history-stat > div > em { grid-column: 2; line-height: 1.3; }
+body:not(.is-app) .occ-tabs [role="tab"] { padding: 8px 10px; white-space: nowrap; }
+@media (min-width: 1001px) { body:not(.is-app) .occ-layout .occ-map.geo-map { height: calc(100vh - var(--occ-map-top, 250px) - 20px); } } /* --occ-map-top: measured on the page */
+
 /* ---------- Anti-flash guard: keep at the very end of the file ---------- */
 :root { --cp-icon: auto; }
 body { opacity: 1; animation: none; }
