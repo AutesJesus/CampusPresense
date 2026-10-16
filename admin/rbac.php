@@ -162,7 +162,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } elseif ($action === 'reset_password') {
         $password = (string) ($_POST['password'] ?? '');
         if (strlen($password) < 12 || strlen($password) > 72) { flash('error', 'The temporary password must be 12 to 72 characters.'); $back('staff'); }
-        if ($isSelf) { flash('error', 'Change your own password in Settings.'); $back('staff'); }
+        if ($isSelf) { flash('error', 'Change your own password in Profile.'); $back('staff'); }
         $hash = password_hash($password, PASSWORD_DEFAULT);
         $stmt = $conn->prepare('UPDATE admins SET password_hash = ?, must_change_password = 1 WHERE id = ?');
         $stmt->bind_param('si', $hash, $staff['id']);
