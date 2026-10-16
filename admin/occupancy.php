@@ -141,29 +141,34 @@ $svg = static fn(string $paths): string => '<svg viewBox="0 0 24 24" aria-hidden
                 <button type="button" class="occ-sim-win is-close" data-occ-sim-stop title="Stop simulation"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg><span class="visually-hidden">Stop simulation</span></button>
             </header>
             <div class="occ-sim-body" id="occ-sim-body">
-                <p class="occ-sim-note">Made-up numbers to test the map. Nothing is saved and nobody is notified; live updates are paused until you stop.</p>
-                <section class="occ-sim-area" aria-labelledby="occ-sim-area-title">
-                    <h4 id="occ-sim-area-title">Area crowd <span class="occ-beta">Beta</span></h4>
-                    <p class="occ-sim-note">Random people anywhere inside the campus fence, for the Area heat view.</p>
-                    <div class="occ-sim-area-row">
-                        <label class="occ-sim-area-count">People <input type="number" min="0" max="3000" step="10" value="300" data-area-count></label>
-                        <div class="ca-segment" role="radiogroup" aria-label="How they spread">
-                            <label><input type="radio" name="occ_area_pattern" value="hotspots" checked><span>Hotspots</span></label>
-                            <label><input type="radio" name="occ_area_pattern" value="even"><span>Even</span></label>
+                <p class="occ-sim-note"><?php echo $svg('<circle cx="12" cy="12" r="9"/><path d="M12 8h.01M11 12h1v5h1"/>'); ?><span>Made-up numbers only. Nothing is saved and nobody is notified; live updates pause until you stop.</span></p>
+                <section class="occ-sim-group" aria-labelledby="occ-sim-area-title">
+                    <h4 class="occ-sim-group-head" id="occ-sim-area-title"><?php echo $svg('<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5"/>'); ?>Area crowd <span class="occ-beta">Beta</span></h4>
+                    <p class="occ-sim-hint">Random people inside the campus fence, for the Area heat view.</p>
+                    <div class="occ-sim-controls">
+                        <label class="occ-sim-number" title="How many people"><?php echo $svg('<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 7M21.5 20a6.5 6.5 0 0 0-4-6"/>'); ?><span class="visually-hidden">People</span><input type="number" min="0" max="3000" step="10" value="300" data-area-count aria-label="People"></label>
+                        <div class="ca-segment occ-sim-seg" role="radiogroup" aria-label="How they spread">
+                            <label title="Gathered in 2–4 spots"><input type="radio" name="occ_area_pattern" value="hotspots" checked><span><?php echo $svg('<circle cx="8" cy="9" r="3"/><circle cx="16" cy="15" r="4"/>'); ?>Hotspots</span></label>
+                            <label title="Spread across campus"><input type="radio" name="occ_area_pattern" value="even"><span><?php echo $svg('<circle cx="5" cy="6" r="1.4"/><circle cx="12" cy="6" r="1.4"/><circle cx="19" cy="6" r="1.4"/><circle cx="5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="19" cy="12" r="1.4"/><circle cx="5" cy="18" r="1.4"/><circle cx="12" cy="18" r="1.4"/><circle cx="19" cy="18" r="1.4"/>'); ?>Even</span></label>
                         </div>
+                        <label class="occ-sim-toggle" title="Show each person as a dot"><input type="checkbox" data-area-dots checked><span><?php echo $svg('<circle cx="12" cy="12" r="2"/><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/>'); ?>Dots</span></label>
                     </div>
-                    <label class="occ-heat-check"><input type="checkbox" data-area-dots checked><span>Show people as dots</span></label>
-                    <div class="occ-sim-presets"><button type="button" class="btn-outline btn-sm" data-area-scatter>Scatter people</button><button type="button" class="btn-outline btn-sm" data-area-clear>Clear</button></div>
+                    <div class="occ-sim-actions">
+                        <button type="button" class="occ-sim-btn is-primary" data-area-scatter><?php echo $svg('<path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/>'); ?>Scatter people</button>
+                        <button type="button" class="occ-sim-btn" data-area-clear><?php echo $svg('<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>'); ?>Clear</button>
+                    </div>
                 </section>
-                <h4 class="occ-sim-subhead">Buildings</h4>
-                <div class="occ-sim-presets" role="group" aria-label="Quick crowds">
-                    <button type="button" class="btn-outline btn-sm" data-sim-preset="random">Random crowd</button>
-                    <button type="button" class="btn-outline btn-sm" data-sim-preset="busy">Near capacity</button>
-                    <button type="button" class="btn-outline btn-sm" data-sim-preset="over">Over capacity</button>
-                    <button type="button" class="btn-outline btn-sm" data-sim-preset="empty">Empty</button>
-                </div>
-                <div class="occ-sim-rows" data-occ-sim-rows></div>
-                <footer class="occ-sim-foot"><button type="button" class="btn-outline btn-sm" data-occ-sim-stop>Stop simulation</button></footer>
+                <section class="occ-sim-group" aria-labelledby="occ-sim-buildings-title">
+                    <h4 class="occ-sim-group-head" id="occ-sim-buildings-title"><?php echo $svg('<path d="M4 21V5a1 1 0 0 1 1-1h9a1 1 0 0 1 1 1v16M15 10h4a1 1 0 0 1 1 1v10M2.5 21h19M8 8h3M8 12h3M8 16h3"/>'); ?>Buildings</h4>
+                    <div class="occ-sim-actions occ-sim-presets" role="group" aria-label="Quick crowds">
+                        <button type="button" class="occ-sim-btn" data-sim-preset="random" title="A random number of people in each building"><?php echo $svg('<path d="M16 3h5v5M4 20 21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/>'); ?>Random</button>
+                        <button type="button" class="occ-sim-btn" data-sim-preset="busy" title="60–95% of each building's capacity"><?php echo $svg('<path d="M4 18a8 8 0 1 1 16 0"/><path d="m12 18 4-5"/>'); ?>Near full</button>
+                        <button type="button" class="occ-sim-btn" data-sim-preset="over" title="Some buildings above their capacity"><?php echo $svg('<path d="M12 4 21 20H3L12 4Zm0 6v4.5m0 2.5v.5"/>'); ?>Over capacity</button>
+                        <button type="button" class="occ-sim-btn" data-sim-preset="empty" title="Nobody in any building"><?php echo $svg('<circle cx="12" cy="12" r="8"/><path d="M6.5 17.5 17.5 6.5"/>'); ?>Empty</button>
+                    </div>
+                    <div class="occ-sim-rows" data-occ-sim-rows></div>
+                </section>
+                <footer class="occ-sim-foot"><button type="button" class="occ-sim-btn is-stop" data-occ-sim-stop><?php echo $svg('<rect x="6" y="6" width="12" height="12" rx="2"/>'); ?>Stop simulation</button></footer>
             </div>
         </section>
         <div class="occ-map-stage">
