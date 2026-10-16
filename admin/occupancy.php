@@ -395,7 +395,20 @@ $svg = static fn(string $paths): string => '<svg viewBox="0 0 24 24" aria-hidden
             const tag = L.marker(moved || home, { draggable: !setupMode, keyboard: false, title: 'Drag to move · double-click to put back', zIndexOffset: 500,
                 icon: L.divIcon({ className: 'occ-label', html: `<span style="--c:${heat ? '#2a292e' : color}">${count}</span>`, iconSize: null }) }).addTo(buildingLayer);
             tag.on('drag', () => { leader.setLatLngs([home, tag.getLatLng()]); leader.setStyle({ opacity: 0.7 }); });
-            tag.on('dragend', () => { const { lat, lng } = tag.getLatLng(); labelSpots[building.id] = [lat, lng]; saveLabelSpots(); });
+            // A click with a slightly moving mouse is not a drag: under 10 px, the label stays where it was.
+            let dragFrom = null;
+            tag.on('dragstart', () => { dragFrom = tag.getLatLng(); });
+            tag.on('dragend', () => {
+                if (dragFrom && map.latLngToContainerPoint(dragFrom).distanceTo(map.latLngToContainerPoint(tag.getLatLng())) < 10) {
+                    tag.setLatLng(dragFrom);
+                    leader.setLatLngs([home, dragFrom]);
+                    if (!moved) leader.setStyle({ opacity: 0 });
+                    return;
+                }
+                const { lat, lng } = tag.getLatLng();
+                labelSpots[building.id] = [lat, lng];
+                saveLabelSpots();
+            });
             tag.on('dblclick', (event) => { L.DomEvent.stop(event.originalEvent); delete labelSpots[building.id]; saveLabelSpots(); drawMap(); });
             tag.on('click', () => setupMode ? openSetup(building) : focusBuilding(building.id));
         });
