@@ -128,6 +128,7 @@ $svg = static fn(string $paths): string => '<svg viewBox="0 0 24 24" aria-hidden
             <div class="ca-segment occ-view" role="radiogroup" aria-label="Map view">
                 <label><input type="radio" name="occ_view" value="status" checked><span>Capacity</span></label>
                 <label><input type="radio" name="occ_view" value="heat"><span>Heat map</span></label>
+                <label><input type="radio" name="occ_view" value="area"><span>Area heat <span class="occ-beta">Beta</span></span></label>
             </div>
         </div>
         <!-- Simulation: a floating window with made-up numbers to try the map and heat map. Only in this browser; nothing is saved. -->
@@ -141,6 +142,20 @@ $svg = static fn(string $paths): string => '<svg viewBox="0 0 24 24" aria-hidden
             </header>
             <div class="occ-sim-body" id="occ-sim-body">
                 <p class="occ-sim-note">Made-up numbers to test the map. Nothing is saved and nobody is notified; live updates are paused until you stop.</p>
+                <section class="occ-sim-area" aria-labelledby="occ-sim-area-title">
+                    <h4 id="occ-sim-area-title">Area crowd <span class="occ-beta">Beta</span></h4>
+                    <p class="occ-sim-note">Random people anywhere inside the campus fence, for the Area heat view.</p>
+                    <div class="occ-sim-area-row">
+                        <label class="occ-sim-area-count">People <input type="number" min="0" max="3000" step="10" value="300" data-area-count></label>
+                        <div class="ca-segment" role="radiogroup" aria-label="How they spread">
+                            <label><input type="radio" name="occ_area_pattern" value="hotspots" checked><span>Hotspots</span></label>
+                            <label><input type="radio" name="occ_area_pattern" value="even"><span>Even</span></label>
+                        </div>
+                    </div>
+                    <label class="occ-heat-check"><input type="checkbox" data-area-dots checked><span>Show people as dots</span></label>
+                    <div class="occ-sim-presets"><button type="button" class="btn-outline btn-sm" data-area-scatter>Scatter people</button><button type="button" class="btn-outline btn-sm" data-area-clear>Clear</button></div>
+                </section>
+                <h4 class="occ-sim-subhead">Buildings</h4>
                 <div class="occ-sim-presets" role="group" aria-label="Quick crowds">
                     <button type="button" class="btn-outline btn-sm" data-sim-preset="random">Random crowd</button>
                     <button type="button" class="btn-outline btn-sm" data-sim-preset="busy">Near capacity</button>
@@ -300,7 +315,7 @@ $svg = static fn(string $paths): string => '<svg viewBox="0 0 24 24" aria-hidden
     let buildingLayer = null, osmLayer = null, setupMode = false, heatLayer = null;
     // Map view: "status" colours buildings by how full they are; "heat" glows where the people are. Remembered here.
     let view = 'status';
-    try { if (localStorage.getItem('occ-map-view') === 'heat') view = 'heat'; } catch (_) { /* storage blocked */ }
+    try { const saved = localStorage.getItem('occ-map-view'); if (saved === 'heat' || saved === 'area') view = saved; } catch (_) { /* storage blocked */ }
     // Heat map settings (like a heat-mapping tool): colours, size, opacity, threshold. Remembered in this browser.
     const HEAT_STYLES = {
         classic: { label: 'Classic', stops: { 0.25: '#22c55e', 0.55: '#facc15', 0.8: '#f97316', 1: '#dc2626' } },
@@ -334,6 +349,7 @@ $svg = static fn(string $paths): string => '<svg viewBox="0 0 24 24" aria-hidden
     const saveLabelSpots = () => { try { localStorage.setItem('occ-label-spots', JSON.stringify(labelSpots)); } catch (_) { /* storage blocked */ } };
     // Simulation: made-up counts (only in this browser). realSnapshot holds the live data meanwhile.
     let simulating = false, realSnapshot = null, simCounts = {}, simGrounds = 0;
+    let areaPoints = [], areaLayer = null, areaDots = true; // Area heat (Beta): simulated positions
     if (map) {
         // A quiet base map (OpenStreetMap, toned down in CSS: .occ-map .leaflet-tile-pane), so building colours and the heat glow stand out.
         const theme = document.body.dataset.theme;
@@ -381,9 +397,11 @@ $svg = static fn(string $paths): string => '<svg viewBox="0 0 24 24" aria-hidden
         if (!map) return;
         osmLayer.clearLayers();
         buildingLayer.clearLayers();
-        const heat = view === 'heat' && !setupMode;
+        const heat = (view === 'heat' || view === 'area') && !setupMode; // buildings as quiet outlines
         if (heatLayer) { map.removeLayer(heatLayer); heatLayer = null; }
-        if (heat && window.L && L.heatLayer) {
+        if (areaLayer) { map.removeLayer(areaLayer); areaLayer = null; }
+        if (view === 'area' && !setupMode && window.L && L.heatLayer) drawArea();
+        if (view === 'heat' && !setupMode && window.L && L.heatLayer) {
             // Each building glows as strongly as its crowd compared with the busiest building, spread over its outline.
             const zoom = map.getZoom();
             const radius = heatRadius();
@@ -414,7 +432,7 @@ $svg = static fn(string $paths): string => '<svg viewBox="0 0 24 24" aria-hidden
             layer.bindTooltip(`<strong>${esc(building.name)}</strong><br>${count}${building.capacity ? ` / ${building.capacity}` : ''} people · ${label}`, { sticky: true });
             layer.on('click', () => setupMode ? openSetup(building) : focusBuilding(building.id));
             layer.addTo(buildingLayer);
-            if (heat && heatPrefs.hideLabels) return;
+            if (heat && (heatPrefs.hideLabels || view === 'area')) return;
             // The building's spot (its count label, and the centre of its heat glow) can be dragged anywhere inside
             // the building, e.g. to where people actually gather. Remembered in this browser; double-click puts it back.
             const tag = L.marker(buildingSpot(building), { draggable: !setupMode, keyboard: false, title: 'Drag to move within the building · double-click to put back', zIndexOffset: 500,
@@ -647,15 +665,18 @@ $svg = static fn(string $paths): string => '<svg viewBox="0 0 24 24" aria-hidden
     });
 
     // ---------- map view: capacity colours or heat map ----------
-    const statusText = () => view === 'heat' ? 'Heat map: brighter and redder where more people are. Click a building for details.' : 'Buildings are coloured by how full they are. Click one for details.';
+    const statusText = () => view === 'area'
+        ? (areaPoints.length ? `Area heat (Beta): ${areaPoints.length} simulated people. Redder means more people close together; the dashed circle is the most crowded spot.` : 'Area heat (Beta) shows which areas are crowded, not which buildings. Live positions aren\'t collected, so open Simulate and use Area crowd to try it.')
+        : view === 'heat' ? 'Heat map: brighter and redder where more people are. Click a building for details.' : 'Buildings are coloured by how full they are. Click one for details.';
     function setView(next) {
         view = next;
         try { localStorage.setItem('occ-map-view', view); } catch (_) { /* storage blocked */ }
         document.querySelectorAll('input[name="occ_view"]').forEach((radio) => { radio.checked = radio.value === view; });
-        $('.occ-heat-legend').hidden = view !== 'heat';
-        $('[data-occ-heat-tools]').hidden = view !== 'heat';
-        if (view !== 'heat') showHeatPanel(false);
-        $('.occ-status-legend').hidden = view === 'heat';
+        const glowView = view === 'heat' || view === 'area';
+        $('.occ-heat-legend').hidden = !glowView;
+        $('[data-occ-heat-tools]').hidden = !glowView;
+        if (!glowView) showHeatPanel(false);
+        $('.occ-status-legend').hidden = glowView;
         if (!setupMode) say(statusText());
         drawMap();
     }
@@ -716,7 +737,86 @@ $svg = static fn(string $paths): string => '<svg viewBox="0 0 24 24" aria-hidden
     }
     // Labels shrink when zoomed out, so they never cover the buildings they count.
     const markFar = () => map.getContainer().classList.toggle('is-far', map.getZoom() < 17);
-    if (map) { markFar(); map.on('zoomend', () => { markFar(); if (view === 'heat') drawMap(); }); } // the glow follows the zoom level
+    if (map) { markFar(); map.on('zoomend', () => { markFar(); if (view === 'heat' || view === 'area') drawMap(); }); } // the glow follows the zoom level
+
+    // ---------- Area heat (Beta): which parts of campus are crowded, from people's positions ----------
+    // Live positions are not collected (phone locations stay on the phone), so this view runs on simulated
+    // people placed inside the fence (Simulate > Area crowd).
+    const fenceRings = () => !fence ? [] : (fence.type === 'MultiPolygon' ? fence.coordinates.map((polygon) => polygon[0]) : [fence.coordinates[0]]);
+    const inFence = (lat, lng) => fenceRings().some((ring) => insidePolygon({ coordinates: [ring] }, lat, lng));
+    const metersToLat = (m) => m / 111320;
+    const metersToLng = (m, lat) => m / (111320 * Math.cos(lat * Math.PI / 180));
+    const gaussian = () => { let u = 0, v = 0; while (!u) u = Math.random(); while (!v) v = Math.random(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); };
+    function scatterPeople(count, pattern) {
+        const corners = fenceRings().flat();
+        if (!corners.length) return [];
+        const lngs = corners.map((p) => p[0]), lats = corners.map((p) => p[1]);
+        const box = { minLat: Math.min(...lats), maxLat: Math.max(...lats), minLng: Math.min(...lngs), maxLng: Math.max(...lngs) };
+        const anywhere = () => {
+            for (let i = 0; i < 300; i++) {
+                const lat = box.minLat + Math.random() * (box.maxLat - box.minLat), lng = box.minLng + Math.random() * (box.maxLng - box.minLng);
+                if (inFence(lat, lng)) return [lat, lng];
+            }
+            return null;
+        };
+        const out = [];
+        if (pattern === 'even') {
+            for (let i = 0; i < count; i++) { const p = anywhere(); if (p) out.push(p); }
+            return out;
+        }
+        // Hotspots: 2–4 gathering spots of different sizes, plus some people spread out everywhere.
+        const spots = Array.from({ length: 2 + Math.floor(Math.random() * 3) }, () => ({ at: anywhere(), size: 8 + Math.random() * 20, share: 0.4 + Math.random() }));
+        const live = spots.filter((spot) => spot.at);
+        const shares = live.reduce((sum, spot) => sum + spot.share, 0);
+        for (let i = 0; i < count; i++) {
+            if (!live.length || Math.random() < 0.18) { const p = anywhere(); if (p) out.push(p); continue; }
+            let pick = Math.random() * shares, spot = live[0];
+            for (const candidate of live) { if ((pick -= candidate.share) <= 0) { spot = candidate; break; } }
+            for (let tries = 0; tries < 30; tries++) {
+                const lat = spot.at[0] + metersToLat(gaussian() * spot.size), lng = spot.at[1] + metersToLng(gaussian() * spot.size, spot.at[0]);
+                if (inFence(lat, lng)) { out.push([lat, lng]); break; }
+            }
+        }
+        return out;
+    }
+    /** The most crowded spot: the person with the most others within 20 m (sampled for big crowds). */
+    function busiestSpot(points) {
+        if (points.length < 3) return null;
+        const sample = points.length > 400 ? points.filter((_, i) => i % Math.ceil(points.length / 400) === 0) : points;
+        let best = null;
+        sample.forEach(([lat, lng]) => {
+            const near = points.filter(([la, ln]) => Math.abs(la - lat) < metersToLat(20) && Math.abs(ln - lng) < metersToLng(20, lat) && L.latLng(lat, lng).distanceTo([la, ln]) <= 20);
+            if (!best || near.length > best.count) best = { count: near.length, at: [near.reduce((s, p) => s + p[0], 0) / near.length, near.reduce((s, p) => s + p[1], 0) / near.length] };
+        });
+        return best;
+    }
+    function drawArea() {
+        areaLayer = L.layerGroup().addTo(map);
+        if (!areaPoints.length) return;
+        const radius = heatRadius();
+        // Density, relative to the most crowded spot: it is full red, and everywhere else is shaded against it
+        // (so a big crowd doesn't turn the whole campus red). At least 3 people close together are needed for red.
+        const spot = busiestSpot(areaPoints);
+        const glow = L.heatLayer(areaPoints.map(([lat, lng]) => [lat, lng, 1]), { radius, blur: Math.round(radius * 0.75), max: Math.max(3, (spot ? spot.count : 3) * 0.8), minOpacity: 0.12, maxZoom: map.getZoom(), gradient: HEAT_STYLES[heatPrefs.style].stops }).addTo(areaLayer);
+        if (glow._canvas) glow._canvas.style.opacity = heatPrefs.opacity / 100;
+        if (areaDots) {
+            const dots = L.canvas({ padding: 0.2 });
+            areaPoints.forEach((p) => L.circleMarker(p, { renderer: dots, radius: 2, stroke: false, fillColor: '#1d1c21', fillOpacity: 0.55, interactive: false }).addTo(areaLayer));
+        }
+        if (spot) {
+            L.circle(spot.at, { radius: 20, color: '#b3261e', weight: 2, dashArray: '5 5', fill: false, interactive: false }).addTo(areaLayer)
+                .bindTooltip(`Most crowded: about ${spot.count} people within 20 m`, { permanent: true, direction: 'top', className: 'occ-area-tip', offset: [0, -6] });
+        }
+    }
+    const areaCount = $('[data-area-count]');
+    $('[data-area-scatter]').addEventListener('click', () => {
+        const count = Math.max(0, Math.min(3000, Math.round(Number(areaCount.value) || 0)));
+        areaPoints = scatterPeople(count, document.querySelector('input[name="occ_area_pattern"]:checked').value);
+        if (!fence) say('Draw the campus fence in the Map Manager first: people are placed inside it.');
+        if (view !== 'area') setView('area'); else { drawMap(); say(statusText()); }
+    });
+    $('[data-area-clear]').addEventListener('click', () => { areaPoints = []; drawMap(); say(statusText()); });
+    $('[data-area-dots]').addEventListener('change', (event) => { areaDots = event.target.checked; drawMap(); });
 
     // ---------- simulation: try made-up crowds on the map (nothing is saved) ----------
     const simButton = $('[data-occ-simulate]'), simPanel = $('[data-occ-sim]'), simRows = $('[data-occ-sim-rows]');
@@ -778,6 +878,7 @@ $svg = static fn(string $paths): string => '<svg viewBox="0 0 24 24" aria-hidden
         } else {
             snapshot = realSnapshot;
             realSnapshot = null;
+            areaPoints = [];
             renderAll();
             say(statusText());
             refresh();
