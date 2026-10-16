@@ -6963,6 +6963,8 @@ body:not(.is-app) .occ-tabs [role="tab"] { padding: 8px 10px; white-space: nowra
 .twofa-code { max-width: 220px; font-family: ui-monospace, Consolas, monospace; font-size: 20px; letter-spacing: .35em; text-align: center; }
 .twofa-require { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--line); }
 .twofa-require .settings-subhead { margin: 0 0 10px; }
+.twofa-block { margin-top: 22px; padding-top: 18px; border-top: 1px solid var(--line); }
+.twofa-intro { margin: -4px 0 12px; color: var(--muted); font-size: 13px; line-height: 1.5; }
 .twofa-require-row { display: flex; align-items: flex-start; gap: 10px; margin: 0; cursor: pointer; }
 .twofa-require-row input { margin-top: 3px; accent-color: var(--accent); }
 .twofa-require-row span { display: grid; gap: 2px; }
