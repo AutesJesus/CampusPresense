@@ -6930,6 +6930,14 @@ body:not(.is-app) .occ-stats .history-stat > div > em { grid-column: 2; line-hei
 body:not(.is-app) .occ-tabs [role="tab"] { padding: 8px 10px; white-space: nowrap; }
 @media (min-width: 1001px) { body:not(.is-app) .occ-layout .occ-map.geo-map { height: calc(100vh - var(--occ-map-top, 250px) - 20px); } } /* --occ-map-top: measured on the page */
 
+/* Occupancy count labels: small pills (smaller still when zoomed out), draggable off the building. */
+.occ-label span { min-width: 22px; height: 20px; padding: 0 6px; border-width: 2px; box-shadow: 0 1px 5px rgba(0, 0, 0, .25); font-size: 11px; font-weight: 800; letter-spacing: -.01em; }
+.occ-map.is-far .occ-label span { min-width: 18px; height: 16px; padding: 0 4px; border-width: 1.5px; font-size: 9.5px; }
+.occ-label.leaflet-marker-draggable { cursor: grab; }
+.occ-label.leaflet-marker-draggable:active { cursor: grabbing; }
+.occ-label:hover span { transform: scale(1.12); }
+.occ-label span { transition: transform .12s ease; }
+
 /* ---------- Anti-flash guard: keep at the very end of the file ---------- */
 :root { --cp-icon: auto; }
 body { opacity: 1; animation: none; }
