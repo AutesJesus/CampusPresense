@@ -6935,8 +6935,6 @@ body:not(.is-app) .occ-tabs [role="tab"] { padding: 8px 10px; white-space: nowra
 .occ-map.is-far .occ-label span { min-width: 18px; height: 16px; padding: 0 4px; border-width: 1.5px; font-size: 9.5px; }
 .occ-label.leaflet-marker-draggable { cursor: grab; }
 .occ-label.leaflet-marker-draggable:active { cursor: grabbing; }
-.occ-label:hover span { transform: scale(1.12); }
-.occ-label span { transition: transform .12s ease; }
 
 /* ---------- Anti-flash guard: keep at the very end of the file ---------- */
 :root { --cp-icon: auto; }
