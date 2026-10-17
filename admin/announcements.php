@@ -69,7 +69,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'test_
         flash('error', 'Enter a valid email address.');
     } elseif (!$mailReady) {
         flash('error', 'Email is not set up: the server\'s private config has no SMTP username, password or valid From address (CAMPUSPRESENSE_SMTP_USER, _PASSWORD, _FROM_EMAIL).');
-    } elseif (campus_send_email($testEmail, 'Campus Presense test email', "This is a test from Campus Alerts.\n\nIf you got this, sign-up codes, two-step sign-in codes and email alerts can be delivered.")) {
+    } elseif (campus_send_email($testEmail, 'Campus Presense test email', "This is a test from Campus Alerts.\n\nIf you got this, sign-up codes, two-step sign-in codes and email alerts can be delivered.",
+        // Same design as the real code emails (with a sample code), so the test also shows how they look.
+        campus_email_html(['title' => 'Test email', 'intro' => "This is a test from Campus Alerts. If you got this, sign-up codes, two-step sign-in codes and email alerts can be delivered.\n\nThis is how a sign-in code email looks:",
+            'code' => '123456', 'preheader' => 'Campus Presense test email', 'note' => 'The code above is only a sample; it doesn\'t sign anyone in.']))) {
         admin_audit_log($conn, 'campus_alert_email_test', 'announcement', null, ['ok' => true, 'to' => campus_mask_email($testEmail), 'host' => campus_mail_setting('HOST')]);
         flash('ok', 'The email service accepted the test email. It should arrive within a minute; if it doesn\'t, look in Spam and in your email provider\'s delivery log.');
     } else {

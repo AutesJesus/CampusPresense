@@ -74,14 +74,15 @@ function campus_mail_check(): array
  * Command-line runs (the test suites) never send real email: messages are kept in
  * $GLOBALS['campus_mail_outbox'] instead. Set CAMPUSPRESENSE_MAIL_ALLOW_CLI=1 to really send from a script.
  */
-function campus_mail_captured(string $to, string $subject, string $body): bool
+function campus_mail_captured(string $to, string $subject, string $body, ?string $html = null): bool
 {
     if (PHP_SAPI !== 'cli' || getenv('CAMPUSPRESENSE_MAIL_ALLOW_CLI') === '1') return false;
-    $GLOBALS['campus_mail_outbox'][] = ['to' => $to, 'subject' => $subject, 'body' => $body];
+    $GLOBALS['campus_mail_outbox'][] = ['to' => $to, 'subject' => $subject, 'body' => $body, 'html' => $html];
     return true;
 }
 
-function campus_send_email(string $to, string $subject, string $body): bool
+/** Sends one email. With $html it goes out as multipart/alternative: the HTML version plus $body as plain text. */
+function campus_send_email(string $to, string $subject, string $body, ?string $html = null): bool
 {
     $GLOBALS['campus_mail_last_error'] = null;
     if (!campus_mail_ready() || !filter_var($to, FILTER_VALIDATE_EMAIL)) {
@@ -89,7 +90,7 @@ function campus_send_email(string $to, string $subject, string $body): bool
         error_log('Campus mail: Configuration or recipient validation failed');
         return false;
     }
-    if (campus_mail_captured($to, $subject, $body)) return true;
+    if (campus_mail_captured($to, $subject, $body, $html)) return true;
     $host = campus_mail_setting('HOST');
     $port = (int) (campus_mail_setting('PORT') ?: 587);
     $user = campus_mail_setting('USER');
@@ -143,8 +144,18 @@ function campus_send_email(string $to, string $subject, string $body): bool
         // Date and Message-ID are expected by providers like Brevo and Gmail; missing ones look like spam.
         // The ID names our own site, not the sender's mail provider (a gmail.com ID not sent by Gmail looks forged).
         $messageId = bin2hex(random_bytes(12)) . '@' . (parse_url(getenv('CAMPUSPRESENSE_BASE_URL') ?: '', PHP_URL_HOST) ?: 'campuspresense.local');
-        $headers = 'Date: ' . date(DATE_RFC2822) . "\r\nMessage-ID: <{$messageId}>\r\nFrom: \"" . $safeName . '" <' . $from . ">\r\nTo: <{$to}>\r\nSubject: =?UTF-8?B?" . base64_encode($safeSubject) . "?=\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=UTF-8\r\nContent-Transfer-Encoding: 8bit\r\n";
-        $data = $headers . "\r\n" . preg_replace('/\r?\n/', "\r\n", $body);
+        $headers = 'Date: ' . date(DATE_RFC2822) . "\r\nMessage-ID: <{$messageId}>\r\nFrom: \"" . $safeName . '" <' . $from . ">\r\nTo: <{$to}>\r\nSubject: =?UTF-8?B?" . base64_encode($safeSubject) . "?=\r\nMIME-Version: 1.0\r\n";
+        // Base64 parts: no line can start with a dot or run past SMTP's line limit.
+        $plain = chunk_split(base64_encode(preg_replace('/\r?\n/', "\r\n", $body)), 76, "\r\n");
+        if ($html === null) {
+            $data = $headers . "Content-Type: text/plain; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n" . $plain;
+        } else {
+            $boundary = '=_campus_' . bin2hex(random_bytes(12));
+            $data = $headers . "Content-Type: multipart/alternative; boundary=\"{$boundary}\"\r\n\r\n"
+                . "--{$boundary}\r\nContent-Type: text/plain; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n" . $plain
+                . "--{$boundary}\r\nContent-Type: text/html; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n" . chunk_split(base64_encode($html), 76, "\r\n")
+                . "--{$boundary}--\r\n";
+        }
         $data = preg_replace('/(?m)^\./', '..', $data);
         fwrite($socket, $data . "\r\n.\r\n");
         $ok = $read(250);
@@ -157,6 +168,53 @@ function campus_send_email(string $to, string $subject, string $body): bool
         error_log('Campus mail failed at ' . $failure['stage'] . ' (SMTP code ' . $failure['code'] . ').');
     }
     return (bool) $ok;
+}
+
+/**
+ * The branded HTML version of an email: the logo and name on top, a heading, a short message and either a
+ * 6-digit code in a box or a button, then a quiet footer. Table layout with inline styles so it looks the same in
+ * Gmail, Outlook and phone mail apps. Every email also has a plain-text version (see campus_send_email).
+ *   $o: title, intro, code (optional), button_label + button_url (optional), note (optional), preheader (optional)
+ */
+function campus_email_html(array $o): string
+{
+    $e = static fn($text): string => htmlspecialchars((string) $text, ENT_QUOTES, 'UTF-8');
+    $base = rtrim(getenv('CAMPUSPRESENSE_BASE_URL') ?: 'http://localhost/CampusPresense_2.0', '/');
+    $accent = '#b85f66';
+    $ink = '#2a292e';
+    $muted = '#6f6a73';
+    $font = "font-family:'Segoe UI',Roboto,Helvetica,Arial,sans-serif;";
+    $block = '';
+    if (!empty($o['code'])) {
+        $digits = implode('&nbsp;', str_split($e($o['code'])));
+        $block .= '<tr><td style="padding:8px 32px 6px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:20px 12px;background:#f7eff0;border:1px solid #ecd8da;border-radius:14px;">'
+            . '<div style="' . $font . 'font-size:12px;letter-spacing:2px;text-transform:uppercase;color:' . $muted . ';margin-bottom:8px;">Your code</div>'
+            . '<div style="font-family:Consolas,\'Courier New\',monospace;font-size:34px;font-weight:700;letter-spacing:6px;color:' . $ink . ';">' . $digits . '</div>'
+            . '<div style="' . $font . 'font-size:12.5px;color:' . $muted . ';margin-top:10px;">Expires in 10 minutes &middot; never share it with anyone</div>'
+            . '</td></tr></table></td></tr>';
+    }
+    if (!empty($o['button_url'])) {
+        $block .= '<tr><td align="center" style="padding:10px 32px 6px;"><a href="' . $e($o['button_url']) . '" style="' . $font . 'display:inline-block;padding:13px 28px;background:' . $accent . ';border-radius:10px;color:#ffffff;font-size:15px;font-weight:600;text-decoration:none;">' . $e($o['button_label'] ?? 'Open') . '</a></td></tr>'
+            . '<tr><td style="padding:12px 32px 0;' . $font . 'font-size:12px;line-height:1.5;color:' . $muted . ';word-break:break-all;">If the button doesn\'t work, copy this link into your browser:<br><a href="' . $e($o['button_url']) . '" style="color:' . $accent . ';">' . $e($o['button_url']) . '</a></td></tr>';
+    }
+    $note = !empty($o['note']) ? '<tr><td style="padding:18px 32px 0;' . $font . 'font-size:13px;line-height:1.55;color:' . $muted . ';">' . $e($o['note']) . '</td></tr>' : '';
+    return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><title>' . $e($o['title'] ?? 'Campus Presense') . '</title></head>'
+        . '<body style="margin:0;padding:0;background:#f4f1f3;">'
+        . '<div style="display:none;max-height:0;overflow:hidden;opacity:0;">' . $e($o['preheader'] ?? '') . '</div>'
+        . '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f4f1f3;"><tr><td align="center" style="padding:32px 14px;">'
+        . '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;background:#ffffff;border-radius:18px;border:1px solid #e8e2e6;overflow:hidden;">'
+        . '<tr><td style="height:5px;background:' . $accent . ';font-size:0;line-height:0;">&nbsp;</td></tr>'
+        . '<tr><td style="padding:26px 32px 8px;"><table role="presentation" cellpadding="0" cellspacing="0"><tr>'
+        . '<td style="padding-right:12px;"><img src="' . $e($base) . '/assets/img/icon-192.png" width="40" height="40" alt="" style="display:block;border:0;border-radius:10px;"></td>'
+        . '<td style="' . $font . 'font-size:16px;font-weight:700;color:' . $ink . ';">Campus Presense<div style="font-size:12px;font-weight:400;color:' . $muted . ';">EVSU – Ormoc City Campus</div></td>'
+        . '</tr></table></td></tr>'
+        . '<tr><td style="padding:18px 32px 6px;' . $font . 'font-size:22px;font-weight:700;line-height:1.3;color:' . $ink . ';">' . $e($o['title'] ?? '') . '</td></tr>'
+        . '<tr><td style="padding:4px 32px 14px;' . $font . 'font-size:15px;line-height:1.6;color:#45414a;">' . nl2br($e($o['intro'] ?? '')) . '</td></tr>'
+        . $block . $note
+        . '<tr><td style="padding:26px 32px 28px;"><div style="border-top:1px solid #eee8ec;padding-top:16px;' . $font . 'font-size:12px;line-height:1.55;color:#9a949e;">'
+        . 'Sent by Campus Presense, the attendance and campus safety system of EVSU – Ormoc City Campus. This is an automatic message; replies aren\'t read.'
+        . '</div></td></tr>'
+        . '</table></td></tr></table></body></html>';
 }
 
 function campus_email_code(mysqli $conn, int $userId, string $email, string $purpose, string $subject, string $intro): bool
@@ -172,7 +230,9 @@ function campus_email_code(mysqli $conn, int $userId, string $email, string $pur
     $expires = date('Y-m-d H:i:s', time() + 600);
     $insert = $conn->prepare('INSERT INTO user_email_challenges (user_id, purpose, code_hash, expires_at) VALUES (?, ?, ?, ?)');
     $insert->bind_param('isss', $userId, $purpose, $hash, $expires); $insert->execute(); $insert->close();
-    return campus_send_email($email, $subject, "{$intro}\n\nYour verification code is {$code}. It expires in 10 minutes. If you did not request this, you can ignore this email.");
+    return campus_send_email($email, $subject, "{$intro}\n\nYour verification code is {$code}. It expires in 10 minutes. If you did not request this, you can ignore this email.",
+        campus_email_html(['title' => $subject, 'intro' => $intro, 'code' => $code, 'preheader' => "Your code is {$code}",
+            'note' => 'If you didn\'t ask for this code, you can ignore this email. Your account stays safe.']));
 }
 
 /**
@@ -196,7 +256,9 @@ function campus_admin_email_code(mysqli $conn, int $adminId, string $email, stri
     $insert->execute();
     $challengeId = (int) $insert->insert_id;
     $insert->close();
-    if (!campus_send_email($email, $subject, "{$intro}\n\nYour code is {$code}. It expires in 10 minutes. If this wasn't you, change your password and tell another administrator.")) {
+    if (!campus_send_email($email, $subject, "{$intro}\n\nYour code is {$code}. It expires in 10 minutes. If this wasn't you, change your password and tell another administrator.",
+        campus_email_html(['title' => $subject, 'intro' => $intro, 'code' => $code, 'preheader' => "Your code is {$code}",
+            'note' => 'If this wasn\'t you, someone may know your password: change it in Profile and tell another administrator.']))) {
         $drop = $conn->prepare('DELETE FROM admin_email_challenges WHERE id = ?');
         $drop->bind_param('i', $challengeId);
         $drop->execute();
@@ -248,7 +310,10 @@ function campus_send_password_reset(mysqli $conn, int $userId, string $email): b
     $insert->execute();
     $insert->close();
     $url = rtrim(getenv('CAMPUSPRESENSE_BASE_URL') ?: 'http://localhost/CampusPresense_2.0', '/') . '/reset_password.php?token=' . rawurlencode($token);
-    return campus_send_email($email, 'Reset your Campus Presence password', "A password reset was requested for your account. Use this link within one hour:\n\n{$url}\n\nIf you did not request this, ignore this message.");
+    return campus_send_email($email, 'Reset your Campus Presense password', "A password reset was requested for your account. Use this link within one hour:\n\n{$url}\n\nIf you did not request this, ignore this message.",
+        campus_email_html(['title' => 'Reset your password', 'intro' => 'We got a request to reset the password for your Campus Presense account. The link works for one hour.',
+            'button_label' => 'Choose a new password', 'button_url' => $url, 'preheader' => 'Reset your Campus Presense password',
+            'note' => 'If you didn\'t ask for this, ignore this email: your password won\'t change.']));
 }
 
 /** "maria.reyes@gmail.com" → "ma•••s@gmail.com", to show where a code went without revealing the address. */
