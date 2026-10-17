@@ -9,7 +9,7 @@ if (PHP_SAPI !== 'cli') {
     exit;
 }
 
-$scenarios = ['default_is_mailer_one', 'unconfigured_mailer_refused', 'switch_to_ses', 'ses_settings_used_after_switch', 'unknown_choice_refused'];
+$scenarios = ['default_is_mailer_one', 'unconfigured_mailer_refused', 'switch_to_ses', 'ses_settings_used_after_switch', 'unknown_choice_refused', 'code_email_has_html'];
 $scenario = $argv[1] ?? null;
 
 if ($scenario === null) {
@@ -85,6 +85,20 @@ switch ($scenario) {
         $testCheck = static fn() => [campus_mail_setting('USER') === 'zz-ses-user' && campus_mail_setting('FROM_EMAIL') === 'noreply@campus-presence.test'
             && str_contains(campus_mail_setting('HOST'), 'amazonaws.com') && count($GLOBALS['campus_mail_outbox'] ?? []) === 1,
             'after switching, only mailer 2\'s settings are used (SES host by default), and mail still goes out'];
+        break;
+    case 'code_email_has_html':
+        $GLOBALS['campus_mail_outbox'] = [];
+        $stmt = $conn->prepare("INSERT INTO users (username, password_hash, first_name, last_name, middle_name, email, phone, department_course) VALUES (?, 'x', 'Zz', 'Mail', 'T', ?, '09170000000', 'BS Testing')");
+        $u = "{$prefix}u"; $m = "{$prefix}u@example.test";
+        $stmt->bind_param('ss', $u, $m);
+        $stmt->execute();
+        campus_email_code($conn, (int) $conn->insert_id, $m, 'login', 'Your sign-in code', 'A sign-in was started.');
+        $testCheck = static function (): array {
+            $mail = $GLOBALS['campus_mail_outbox'][0] ?? [];
+            $code = preg_match('/code is (\d{6})/', $mail['body'] ?? '', $x) ? $x[1] : '';
+            return [$code !== '' && str_contains($mail['html'] ?? '', implode('&nbsp;', str_split($code))) && str_contains($mail['html'], 'icon-192.png'),
+                'a code email has a plain-text part with the code and a branded HTML part (logo, the same code in a box)'];
+        };
         break;
     case 'unknown_choice_refused':
         $_POST = ['_csrf' => csrf_token(), 'action' => 'mail_provider', 'mail_provider' => 'carrier-pigeon'];
