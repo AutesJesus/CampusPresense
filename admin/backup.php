@@ -221,7 +221,7 @@ $latestReset = $conn->query("SELECT a.created_at, ad.username FROM admin_audit_l
 $lastBackup = $conn->query("SELECT a.created_at, ad.username, ad.first_name, ad.last_name FROM admin_audit_logs a LEFT JOIN admins ad ON ad.id = a.admin_id WHERE a.action = 'backup_created' ORDER BY a.created_at DESC, a.id DESC LIMIT 1")->fetch_assoc();
 $tableLabels = [
     'users' => 'Users', 'rfid_scans' => 'Scans', 'admins' => 'Administrators', 'security_reports' => 'Security reports', 'user_notifications' => 'User notifications',
-    'campus_announcements' => 'Campus alerts', 'campus_map_markers' => 'Safety places', 'campus_hazard_zones' => 'Danger areas', 'campus_emergency_presets' => 'Emergency setups', 'emergency_hotlines' => 'Emergency hotlines', 'role_permissions' => 'Role permissions', 'campus_buildings' => 'Buildings',
+    'support_tickets' => 'Concerns', 'support_ticket_replies' => 'Concern replies', 'campus_announcements' => 'Campus alerts', 'campus_map_markers' => 'Safety places', 'campus_hazard_zones' => 'Danger areas', 'campus_emergency_presets' => 'Emergency setups', 'emergency_hotlines' => 'Emergency hotlines', 'role_permissions' => 'Role permissions', 'campus_buildings' => 'Buildings',
     'campus_geofences' => 'Campus map', 'campus_emergency_state' => 'Emergency status', 'admin_audit_logs' => 'Audit events', 'admin_notification_dismissals' => 'Dismissed alerts',
 ];
 

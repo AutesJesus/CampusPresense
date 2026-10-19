@@ -53,6 +53,61 @@ $card = static function (array $hotline, bool $large = false) use ($numberAction
     <a class="hotline-911-call" href="tel:911" aria-label="Call 911, the national emergency hotline"><?php echo hotline_svg(HOTLINE_PHONE_ICON); ?>Call 911</a>
 </section>
 
+<?php
+$ticketError = flash('error');
+$myOpenTickets = (int) $conn->query('SELECT COUNT(*) FROM support_tickets WHERE user_id = ' . (int) current_user()['id'] . " AND (status <> 'resolved' OR user_unread = 1)")->fetch_row()[0];
+?>
+<section class="concern-bar" id="send-concern" aria-label="Send a concern">
+    <span class="concern-bar-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M8 9h8M8 13h5"/></svg></span>
+    <div class="concern-bar-text"><strong>Not an emergency?</strong><p>Send a concern to Admin, DRRM or Security. They reply here in the app.</p></div>
+    <div class="concern-bar-actions">
+        <button type="button" class="concern-bar-send" data-open-concern>Send a concern</button>
+        <a class="concern-bar-mine" href="tickets.php">My concerns<?php if ($myOpenTickets): ?> <b><?php echo $myOpenTickets; ?></b><?php endif; ?></a>
+    </div>
+</section>
+
+<dialog class="report-sheet concern-sheet" id="concern-dialog" aria-labelledby="concern-title">
+    <form method="post" action="tickets.php" data-native>
+        <input type="hidden" name="_csrf" value="<?php echo e(csrf_token()); ?>">
+        <input type="hidden" name="action" value="create">
+        <header class="report-sheet-head">
+            <span class="concern-sheet-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg></span>
+            <div class="report-sheet-title"><h2 id="concern-title">Send a concern</h2><p>For emergencies, call a hotline instead.</p></div>
+            <button type="button" class="user-manage-close" data-close-concern aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+        </header>
+        <div class="report-sheet-body">
+            <?php if ($ticketError): ?><div class="alert alert-error" role="alert"><?php echo e($ticketError); ?></div><?php endif; ?>
+            <fieldset class="concern-teams"><legend>Send to</legend>
+                <?php foreach (TICKET_TEAMS as $key => $team): ?>
+                <label class="concern-team" style="--team:<?php echo e($team['color']); ?>"><input type="radio" name="team" value="<?php echo e($key); ?>" required><span><strong><?php echo e($team['label']); ?></strong><small><?php echo e($team['hint']); ?></small></span></label>
+                <?php endforeach; ?>
+            </fieldset>
+            <div><label for="concern-category">What is it about?</label>
+                <select id="concern-category" name="category" required disabled><option value="">Choose who to send it to first</option></select></div>
+            <div><label for="concern-subject">Subject</label><input id="concern-subject" name="subject" maxlength="120" required placeholder="e.g. My RFID card isn't scanning"></div>
+            <div><label for="concern-message">Details</label><textarea id="concern-message" name="message" rows="5" minlength="10" maxlength="3000" required placeholder="What happened, where and when? Add anything that helps them help you."></textarea></div>
+        </div>
+        <footer class="report-sheet-foot"><a class="concern-sheet-mine" href="tickets.php">My concerns</a><div class="report-sheet-actions"><button type="button" class="btn-outline" data-close-concern>Cancel</button><button type="submit">Send concern</button></div></footer>
+    </form>
+</dialog>
+<script>
+(() => {
+    const dialog = document.getElementById('concern-dialog');
+    if (!dialog) return;
+    const categories = <?php echo json_encode(TICKET_CATEGORIES, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP); ?>;
+    const select = dialog.querySelector('#concern-category');
+    dialog.querySelectorAll('input[name="team"]').forEach((radio) => radio.addEventListener('change', () => {
+        select.replaceChildren(new Option('Choose a category', ''), ...Object.entries(categories[radio.value] || {}).map(([key, label]) => new Option(label, key)));
+        select.disabled = false;
+    }));
+    document.querySelectorAll('[data-open-concern]').forEach((button) => button.addEventListener('click', () => dialog.showModal()));
+    dialog.querySelectorAll('[data-close-concern]').forEach((button) => button.addEventListener('click', () => dialog.close()));
+    dialog.addEventListener('click', (event) => { if (event.target === dialog) dialog.close(); });
+    // Coming back with an error (or from "Send a concern" elsewhere): open the form again.
+    if (<?php echo $ticketError ? 'true' : 'false'; ?> || location.hash === '#send-concern') dialog.showModal();
+})();
+</script>
+
 <?php if (!$hotlines): ?>
 <section class="card hotline-empty">
     <?php echo hotline_icon('other', 'hotline-icon hotline-icon-lg'); ?>

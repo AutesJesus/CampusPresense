@@ -8,6 +8,7 @@ const BELL_ICONS = [
     'role' => '<path d="M15 21v-2a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm7 0 2 2 4-4"/>',
     'announcement' => '<path d="M3 11v2a1 1 0 0 0 1 1h2l5 4V6L6 10H4a1 1 0 0 0-1 1Zm12-3a5 5 0 0 1 0 8m3-11a9 9 0 0 1 0 14"/>',
     'security' => '<path d="M12 22s8-4 8-11V5l-8-3-8 3v6c0 7 8 11 8 11Z"/><path d="M12 8v4m0 4h.01"/>',
+    'ticket' => '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M8 9h8M8 13h5"/>',
     'ok' => '<path d="M20 6 9 17l-5-5"/>',
     'info' => '<circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-8h.01"/>',
 ];
@@ -29,7 +30,16 @@ function admin_notification_counts(mysqli $conn, int $adminId): array
         'scans' => admin_can_any(['security.view', 'scans.view']) ? (int) $row['scans'] : 0,
         'reports' => admin_can('security.view') ? (int) $row['reports'] : 0,
     ];
-    $counts['total'] = $counts['roles'] + $counts['scans'] + $counts['reports'];
+    // New concerns sent to this staff member's office (Admins: the Admin office).
+    $counts['tickets'] = 0;
+    if ($team = ticket_home_team()) {
+        $tickets = $conn->prepare("SELECT COUNT(*) FROM support_tickets t WHERE t.team = ? AND t.status = 'open' AND NOT EXISTS (SELECT 1 FROM admin_notification_dismissals d WHERE d.admin_id = ? AND d.notification_type = 'support_ticket' AND d.entity_id = t.id)");
+        $tickets->bind_param('si', $team, $adminId);
+        $tickets->execute();
+        $counts['tickets'] = (int) $tickets->get_result()->fetch_row()[0];
+        $tickets->close();
+    }
+    $counts['total'] = $counts['roles'] + $counts['scans'] + $counts['reports'] + $counts['tickets'];
     return $counts;
 }
 
@@ -82,6 +92,22 @@ function admin_notification_items(mysqli $conn, int $adminId, int $limit = 20): 
     }
     $reports->close();
 
+    if ($team = ticket_home_team()) {
+        $tickets = $conn->prepare("SELECT t.id, t.subject, t.category, t.team, t.created_at, u.first_name, u.last_name, u.username FROM support_tickets t JOIN users u ON u.id = t.user_id
+            WHERE t.team = ? AND t.status = 'open' AND NOT EXISTS (SELECT 1 FROM admin_notification_dismissals d WHERE d.admin_id = ? AND d.notification_type = 'support_ticket' AND d.entity_id = t.id)
+            ORDER BY t.created_at DESC, t.id DESC LIMIT ?");
+        $tickets->bind_param('sii', $team, $adminId, $limit);
+        $tickets->execute();
+        foreach ($tickets->get_result()->fetch_all(MYSQLI_ASSOC) as $row) {
+            $sender = trim(($row['first_name'] ?? '') . ' ' . ($row['last_name'] ?? '')) ?: ($row['username'] ?? 'A user');
+            $items[] = ['group' => 'tickets', 'type' => 'support_ticket', 'id' => (int) $row['id'], 'icon' => 'ticket', 'tone' => 'info',
+                'title' => $sender . ' sent a concern: ' . $row['subject'],
+                'detail' => TICKET_CATEGORIES[$row['team']][$row['category']] ?? 'Concern', 'created_at' => $row['created_at'],
+                'href' => 'tickets.php?team=' . $row['team'] . '&id=' . (int) $row['id'], 'unread' => true];
+        }
+        $tickets->close();
+    }
+
     usort($items, static fn($a, $b) => strtotime($b['created_at']) <=> strtotime($a['created_at']));
     return array_slice($items, 0, $limit);
 }
@@ -104,7 +130,7 @@ function render_notification_items(array $items, string $portal): string
 {
     if (!$items) {
         return '<div class="bell-empty"><span aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg></span><strong>You\'re all caught up</strong><p>'
-            . ($portal === 'admin' ? 'New reports, flagged scans and role requests will show up here.' : 'Campus alerts and updates about your account will show up here.') . '</p></div>';
+            . ($portal === 'admin' ? 'New reports, concerns, flagged scans and role requests will show up here.' : 'Campus alerts and updates about your account will show up here.') . '</p></div>';
     }
     $html = '';
     $section = null;
