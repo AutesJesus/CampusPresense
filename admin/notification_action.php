@@ -25,6 +25,8 @@ if ($action === 'clear_all') {
             SELECT {$adminId}, 'role_request', id FROM users WHERE deleted_at IS NULL AND role_request_status = 'pending'");
         $conn->query("INSERT IGNORE INTO admin_notification_dismissals (admin_id, notification_type, entity_id)
             SELECT {$adminId}, 'user_report', id FROM security_reports WHERE status = 'open'");
+        $conn->query("INSERT IGNORE INTO admin_notification_dismissals (admin_id, notification_type, entity_id)
+            SELECT {$adminId}, 'support_ticket', id FROM support_tickets WHERE status = 'open'");
         db_commit($conn);
     } catch (Throwable $error) {
         db_rollback($conn);
@@ -39,6 +41,7 @@ if ($action === 'clear_all') {
         'campus_scan' => ['rfid_scans', "result = 'recognized' AND direction IN ('entry', 'exit')"],
         'role_request' => ['users', "deleted_at IS NULL AND role_request_status = 'pending'"],
         'user_report' => ['security_reports', "status = 'open'"],
+        'support_ticket' => ['support_tickets', "status = 'open'"],
     ];
     if ($entityId && isset($sources[$type])) {
         [$table, $condition] = $sources[$type];

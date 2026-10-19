@@ -289,6 +289,37 @@ try {
         INDEX idx_user_email_challenge (user_id, purpose, created_at),
         CONSTRAINT fk_user_email_challenge_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
     ) ENGINE=InnoDB");
+    // Concerns (support tickets) sent from the Hotlines page to one office, and their replies (includes/tickets.php).
+    $conn->query("CREATE TABLE IF NOT EXISTS support_tickets (
+        id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+        user_id INT UNSIGNED NOT NULL,
+        team VARCHAR(16) NOT NULL,
+        category VARCHAR(32) NOT NULL,
+        subject VARCHAR(120) NOT NULL,
+        message TEXT NOT NULL,
+        status VARCHAR(16) NOT NULL DEFAULT 'open',
+        handled_by_admin_id INT UNSIGNED NULL,
+        staff_unread TINYINT(1) NOT NULL DEFAULT 0,
+        user_unread TINYINT(1) NOT NULL DEFAULT 0,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        resolved_at DATETIME NULL,
+        INDEX idx_support_tickets_team (team, status, updated_at),
+        INDEX idx_support_tickets_user (user_id, created_at),
+        CONSTRAINT fk_support_tickets_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+        CONSTRAINT fk_support_tickets_handler FOREIGN KEY (handled_by_admin_id) REFERENCES admins(id) ON DELETE SET NULL
+    ) ENGINE=InnoDB");
+    $conn->query("CREATE TABLE IF NOT EXISTS support_ticket_replies (
+        id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+        ticket_id INT UNSIGNED NOT NULL,
+        author_type VARCHAR(8) NOT NULL,
+        admin_id INT UNSIGNED NULL,
+        body TEXT NOT NULL,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        INDEX idx_support_ticket_replies_ticket (ticket_id, id),
+        CONSTRAINT fk_support_ticket_replies_ticket FOREIGN KEY (ticket_id) REFERENCES support_tickets(id) ON DELETE CASCADE,
+        CONSTRAINT fk_support_ticket_replies_admin FOREIGN KEY (admin_id) REFERENCES admins(id) ON DELETE SET NULL
+    ) ENGINE=InnoDB");
     // The same for staff accounts: sign-in codes and the code that confirms turning two-step sign-in on.
     $conn->query("CREATE TABLE IF NOT EXISTS admin_email_challenges (
         id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,

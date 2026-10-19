@@ -133,7 +133,7 @@ switch ($scenario) {
             $ok = str_contains($html, 'href="tel:+639175550101"') && str_contains($html, 'href="sms:+639175550101"') && str_contains($html, 'href="tel:0535550102"')
                 && str_contains($html, 'href="tel:0535550103"') && !str_contains($html, 'href="sms:0535550103"') && !str_contains($html, 'Zz Secret')
                 && str_contains($html, 'class="hotline-pinned"') && str_contains($html, 'data-copy="+63 917 555 0101"') && str_contains($html, 'Copy all numbers')
-                && !str_contains($html, 'name="action"');
+                && !preg_match('/name="action" value="(?!create")/', $html); // the concern form (action=create) is the only form allowed
             return [$ok, 'users see call, text (only where allowed) and copy buttons, but no editing and no hidden hotlines'];
         };
         break;

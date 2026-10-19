@@ -24,6 +24,7 @@ require_once __DIR__ . '/admin_ui.php';
 require_once __DIR__ . '/notification_center.php';
 require_once __DIR__ . '/campus_safety.php';
 require_once __DIR__ . '/hotlines.php';
+require_once __DIR__ . '/tickets.php';
 require_once __DIR__ . '/rbac.php';
 require_once __DIR__ . '/occupancy.php';
 require_once __DIR__ . '/captcha.php';
