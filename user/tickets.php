@@ -79,8 +79,8 @@ require __DIR__ . '/../includes/user_layout_start.php';
         <form class="ticket-reply" method="post" action="tickets.php">
             <input type="hidden" name="action" value="reply"><input type="hidden" name="ticket_id" value="<?php echo (int) $ticket['id']; ?>">
             <label class="visually-hidden" for="reply-<?php echo (int) $ticket['id']; ?>">Add a message</label>
-            <textarea id="reply-<?php echo (int) $ticket['id']; ?>" name="body" rows="2" maxlength="3000" required placeholder="Add more details or answer their question"></textarea>
-            <button type="submit" class="btn-outline btn-sm">Send</button>
+            <textarea id="reply-<?php echo (int) $ticket['id']; ?>" name="body" rows="1" maxlength="3000" required placeholder="Write a message…"></textarea>
+            <button type="submit" class="ticket-send" aria-label="Send" title="Send"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22 2 11 13M22 2l-7 20-4-9-9-4 20-7Z"/></svg></button>
         </form>
         <?php else: ?>
         <p class="ticket-closed">This concern is resolved. If you still need help, send a new concern.</p>

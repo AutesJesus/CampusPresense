@@ -166,7 +166,7 @@ $draftType = isset(ALERT_TYPES[$draft['type'] ?? '']) ? $draft['type'] : 'announ
 $draftRole = isset(ALERT_ROLES[$draft['role'] ?? '']) ? $draft['role'] : 'all';
 $draftLocation = isset(ALERT_LOCATIONS[$draft['location'] ?? '']) ? $draft['location'] : 'all';
 // Email and push are ticked by default; SMS only when chosen (the page ticks it for emergencies).
-$draftChannels = $draft['channels'] ?? ['email', 'push'];
+$draftChannels = $draft['channels'] ?? ['push']; // default: in the app + push; email and SMS are opt-in
 $audienceCells = alert_audience_counts($conn);
 $history = run_query($conn, 'SELECT c.id, c.title, c.message, c.alert_type, c.recipient_role, c.location_scope, c.app_count, c.recipient_count, c.sent_count, c.failed_count, c.sms_count, c.sms_sent, c.sms_failed, c.push_count, c.push_sent, c.push_failed, c.created_at, a.username AS sent_by
     FROM campus_announcements c LEFT JOIN admins a ON a.id = c.admin_id ORDER BY c.id DESC LIMIT 30')->fetch_all(MYSQLI_ASSOC);
@@ -328,9 +328,9 @@ $recentShown = 6;
             <legend>Send by</legend>
             <div class="ca-channels">
                 <label class="ca-channel is-fixed"><input type="checkbox" checked disabled><span><strong>In the app</strong><small>Always</small></span></label>
-                <label class="ca-channel<?php echo $mailReady ? '' : ' is-unavailable'; ?>"><input type="checkbox" name="channels[]" value="email" <?php echo $mailReady && in_array('email', $draftChannels, true) ? 'checked' : ''; ?> <?php echo $mailReady ? '' : 'disabled'; ?>><span><strong>Email</strong><small><?php echo $mailReady ? 'People with email alerts on' : 'Not set up'; ?></small></span></label>
-                <label class="ca-channel<?php echo $smsReady ? '' : ' is-unavailable'; ?>"><input type="checkbox" name="channels[]" value="sms" data-sms-channel <?php echo $smsReady && in_array('sms', $draftChannels, true) ? 'checked' : ''; ?> <?php echo $smsReady ? '' : 'disabled'; ?>><span><strong>Text message (SMS)</strong><small><?php echo $smsReady ? 'Everyone with a mobile number' : 'Not set up'; ?></small></span></label>
-                <label class="ca-channel<?php echo $pushReady ? '' : ' is-unavailable'; ?>"><input type="checkbox" name="channels[]" value="push" <?php echo $pushReady && in_array('push', $draftChannels, true) ? 'checked' : ''; ?> <?php echo $pushReady ? '' : 'disabled'; ?>><span><strong>Push notification</strong><small><?php echo $pushReady ? 'Phones with the Campus Presense app' : 'Not set up'; ?></small></span></label>
+                <label class="ca-channel<?php echo $mailReady ? '' : ' is-unavailable'; ?>"><input type="checkbox" name="channels[]" value="email" <?php echo $mailReady && in_array('email', $draftChannels, true) ? 'checked' : ''; ?> <?php echo $mailReady ? '' : 'disabled'; ?>><span><strong>Email <em class="ca-optional">Optional</em></strong><small><?php echo $mailReady ? 'People with email alerts on' : 'Not set up'; ?></small></span></label>
+                <label class="ca-channel<?php echo $smsReady ? '' : ' is-unavailable'; ?>"><input type="checkbox" name="channels[]" value="sms" data-sms-channel <?php echo $smsReady && in_array('sms', $draftChannels, true) ? 'checked' : ''; ?> <?php echo $smsReady ? '' : 'disabled'; ?>><span><strong>Text message (SMS) <em class="ca-optional">Optional · costs load</em></strong><small><?php echo $smsReady ? 'Everyone with a mobile number' : 'Not set up'; ?></small></span></label>
+                <label class="ca-channel<?php echo $pushReady ? '' : ' is-unavailable'; ?>"><input type="checkbox" name="channels[]" value="push" <?php echo $pushReady && in_array('push', $draftChannels, true) ? 'checked' : ''; ?> <?php echo $pushReady ? '' : 'disabled'; ?>><span><strong>Push notification <em class="ca-optional is-default">Default</em></strong><small><?php echo $pushReady ? 'Phones with the Campus Presense app' : 'Not set up'; ?></small></span></label>
             </div>
         </fieldset>
         <p class="ca-footnote">“On campus now” means the person's latest gate scan is an entry from the last <?php echo (int) ALERT_PRESENCE_HOURS; ?> hours. Everyone in the audience sees the alert in their notifications. Text messages are shortened to fit about two texts, and SMS is ticked automatically for emergencies.</p>
@@ -699,13 +699,8 @@ $deliveryIcons = [
         check('recipient_role', role);
         form.elements.title.value = item.title;
         form.elements.message.value = item.message;
-        if (item.type === 'emergency' && smsReady) form.querySelector('[data-sms-channel]').checked = true;
         refresh();
     };
-    // Choosing "Emergency" ticks SMS too (it can still be unticked).
-    form.querySelectorAll('input[name="alert_type"]').forEach((input) => input.addEventListener('change', () => {
-        if (input.checked && input.value === 'emergency' && smsReady) { form.querySelector('[data-sms-channel]').checked = true; refresh(); }
-    }));
     document.querySelectorAll('[data-quick]').forEach((button) => button.addEventListener('click', () => {
         const item = quickAlerts[button.dataset.quick];
         const chosen = document.querySelector('input[name="quick_audience"]:checked').value;

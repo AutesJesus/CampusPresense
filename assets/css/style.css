@@ -7134,6 +7134,94 @@ body.is-app .concern-bar-send { flex: 1; }
 /* Ticket status pills (Open / In progress / Resolved), coloured by the tone-* classes. */
 .ticket-card .pill, .ticket-row .pill, .ticket-detail-head .pill { display: inline-flex; align-items: center; padding: 2px 9px; border-radius: 999px; background: var(--tone-soft); color: var(--tone); font-size: 11.5px; font-weight: 700; white-space: nowrap; }
 
+/* Campus Alerts: channel tags (push is the default; email and SMS are opt-in). */
+.ca-optional { margin-left: 4px; padding: 0 6px; border-radius: 999px; background: var(--surface-soft); color: var(--muted); font-size: 10.5px; font-style: normal; font-weight: 700; vertical-align: 1px; }
+.ca-optional.is-default { background: var(--ok-soft); color: var(--ok); }
+
+/* ===== Concerns, round 2: office tiles, compact phone layout, friendlier staff inbox ===== */
+/* Popup: the three offices as tiles in one row, the chosen office's description underneath. */
+.concern-team-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.concern-team { position: relative; display: grid; justify-items: center; gap: 4px; padding: 10px 6px; border: 1px solid var(--line); border-top: 3px solid var(--team); border-left-width: 1px; border-radius: 12px; text-align: center; }
+.concern-team input { position: absolute; opacity: 0; pointer-events: none; }
+.concern-team svg { width: 22px; height: 22px; fill: none; stroke: var(--team); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.concern-team strong { font-size: 13px; }
+.concern-team:has(input:focus-visible) { outline: 2px solid var(--team); outline-offset: 2px; }
+.concern-team:has(input:checked) { border-color: var(--team); background: color-mix(in srgb, var(--team) 10%, var(--surface)); box-shadow: 0 0 0 1px var(--team); }
+.concern-team-hint { margin: 6px 2px 0; color: var(--muted); font-size: 12px; line-height: 1.4; }
+/* My concerns: round send button. */
+.ticket-reply { align-items: center; }
+.ticket-reply textarea { min-height: 38px; resize: vertical; }
+.ticket-send, button.ticket-send { display: grid; flex: none; width: 38px; min-height: 38px; height: 38px; place-items: center; padding: 0; border: 0; border-radius: 50%; background: var(--accent); color: #fff; }
+.ticket-send svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
+/* ---------- Phone app: more compact ---------- */
+body.is-app .concern-bar { gap: 8px 10px; margin: -2px 0 10px; padding: 8px 10px; border-radius: 12px; }
+body.is-app .concern-bar-icon { width: 30px; height: 30px; border-radius: 9px; }
+body.is-app .concern-bar-icon svg { width: 16px; height: 16px; }
+body.is-app .concern-bar-text { flex-basis: 150px; }
+body.is-app .concern-bar-text strong { font-size: 13px; }
+body.is-app .concern-bar-text p { display: none; }
+body.is-app .concern-bar-actions { width: auto; flex: none; gap: 6px; }
+body.is-app .concern-bar-send, body.is-app button.concern-bar-send { flex: none; min-height: 32px; padding: 0 12px; border-radius: 9px; font-size: 12.5px; }
+body.is-app .concern-bar-mine { min-height: 32px; padding: 0 9px; border-radius: 9px; font-size: 12px; }
+body.is-app .concern-bar-mine b { min-width: 17px; height: 17px; font-size: 10px; }
+/* The popup is a bottom sheet in the app. */
+body.is-app .concern-sheet { width: 100%; max-width: 100%; max-height: 92dvh; margin: auto 0 0; border-radius: 18px 18px 0 0; }
+body.is-app .concern-sheet .report-sheet-head { padding: 12px 14px; }
+body.is-app .concern-sheet .report-sheet-title h2 { font-size: 16px; }
+body.is-app .concern-sheet .report-sheet-title p { font-size: 12px; }
+body.is-app .concern-sheet-icon { width: 32px; height: 32px; border-radius: 9px; }
+body.is-app .concern-sheet .report-sheet-body { gap: 10px; padding: 12px 14px; }
+body.is-app .concern-sheet label[for], body.is-app .concern-teams legend { margin-bottom: 4px; font-size: 12.5px; }
+body.is-app .concern-sheet select, body.is-app .concern-sheet input:not([type="radio"]), body.is-app .concern-sheet textarea { min-height: 38px; font-size: 14px; }
+body.is-app .concern-team { padding: 8px 4px; }
+body.is-app .concern-team svg { width: 18px; height: 18px; }
+body.is-app .concern-sheet .report-sheet-foot { padding: 10px 14px calc(10px + env(safe-area-inset-bottom)); }
+/* My concerns */
+body.is-app .ticket-list { gap: 8px; }
+body.is-app .ticket-card summary { gap: 8px; padding: 9px 10px; }
+body.is-app .ticket-team { padding: 1px 7px; font-size: 10.5px; }
+body.is-app .ticket-main strong { font-size: 13px; }
+body.is-app .ticket-main small { font-size: 11px; }
+body.is-app .ticket-card .pill { padding: 1px 7px; font-size: 10.5px; }
+body.is-app .ticket-thread { gap: 7px; padding: 9px 10px; }
+body.is-app .ticket-bubble { max-width: 92%; padding: 7px 10px; border-radius: 12px; }
+body.is-app .ticket-bubble p { font-size: 13px; }
+body.is-app .ticket-author { font-size: 10.5px; }
+body.is-app .ticket-reply { padding: 8px 10px 10px; }
+body.is-app .ticket-closed { padding: 8px 10px 10px; font-size: 12px; }
+body.is-app .dashboard-head:has(+ .ticket-list), body.is-app .dashboard-head:has(+ .alert + .ticket-list) { margin-bottom: 8px; }
+
+/* ---------- Staff inbox: friendlier ---------- */
+.ticket-row-snippet { display: -webkit-box; overflow: hidden; color: var(--muted); font-size: 12px; line-height: 1.4; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.ticket-none-icon { display: grid; width: 44px; height: 44px; margin: 0 auto 4px; place-items: center; border-radius: 12px; background: var(--surface-soft); color: var(--muted); }
+.ticket-none-icon svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.ticket-detail-head { grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 8px 16px; }
+.ticket-detail-head .ticket-back { grid-column: 1 / -1; }
+.ticket-detail-title { display: grid; gap: 5px; min-width: 0; }
+.ticket-detail-title p { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin: 0; color: var(--muted); font-size: 12.5px; }
+.ticket-status-steps { display: inline-flex; overflow: hidden; border: 1px solid var(--line); border-radius: 10px; }
+.ticket-step, button.ticket-step { min-height: 32px; margin: 0; padding: 0 12px; border: 0; border-right: 1px solid var(--line); border-radius: 0; background: var(--surface); box-shadow: none; color: var(--muted); font-size: 12.5px; font-weight: 600; cursor: pointer; }
+.ticket-step:last-child { border-right: 0; }
+.ticket-step:hover:not(:disabled) { background: var(--surface-soft); color: var(--text); }
+.ticket-step.is-current, button.ticket-step.is-current { background: var(--tone-soft); color: var(--tone); cursor: default; opacity: 1; }
+.ticket-sender-card { display: flex; align-items: center; gap: 10px; padding: 10px 16px; border-bottom: 1px solid var(--line); }
+.ticket-avatar { display: grid; width: 36px; height: 36px; flex: none; place-items: center; border-radius: 50%; background: var(--accent-soft); color: var(--accent); font-size: 13px; font-weight: 800; }
+.ticket-sender-info { display: grid; flex: 1; min-width: 0; }
+.ticket-sender-info strong { font-size: 14px; }
+.ticket-sender-info small { overflow: hidden; color: var(--muted); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+.ticket-quick { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; color: var(--muted); font-size: 12px; font-weight: 600; }
+.ticket-quick-chip, button.ticket-quick-chip { min-height: 26px; margin: 0; padding: 0 10px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); box-shadow: none; color: var(--text); font-size: 12px; font-weight: 600; cursor: pointer; }
+.ticket-quick-chip:hover { border-color: var(--accent); color: var(--accent); }
+.ticket-staff-actions { justify-content: flex-end; }
+.ticket-staff-actions small { margin-right: auto; font-size: 11.5px; }
+@media (max-width: 700px) { .ticket-detail-head { grid-template-columns: minmax(0, 1fr); } .ticket-status-steps { justify-self: start; } }
+
+/* Inbox cards are edge to edge (the site-wide card padding would box them in). */
+:root body .ticket-inbox.card, :root body .ticket-detail.card, :root body .ticket-card.card { padding: 0; }
+.ticket-filters { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+.ticket-filter { flex: none; }
+
 /* ---------- Anti-flash guard: keep at the very end of the file ---------- */
 :root { --cp-icon: auto; }
 body { opacity: 1; animation: none; }
