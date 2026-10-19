@@ -78,14 +78,18 @@ $myOpenTickets = (int) $conn->query('SELECT COUNT(*) FROM support_tickets WHERE 
         <div class="report-sheet-body">
             <?php if ($ticketError): ?><div class="alert alert-error" role="alert"><?php echo e($ticketError); ?></div><?php endif; ?>
             <fieldset class="concern-teams"><legend>Send to</legend>
-                <?php foreach (TICKET_TEAMS as $key => $team): ?>
-                <label class="concern-team" style="--team:<?php echo e($team['color']); ?>"><input type="radio" name="team" value="<?php echo e($key); ?>" required><span><strong><?php echo e($team['label']); ?></strong><small><?php echo e($team['hint']); ?></small></span></label>
+                <div class="concern-team-row">
+                <?php $teamIcons = ['admin' => '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M15 9h3M15 13h3M6 16a3 3 0 0 1 6 0"/>', 'security' => '<path d="M12 22s8-4 8-11V5l-8-3-8 3v6c0 7 8 11 8 11Z"/>', 'drrm' => '<path d="M12 4 21 20H3L12 4Zm0 6v4.5m0 2.5v.5"/>'];
+                foreach (TICKET_TEAMS as $key => $team): ?>
+                <label class="concern-team" style="--team:<?php echo e($team['color']); ?>" title="<?php echo e($team['hint']); ?>"><input type="radio" name="team" value="<?php echo e($key); ?>" data-hint="<?php echo e($team['hint']); ?>" required><svg viewBox="0 0 24 24" aria-hidden="true"><?php echo $teamIcons[$key] ?? ''; ?></svg><strong><?php echo e($team['label']); ?></strong></label>
                 <?php endforeach; ?>
+                </div>
+                <p class="concern-team-hint" data-team-hint>Pick the office that handles your concern.</p>
             </fieldset>
             <div><label for="concern-category">What is it about?</label>
                 <select id="concern-category" name="category" required disabled><option value="">Choose who to send it to first</option></select></div>
             <div><label for="concern-subject">Subject</label><input id="concern-subject" name="subject" maxlength="120" required placeholder="e.g. My RFID card isn't scanning"></div>
-            <div><label for="concern-message">Details</label><textarea id="concern-message" name="message" rows="5" minlength="10" maxlength="3000" required placeholder="What happened, where and when? Add anything that helps them help you."></textarea></div>
+            <div><label for="concern-message">Details</label><textarea id="concern-message" name="message" rows="4" minlength="10" maxlength="3000" required placeholder="What happened, where and when? Add anything that helps them help you."></textarea></div>
         </div>
         <footer class="report-sheet-foot"><a class="concern-sheet-mine" href="tickets.php">My concerns</a><div class="report-sheet-actions"><button type="button" class="btn-outline" data-close-concern>Cancel</button><button type="submit">Send concern</button></div></footer>
     </form>
@@ -99,6 +103,7 @@ $myOpenTickets = (int) $conn->query('SELECT COUNT(*) FROM support_tickets WHERE 
     dialog.querySelectorAll('input[name="team"]').forEach((radio) => radio.addEventListener('change', () => {
         select.replaceChildren(new Option('Choose a category', ''), ...Object.entries(categories[radio.value] || {}).map(([key, label]) => new Option(label, key)));
         select.disabled = false;
+        dialog.querySelector('[data-team-hint]').textContent = radio.dataset.hint;
     }));
     document.querySelectorAll('[data-open-concern]').forEach((button) => button.addEventListener('click', () => dialog.showModal()));
     dialog.querySelectorAll('[data-close-concern]').forEach((button) => button.addEventListener('click', () => dialog.close()));
