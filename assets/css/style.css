@@ -6194,10 +6194,6 @@ body.is-app .verify-banner p strong { display: block; }
 body.is-app .verify-banner-link { padding: 6px 10px; font-size: 12px; }
 
 /* ---------- Phone app: Log out on the Profile tab (the app has no side menu) ---------- */
-.app-top button.app-top-logout { display: inline-flex; align-items: center; gap: 6px; min-height: 38px; height: 38px; padding: 0 12px; border: 1px solid color-mix(in srgb, var(--danger) 40%, var(--line)); border-radius: 10px; background: var(--surface); box-shadow: none; color: var(--danger); font-size: 13px; font-weight: 700; }
-.app-top button.app-top-logout:hover { background: color-mix(in srgb, var(--danger) 8%, var(--surface)); color: var(--danger); }
-.app-top-logout .nav-icon { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-.app-top form:has(.app-top-logout) { margin: 0 0 0 auto; }
 .app-logout-row { margin: 14px 0 8px; }
 .app-logout-row button.app-logout-button { display: flex; width: 100%; min-height: 48px; align-items: center; justify-content: center; gap: 8px; border: 1px solid color-mix(in srgb, var(--danger) 40%, var(--line)); border-radius: 14px; background: var(--surface); box-shadow: none; color: var(--danger); font-size: 15px; font-weight: 700; }
 .app-logout-row button.app-logout-button:hover { background: color-mix(in srgb, var(--danger) 8%, var(--surface)); color: var(--danger); }
@@ -7367,6 +7363,76 @@ body.is-app .concern-icon-btn, body.is-app button.concern-icon-btn { width: 36px
 .ticket-step, button.ticket-step { min-height: 28px; padding: 0 10px; font-size: 12px; }
 
 .ticket-thread { align-content: start; } /* bubbles keep their own height when the thread is taller than its messages */
+
+/* ===== Phone app: no unnecessary gaps (every page) ===== */
+:root body.is-app .app-content { padding: 8px 8px calc(70px + env(safe-area-inset-bottom)); }
+:root body.is-app .app-content > * + * { margin-top: 0; }
+:root body.is-app .app-content > *:not(:last-child) { margin-bottom: 8px; }
+:root body.is-app .dashboard-head { margin-bottom: 8px; gap: 6px; }
+:root body.is-app .dashboard-head .page-subtitle { margin: 0; font-size: 12.5px; line-height: 1.4; }
+:root body.is-app .card, :root body.is-app .dash-card { padding: 11px 12px; border-radius: 13px; }
+:root body.is-app .dash-card-head { margin-bottom: 8px; gap: 8px; }
+:root body.is-app .dash-card-head h3 { font-size: 14.5px; }
+:root body.is-app .dash-card-head .btn, :root body.is-app .dash-card-head a.btn { min-height: 28px; padding: 0 10px; font-size: 12px; }
+:root body.is-app .alert { margin-bottom: 8px; padding: 9px 11px; font-size: 13px; }
+
+/* Home */
+:root body.is-app .me-hero { gap: 6px; padding: 11px 12px; }
+:root body.is-app .me-hero-side .settings-status-chip.tone-ok { display: none; } /* "Card active": the Campus ID card below already says so; warnings stay */
+:root body.is-app .me-hero-side:not(:has(.settings-status-chip:not(.tone-ok))) { display: none; }
+:root body.is-app .me-stats, :root body.is-app .history-stats { gap: 6px; }
+:root body.is-app .me-stats .history-stat, :root body.is-app .history-stats .history-stat { gap: 8px; padding: 8px 10px; border-radius: 11px; }
+:root body.is-app .history-stat-icon { width: 28px; height: 28px; flex-basis: 28px; border-radius: 8px; }
+:root body.is-app .history-stat-icon svg { width: 15px; height: 15px; }
+:root body.is-app .history-stat small { font-size: 11px; }
+:root body.is-app .history-stat strong { font-size: 15.5px; }
+:root body.is-app .me-grid { gap: 8px; }
+:root body.is-app .me-id-note { margin: 6px 0 0; font-size: 11.5px; }
+:root body.is-app .notice-row, :root body.is-app .me-updates li, :root body.is-app .dash-feed li { padding-top: 8px; padding-bottom: 8px; }
+
+/* History */
+:root body.is-app .dashboard-head:has(.history-month-nav) .page-subtitle { display: none; }
+:root body.is-app .history-month-nav { margin-top: 0; }
+:root body.is-app .history-overview { gap: 8px; }
+:root body.is-app .history-calendar-card, :root body.is-app .history-log-card { padding: 10px; }
+:root body.is-app .history-card-head { margin-bottom: 6px; }
+:root body.is-app .history-calendar-hint { margin: 2px 0 6px; font-size: 11.5px; }
+:root body.is-app .history-weekdays { margin-bottom: 4px; }
+:root body.is-app .history-days { gap: 4px; }
+:root body.is-app .history-log-head { margin-bottom: 8px; }
+:root body.is-app .history-chips { margin-bottom: 6px; }
+:root body.is-app .history-filterbar { gap: 6px; margin-bottom: 8px; padding: 8px; }
+:root body.is-app .history-filterbar select, :root body.is-app .history-filterbar input { min-height: 34px; }
+:root body.is-app .history-expand { font-size: 12px; }
+
+/* Notifications */
+:root body.is-app .notice-filters { margin-bottom: 6px; }
+:root body.is-app .notice-day { margin: 4px 2px 6px; }
+:root body.is-app .notice-group + .notice-group { margin-top: 8px; }
+:root body.is-app .notice-row { gap: 10px; padding: 10px 12px; }
+
+/* Profile */
+:root body.is-app .settings-page, :root body.is-app .settings-form, :root body.is-app .settings-sections { gap: 8px; }
+:root body.is-app .settings-hero { margin-bottom: 0; }
+:root body.is-app .settings-cover { height: 84px; }
+:root body.is-app .settings-hero-body { gap: 4px; padding-bottom: 12px; }
+:root body.is-app .settings-nav { margin-bottom: 0; }
+:root body.is-app .settings-card { padding: 12px; }
+:root body.is-app .settings-card-head { margin-bottom: 10px; }
+:root body.is-app .settings-fields { gap: 10px; }
+:root body.is-app .settings-fields label, :root body.is-app .settings-label { margin-bottom: 4px; }
+:root body.is-app .settings-fields input, :root body.is-app .settings-fields select { min-height: 38px; }
+:root body.is-app .settings-app-logout, :root body.is-app .settings-page > .sidebar-logout { margin-top: 0; }
+
+/* Hotlines and concerns */
+:root body.is-app .hotline-section { margin: 0 0 8px; }
+:root body.is-app .concern-bar { margin: 0 0 8px; }
+:root body.is-app .hotline-911 { margin: 0 0 6px; }
+:root body.is-app .hotline-footnote { margin-top: 6px; }
+:root body.is-app .ticket-list { gap: 6px; }
+
+/* Hotlines: hidden by the search or a category tab means hidden (some card layouts set display). */
+[data-hotline-card][hidden], [data-hotline-group][hidden] { display: none !important; }
 
 /* ---------- Anti-flash guard: keep at the very end of the file ---------- */
 :root { --cp-icon: auto; }
