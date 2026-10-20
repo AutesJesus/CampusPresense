@@ -1,8 +1,8 @@
 <?php
 /**
- * "Still on campus" pings from the phone app (POST token=…&inside=1|0). The signed token is the proof, so no
- * sign-in or form token is needed (the app runs in the background). Nothing about the person is received or
- * stored: see includes/presence.php.
+ * "Still on campus" pings from the phone app (POST token=…&inside=1|0, from app 1.7 also why=left|lost|off). The
+ * signed token is the proof, so no sign-in or form token is needed (the app runs in the background). No location is
+ * received; only people who linked the switch to their account have their inside / outside kept: see includes/presence.php.
  */
 define('CAMPUS_NO_CSRF', true);
 require_once __DIR__ . '/includes/init.php';
@@ -13,6 +13,6 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'POST') {
     echo json_encode(['ok' => false]);
     exit;
 }
-$result = presence_ping($conn, (string) ($_POST['token'] ?? ''), ($_POST['inside'] ?? '1') !== '0');
+$result = presence_ping($conn, (string) ($_POST['token'] ?? ''), ($_POST['inside'] ?? '1') !== '0', (string) ($_POST['why'] ?? ''));
 if ($result === 'invalid') http_response_code(403);
 echo json_encode(['ok' => $result !== 'invalid', 'result' => $result]);

@@ -20,8 +20,8 @@ const BACKUP_TABLES = [
     'campus_announcements', 'campus_geofences', 'campus_map_markers', 'campus_hazard_zones', 'campus_emergency_state',
     'campus_emergency_presets', 'emergency_hotlines', 'campus_buildings', 'campus_programs', 'admin_audit_logs',
 ];
-/** Short-lived sign-in data: never saved, and cleared on restore so old codes or reset links can't point at restored accounts. */
-const BACKUP_CLEARED_TABLES = ['password_reset_tokens', 'user_email_challenges', 'admin_email_challenges', 'authentication_attempts'];
+/** Short-lived data (sign-in codes, phone inside / outside): never saved, and cleared on restore so nothing old points at restored accounts. */
+const BACKUP_CLEARED_TABLES = ['password_reset_tokens', 'user_email_challenges', 'admin_email_challenges', 'authentication_attempts', 'user_geo_events'];
 /** Uploaded files that may be restored (generated names only, so nothing else can be written). */
 const BACKUP_FILE_PATTERN = '#^uploads/profile/[a-f0-9]{32}\.(jpg|png|webp)$#';
 

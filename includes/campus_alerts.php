@@ -16,7 +16,7 @@ const ALERT_TYPES = [
 const ALERT_PRESENCE_HOURS = 16;
 const ALERT_LOCATIONS = [
     'all' => ['label' => 'Everyone', 'hint' => 'On and off campus'],
-    'on_campus' => ['label' => 'On campus now', 'hint' => 'Scanned in within the last 16 hours and not scanned out'],
+    'on_campus' => ['label' => 'On campus now', 'hint' => 'Scanned in (or seen inside by their phone) within the last 16 hours and not out since'],
     'off_campus' => ['label' => 'Off campus', 'hint' => 'Everyone not on campus now'],
 ];
 const ALERT_ROLES = [
@@ -26,13 +26,25 @@ const ALERT_ROLES = [
 ];
 const ALERT_EMAIL_FOOTER = "\n\n—\nYou are receiving this because campus notifications are turned on for your Campus Presence account. You can change this in your profile settings.";
 
-/** SQL that is true when a user is on campus right now (see ALERT_PRESENCE_HOURS). */
+/**
+ * SQL that is true when a user is on campus right now (see ALERT_PRESENCE_HOURS). The newest sign wins:
+ * - the last recognized gate scan is an entry within the window, and their phone (if linked, see includes/presence.php)
+ *   hasn't been outside the fence since; or
+ * - their linked phone's latest side is inside, it got there no earlier than their last scan (walked in without
+ *   scanning, or after scanning out) and was heard within the window.
+ * So a missed exit scan is fixed by the phone leaving the fence, and a missed entry scan by the phone arriving.
+ */
 function alert_on_campus_sql(string $userAlias = 'u'): string
 {
     $hours = (int) ALERT_PRESENCE_HOURS;
-    return "EXISTS (SELECT 1 FROM rfid_scans latest
+    $lastScanAt = "(SELECT MAX(s2.scanned_at) FROM rfid_scans s2 WHERE s2.user_id = {$userAlias}.id AND s2.result = 'recognized')";
+    $latestGeo = "(SELECT g2.id FROM user_geo_events g2 WHERE g2.user_id = {$userAlias}.id ORDER BY g2.started_at DESC, g2.id DESC LIMIT 1)";
+    return "(EXISTS (SELECT 1 FROM rfid_scans latest
         WHERE latest.id = (SELECT s.id FROM rfid_scans s WHERE s.user_id = {$userAlias}.id AND s.result = 'recognized' ORDER BY s.scanned_at DESC, s.id DESC LIMIT 1)
-        AND COALESCE(latest.direction, 'entry') = 'entry' AND latest.scanned_at >= NOW() - INTERVAL {$hours} HOUR)";
+        AND COALESCE(latest.direction, 'entry') = 'entry' AND latest.scanned_at >= NOW() - INTERVAL {$hours} HOUR
+        AND NOT EXISTS (SELECT 1 FROM user_geo_events gout WHERE gout.user_id = {$userAlias}.id AND gout.inside = 0 AND gout.started_at > latest.scanned_at))
+    OR EXISTS (SELECT 1 FROM user_geo_events gin WHERE gin.id = {$latestGeo} AND gin.inside = 1
+        AND gin.last_seen_at >= NOW() - INTERVAL {$hours} HOUR AND gin.started_at >= COALESCE({$lastScanAt}, '1970-01-02')))";
 }
 
 /** Everyone who can see in-app alerts: active, not banned, not deleted. */

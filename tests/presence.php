@@ -1,7 +1,9 @@
 <?php
 // Checks the anonymous "on campus now" count from the phone app: tokens only for signed-in people, signatures
 // and expiry enforced, pings counted once a minute at most, "left" removes the phone, old pings expire, the
-// stored fingerprint changes daily and nothing about the person is stored. Rolled-back transaction.
+// stored fingerprint changes daily and nothing about the person is stored. Also the opt-in account link: only with
+// consent, the phone's inside / outside counts like a gate scan (newest sign wins), "lost" is not "left", turning it
+// off forgets everything and old links are refused. Rolled-back transaction.
 // Usage: php tests/presence.php            (runs every scenario in its own process)
 //        php tests/presence.php <scenario> (internal)
 if (PHP_SAPI !== 'cli') {
@@ -9,7 +11,8 @@ if (PHP_SAPI !== 'cli') {
     exit;
 }
 
-$scenarios = ['token_needs_sign_in', 'token_for_signed_in', 'forged_and_expired_refused', 'ping_counts_once', 'leaving_removes', 'old_pings_expire', 'daily_fingerprint', 'ping_endpoint_needs_no_session', 'occupancy_shows_total'];
+$scenarios = ['token_needs_sign_in', 'token_for_signed_in', 'forged_and_expired_refused', 'ping_counts_once', 'leaving_removes', 'old_pings_expire', 'daily_fingerprint', 'ping_endpoint_needs_no_session', 'occupancy_shows_total',
+    'link_needs_consent', 'phone_out_beats_scan_in', 'phone_in_without_scan', 'newer_scan_beats_phone', 'lost_is_not_left', 'off_forgets', 'old_link_refused'];
 $scenario = $argv[1] ?? null;
 
 if ($scenario === null) {
@@ -46,6 +49,15 @@ register_shutdown_function(static function () use (&$testCheck, $conn): void {
 });
 $json = static fn(): array => json_decode($GLOBALS['page_output'] ?? '', true) ?: [];
 $token = presence_issue_token()['token'];
+// A person who linked "Count me on campus" a minute ago, and their phone's token.
+$linkedUser = static function () use ($conn): array {
+    $conn->query("INSERT INTO users (username, password_hash, first_name, last_name, email, phone, department_course, account_role) VALUES ('zzgeo', 'x', 'Zz', 'Geo', 'zzgeo@example.test', '0', 'BSIT', 'student')");
+    $id = (int) $conn->insert_id;
+    $conn->query("UPDATE users SET presence_linked_at = NOW() - INTERVAL 1 MINUTE WHERE id = {$id}");
+    return [$id, presence_issue_token(null, $id)['token']];
+};
+$scan = static fn(int $id, string $direction, int $minutesAgo) => $conn->query("INSERT INTO rfid_scans (user_id, rfid_number, result, direction, reader_location, scanned_at) VALUES ({$id}, 'ZZGEO1', 'recognized', '{$direction}', 'Main Gate', NOW() - INTERVAL {$minutesAgo} MINUTE)");
+$onCampus = static fn(int $id): bool => (bool) $conn->query('SELECT ' . alert_on_campus_sql() . " AS inside FROM users u WHERE u.id = {$id}")->fetch_assoc()['inside'];
 
 switch ($scenario) {
     case 'token_needs_sign_in':
@@ -115,5 +127,79 @@ switch ($scenario) {
         presence_ping($conn, presence_issue_token()['token'], true);
         $snapshot = occupancy_snapshot($conn, []);
         $testCheck = static fn() => [($snapshot['phones'] ?? null) === 2, 'Occupancy shows the total of phones on campus'];
+        break;
+    case 'link_needs_consent':
+        $conn->query("INSERT INTO users (username, password_hash, first_name, last_name, email, phone, department_course) VALUES ('zzpresence', 'x', 'Zz', 'Here', 'zzpresence@example.test', '0', 'BSIT')");
+        $id = (int) $conn->insert_id;
+        $_SESSION['user'] = ['id' => $id, 'username' => 'zzpresence'];
+        $_SERVER['REQUEST_METHOD'] = 'GET';
+        $_GET = ['consent' => '1'];
+        $plain = presence_token_parse(presence_issue_token()['token']);
+        $testCheck = static function () use ($json, $conn, $id, $plain): array {
+            $data = $json();
+            $linkedAt = $conn->query("SELECT presence_linked_at FROM users WHERE id = {$id}")->fetch_assoc()['presence_linked_at'];
+            return [$plain['user'] === null && ($data['linked'] ?? false) === true && (presence_token_parse($data['token'] ?? '')['user'] ?? null) === $id && $linkedAt !== null,
+                'without consent the token stays anonymous; with consent=1 it names the account and the link time is kept'];
+        };
+        ob_start();
+        require __DIR__ . '/../user/presence_token.php';
+        break;
+    case 'phone_out_beats_scan_in':
+        [$id, $linked] = $linkedUser();
+        $scan($id, 'entry', 120);
+        $before = $onCampus($id);
+        $result = presence_ping($conn, $linked, false, 'left');
+        $counts = campus_presence_counts($conn);
+        $snapshot = occupancy_snapshot($conn, []);
+        $testCheck = static fn() => [$before && $result === 'left' && !$onCampus($id) && !in_array($id, array_column($snapshot['people'], 'id'), true)
+            && $counts['inside'] === (int) $conn->query('SELECT COUNT(*) AS c FROM users u WHERE u.deleted_at IS NULL AND ' . alert_on_campus_sql())->fetch_assoc()['c'],
+            'scanned in but the phone left the fence (missed exit scan): counted outside everywhere'];
+        break;
+    case 'phone_in_without_scan':
+        [$id, $linked] = $linkedUser();
+        $scan($id, 'exit', 90);
+        $result = presence_ping($conn, $linked, true);
+        $snapshot = occupancy_snapshot($conn, []);
+        $person = array_values(array_filter($snapshot['people'], static fn($p) => $p['id'] === $id))[0] ?? null;
+        $rows = $conn->query("SELECT * FROM user_geo_events WHERE user_id = {$id}")->fetch_all(MYSQLI_ASSOC);
+        $testCheck = static fn() => [$result === 'ok' && $onCampus($id) && $person && str_starts_with($person['reader'], 'Phone')
+            && count($rows) === 1 && array_keys($rows[0]) === ['id', 'user_id', 'inside', 'started_at', 'last_seen_at'],
+            'walked back in without scanning: the phone counts them inside; only inside / outside and times are stored'];
+        break;
+    case 'newer_scan_beats_phone':
+        [$id, $linked] = $linkedUser();
+        presence_ping($conn, $linked, false, 'left');
+        $conn->query("UPDATE user_geo_events SET started_at = NOW() - INTERVAL 60 MINUTE, last_seen_at = NOW() - INTERVAL 60 MINUTE WHERE user_id = {$id}");
+        $scan($id, 'entry', 5);
+        $inAfterScan = $onCampus($id);
+        $scan($id, 'exit', 1);
+        $testCheck = static fn() => [$inAfterScan && !$onCampus($id), 'a gate scan newer than the phone decides'];
+        break;
+    case 'lost_is_not_left':
+        [$id, $linked] = $linkedUser();
+        presence_ping($conn, $linked, true);
+        presence_ping($conn, $linked, false, 'lost');
+        presence_ping($conn, $linked, false);
+        $testCheck = static fn() => [$onCampus($id) && (int) $conn->query("SELECT COUNT(*) AS c FROM user_geo_events WHERE user_id = {$id}")->fetch_assoc()['c'] === 1,
+            'no fresh location (or an older app) stops the anonymous count but does not mark the person outside'];
+        break;
+    case 'off_forgets':
+        [$id, $linked] = $linkedUser();
+        presence_ping($conn, $linked, true);
+        presence_ping($conn, $linked, false, 'off');
+        $after = presence_ping($conn, $linked, true);
+        $testCheck = static fn() => [!$onCampus($id) && $after === 'invalid'
+            && (int) $conn->query("SELECT COUNT(*) AS c FROM user_geo_events WHERE user_id = {$id}")->fetch_assoc()['c'] === 0
+            && $conn->query("SELECT presence_linked_at FROM users WHERE id = {$id}")->fetch_assoc()['presence_linked_at'] === null,
+            'turning it off deletes every inside / outside record and the token stops working'];
+        break;
+    case 'old_link_refused':
+        [$id, $linked] = $linkedUser();
+        $conn->query("UPDATE users SET presence_linked_at = NOW() + INTERVAL 5 MINUTE WHERE id = {$id}"); // agreed again later, on another phone
+        $relinked = presence_ping($conn, $linked, true);
+        $conn->query("UPDATE users SET presence_linked_at = NOW() - INTERVAL 1 MINUTE WHERE id = {$id}");
+        presence_unlink($conn, $id); // signed out of the app
+        $signedOut = presence_ping($conn, $linked, true);
+        $testCheck = static fn() => [$relinked === 'invalid' && $signedOut === 'invalid' && !$onCampus($id), 'a token from before a newer link, or after signing out of the app, is refused'];
         break;
 }
