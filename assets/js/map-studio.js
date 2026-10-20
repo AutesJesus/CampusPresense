@@ -1567,7 +1567,7 @@
     window.addEventListener('blur', () => { shiftDown = false; });
     document.addEventListener('keydown', (e) => {
         if (e.key === 'Shift') shiftDown = true;
-        if (e.target === cmdInput) return;
+        if (e.target === cmdInput || q('[data-ms-people-dialog]').open) return;
         const typing = e.target.closest && e.target.closest('input, select, textarea, [contenteditable]');
         const ctrl = e.ctrlKey || e.metaKey;
         const key = e.key.toLowerCase();
@@ -1597,6 +1597,70 @@
             cmdInput.value += e.key;
             showSuggestions();
         }
+    });
+
+    // ---------- testing view: everyone inside and outside campus right now, and why ----------
+    const peopleDialog = q('[data-ms-people-dialog]');
+    const SOURCE = { scan: 'Gate scan', phone: 'Phone', expired: 'Old scan', none: 'No records' };
+    let people = [];
+    let peopleFilter = 'all';
+    let peopleTimer = null;
+    async function loadPeople(opened) {
+        const list = q('[data-ms-people-list]');
+        if (!people.length) list.innerHTML = '<p class="ms-people-empty">Loading…</p>';
+        try {
+            const response = await fetch(`secret.php?people=1${opened ? '&opened=1' : ''}`, { credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json' } });
+            const data = await response.json().catch(() => null);
+            if (!response.ok || !data || !data.ok) throw new Error((data && data.message) || 'Could not load the list.');
+            people = data.people;
+            q('[data-ms-count="all"]').textContent = people.length;
+            q('[data-ms-count="inside"]').textContent = data.inside;
+            q('[data-ms-count="outside"]').textContent = data.outside;
+            q('[data-ms-people-at]').textContent = `Updated ${data.at}.`;
+            renderPeople();
+        } catch (error) {
+            list.innerHTML = `<p class="ms-people-empty">${esc(error.message)}</p>`;
+            q('[data-ms-people-auto]').checked = false;
+            clearInterval(peopleTimer);
+        }
+    }
+    function renderPeople() {
+        const search = q('[data-ms-people-search]').value.trim().toLowerCase();
+        const source = q('[data-ms-people-source]').value;
+        const shown = people.filter((p) => (peopleFilter === 'all' || (peopleFilter === 'inside') === p.inside)
+            && (!source || p.source === source)
+            && (!search || `${p.name} ${p.idNumber} ${p.department} ${p.role}`.toLowerCase().includes(search)));
+        const rows = shown.slice(0, 500).map((p) => `
+            <li class="ms-person${p.inside ? ' is-inside' : ''}">
+                <span class="ms-person-state">${p.inside ? 'Inside' : 'Outside'}</span>
+                <span class="ms-person-who"><strong>${esc(p.name)}</strong><small>${esc([p.role, p.department, p.idNumber].filter(Boolean).join(' · '))}</small></span>
+                <span class="ms-person-why"><b class="is-${p.source}">${SOURCE[p.source]}</b>${esc(p.why || '')}</span>
+                <span class="ms-person-has">${p.hasCard ? '<i title="Has an RFID card">Card</i>' : '<i class="is-off" title="No RFID card linked">No card</i>'}${p.phoneLinked ? '<i title="Count me on campus is linked to this account">Phone</i>' : ''}</span>
+            </li>`).join('');
+        q('[data-ms-people-list]').innerHTML = shown.length
+            ? `<ul>${rows}</ul>${shown.length > 500 ? `<p class="ms-people-empty">Showing the first 500 of ${shown.length}. Search to narrow it down.</p>` : ''}`
+            : '<p class="ms-people-empty">Nobody matches.</p>';
+    }
+    q('[data-ms-people]').addEventListener('click', () => {
+        if (typeof peopleDialog.showModal === 'function') peopleDialog.showModal(); else peopleDialog.setAttribute('open', '');
+        loadPeople(true);
+    });
+    q('[data-ms-people-close]').addEventListener('click', () => peopleDialog.close());
+    peopleDialog.addEventListener('close', () => { clearInterval(peopleTimer); q('[data-ms-people-auto]').checked = false; });
+    peopleDialog.addEventListener('click', (e) => {
+        const tab = e.target.closest('[data-ms-people-filter]');
+        if (tab) {
+            peopleFilter = tab.dataset.msPeopleFilter;
+            qa('[data-ms-people-filter]').forEach((b) => b.setAttribute('aria-pressed', String(b === tab)));
+            renderPeople();
+        }
+        if (e.target.closest('[data-ms-people-refresh]')) loadPeople(false);
+    });
+    q('[data-ms-people-search]').addEventListener('input', renderPeople);
+    q('[data-ms-people-source]').addEventListener('change', renderPeople);
+    q('[data-ms-people-auto]').addEventListener('change', (e) => {
+        clearInterval(peopleTimer);
+        if (e.target.checked) peopleTimer = setInterval(() => loadPeople(false), 15000);
     });
 
     // ---------- start ----------
