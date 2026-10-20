@@ -7577,6 +7577,66 @@ body.is-app .concern-icon-btn, body.is-app button.concern-icon-btn { width: 36px
     .ms-hint { top: auto; bottom: 34px; max-width: calc(100% - 20px); }
 }
 .ms-floorbar[hidden], .cm-floors[hidden], .ms-hint[hidden] { display: none; }
+/* ===== Map Studio, CAD tools: status bar with command line, handles, box selection, transform panel ===== */
+.ms-stage { display: flex; flex-direction: column; }
+.ms-canvas { position: relative; flex: 1; min-height: 0; }
+.ms-tools kbd { font-size: 7.5px; letter-spacing: -.02em; }
+.ms-statusbar { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; min-height: 40px; padding: 4px 8px; border-top: 1px solid var(--line); background: var(--surface); font-size: 12px; }
+.ms-cmd { position: relative; display: flex; flex: 1 1 340px; align-items: center; gap: 10px; min-width: 0; }
+.ms-cmd-log { overflow: hidden; max-width: 46%; color: var(--muted); font-size: 11.5px; text-overflow: ellipsis; white-space: nowrap; }
+.ms-cmd-log:empty { display: none; }
+.ms-cmd-line { display: flex; flex: 1; align-items: center; gap: 6px; min-width: 160px; padding: 0 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface-soft); font-family: ui-monospace, SFMono-Regular, Consolas, monospace; }
+.ms-cmd-line:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 16%, transparent); }
+.ms-cmd-line span { flex: none; color: var(--accent); font-size: 11.5px; font-weight: 700; white-space: nowrap; }
+.ms-cmd-line input { flex: 1; min-width: 0; min-height: 28px; padding: 0; border: 0; background: transparent; box-shadow: none; color: var(--text); font: 600 12.5px/1 ui-monospace, SFMono-Regular, Consolas, monospace; text-transform: uppercase; }
+.ms-cmd-line input::placeholder { color: var(--muted); font-weight: 400; text-transform: none; }
+.ms-cmd-line input:focus { outline: none; box-shadow: none; }
+.ms-cmd-suggest { position: absolute; z-index: 1200; bottom: calc(100% + 6px); left: 0; display: grid; width: min(420px, 100%); margin: 0; padding: 4px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); box-shadow: 0 10px 28px rgba(0, 0, 0, .18); list-style: none; }
+.ms-cmd-suggest[hidden] { display: none; }
+.ms-cmd-suggest button { display: grid; grid-template-columns: auto auto 1fr; align-items: baseline; gap: 8px; width: 100%; padding: 6px 8px; border: 0; border-radius: 7px; background: transparent; box-shadow: none; color: var(--text); text-align: left; cursor: pointer; }
+.ms-cmd-suggest button:hover, .ms-cmd-suggest button.is-first { background: var(--surface-soft); }
+.ms-cmd-suggest strong { font: 700 12px/1.2 ui-monospace, SFMono-Regular, Consolas, monospace; }
+.ms-cmd-suggest em { color: var(--accent); font: 600 11px/1.2 ui-monospace, SFMono-Regular, Consolas, monospace; font-style: normal; }
+.ms-cmd-suggest span { overflow: hidden; color: var(--muted); font-size: 11.5px; text-overflow: ellipsis; white-space: nowrap; }
+.ms-toggles { display: flex; align-items: center; gap: 3px; }
+.ms-toggles button { min-height: 26px; padding: 0 8px; border: 1px solid var(--line); border-radius: 7px; background: var(--surface); box-shadow: none; color: var(--muted); font: 700 10.5px/1 ui-monospace, SFMono-Regular, Consolas, monospace; letter-spacing: .03em; cursor: pointer; }
+.ms-toggles button[aria-pressed="true"] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 13%, var(--surface)); color: var(--accent); }
+.ms-toggles select { min-height: 26px; padding: 0 22px 0 6px; font-size: 11.5px; }
+.ms-readouts { display: flex; flex-wrap: wrap; gap: 2px 12px; margin-left: auto; color: var(--muted); font: 11.5px/1.3 ui-monospace, SFMono-Regular, Consolas, monospace; white-space: nowrap; }
+.ms-readouts span:empty { display: none; }
+.ms-readouts [data-ms-readout-extra] { color: var(--accent); font-weight: 700; }
+.ms .ms-readout { position: static; padding: 0; background: none; transform: none; }
+
+/* Handles on the map */
+.ms-pivot span { position: relative; display: block; width: 22px; height: 22px; border: 2px solid #e0a100; border-radius: 50%; background: rgba(255, 255, 255, .85); cursor: move; }
+.ms-pivot span::before, .ms-pivot span::after { position: absolute; top: 50%; left: 50%; background: #e0a100; content: ""; transform: translate(-50%, -50%); }
+.ms-pivot span::before { width: 12px; height: 2px; }
+.ms-pivot span::after { width: 2px; height: 12px; }
+.ms-handle span { display: block; width: 18px; height: 18px; margin: 2px; border: 2px solid #fff; background: #e0a100; box-shadow: 0 1px 5px rgba(0, 0, 0, .4); }
+.ms-handle.is-rotate span { border-radius: 50%; cursor: grab; }
+.ms-handle.is-scale span { border-radius: 3px; cursor: nwse-resize; }
+.ms-box { position: absolute; z-index: 900; border: 1.5px solid #2f7fe0; background: rgba(47, 127, 224, .12); pointer-events: none; }
+.ms-box.is-crossing { border-style: dashed; border-color: #2fa35a; background: rgba(47, 163, 90, .12); }
+.ms-measure-tag span { display: inline-block; padding: 2px 6px; border-radius: 6px; background: rgba(0, 92, 112, .88); color: #fff; font: 600 10.5px/1.2 ui-monospace, SFMono-Regular, Consolas, monospace; white-space: nowrap; transform: translate(-50%, -140%); }
+.ms[data-tool="measure"] .ms-map, .ms[data-tool="measure"] .ms-map .leaflet-interactive { cursor: crosshair; }
+
+/* Transform panel */
+.ms-xform { margin-top: 12px; padding: 10px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface-soft); }
+.ms-xform summary { margin-bottom: 8px; font-size: 13px; font-weight: 700; cursor: pointer; }
+.ms-xform summary small { color: var(--muted); font-weight: 500; }
+.ms-xrow { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; margin-bottom: 7px; }
+.ms-xrow label, .ms-xarray label { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); font-size: 11.5px; font-weight: 600; }
+.ms-xrow input, .ms-xarray input { width: 62px; min-height: 28px; padding: 0 6px; color: var(--text); font-size: 12px; }
+.ms-xrow i { color: var(--muted); font-style: normal; }
+.ms-xrow .ms-btn, .ms-xarray .ms-btn { min-height: 28px; padding: 0 8px; font-size: 12px; }
+.ms-xlabel { min-width: 52px; color: var(--muted); font-size: 11.5px; font-weight: 600; }
+.ms-xarray { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px 8px; margin: 2px 0 8px; padding-top: 8px; border-top: 1px dashed var(--line); }
+.ms-xarray .ms-xlabel { grid-column: 1 / -1; }
+.ms-xarray label { justify-content: space-between; }
+.ms-xarray .ms-btn { grid-column: 1 / -1; justify-self: start; }
+.ms-keys dt em { color: var(--accent); font: 600 10.5px/1 ui-monospace, SFMono-Regular, Consolas, monospace; font-style: normal; }
+.ms-pane h4 + .ms-keys { margin-bottom: 12px; }
+@media (max-width: 640px) { .ms-cmd-log { display: none; } .ms-readouts { margin-left: 0; } }
 /* ---------- Anti-flash guard: keep at the very end of the file ---------- */
 :root { --cp-icon: auto; }
 body { opacity: 1; animation: none; }
