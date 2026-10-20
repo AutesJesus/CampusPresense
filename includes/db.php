@@ -192,6 +192,11 @@ try {
         $conn->query('ALTER TABLE rfid_scans ADD COLUMN device_save_ms DECIMAL(10,2) NULL, ADD COLUMN sync_server_ms DECIMAL(10,2) NULL');
         $conn->query('UPDATE rfid_scans SET synced_at = NULL WHERE client_uuid IS NOT NULL AND processing_duration_ms IS NOT NULL');
     }
+    // 'card' = a tap at a scanner; 'phone' = an entry or exit the phone app saw (no tap): "Last seen outside (phone)".
+    // Phone rows count for attendance and on-campus status, not for gate traffic (see includes/presence.php).
+    if (!isset($scanColumns['source'])) {
+        $conn->query("ALTER TABLE rfid_scans ADD COLUMN source VARCHAR(8) NOT NULL DEFAULT 'card'");
+    }
     $scanRfidIndex = $conn->query("SHOW INDEX FROM rfid_scans WHERE Key_name = 'idx_rfid_scans_rfid_time'");
     if ($scanRfidIndex->num_rows === 0) {
         $conn->query('CREATE INDEX idx_rfid_scans_rfid_time ON rfid_scans (rfid_number, scanned_at)');

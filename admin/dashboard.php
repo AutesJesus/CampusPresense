@@ -47,7 +47,7 @@ $presence = campus_presence_counts($conn);
 $insideCampusCount = $presence['inside'];
 $periodStats = static function (string $from, string $to) use ($conn): array {
     $query = $conn->prepare("SELECT COUNT(*) AS scans, COALESCE(SUM(result = 'recognized'), 0) AS recognized, COALESCE(SUM(result IN ('unrecognized', 'flagged')), 0) AS unrecognized,
-        COALESCE(SUM(result = 'flagged'), 0) AS flagged, COUNT(DISTINCT user_id) AS unique_users FROM rfid_scans WHERE scanned_at >= ? AND scanned_at < ?");
+        COALESCE(SUM(result = 'flagged'), 0) AS flagged, COUNT(DISTINCT user_id) AS unique_users FROM rfid_scans WHERE source = 'card' AND scanned_at >= ? AND scanned_at < ?");
     $query->bind_param('ss', $from, $to);
     $query->execute();
     $row = array_map('intval', $query->get_result()->fetch_assoc());
@@ -72,7 +72,7 @@ $delta = static function (int $now, int $before): ?array {
 };
 
 // ---------- entries vs exits by day ----------
-$trendQuery = $conn->prepare("SELECT DATE(scanned_at) AS scan_day, SUM(direction = 'entry') AS entries, SUM(direction = 'exit') AS exits FROM rfid_scans WHERE result = 'recognized' AND direction IN ('entry', 'exit') AND scanned_at >= ? AND scanned_at < ? GROUP BY DATE(scanned_at) ORDER BY scan_day");
+$trendQuery = $conn->prepare("SELECT DATE(scanned_at) AS scan_day, SUM(direction = 'entry') AS entries, SUM(direction = 'exit') AS exits FROM rfid_scans WHERE source = 'card' AND result = 'recognized' AND direction IN ('entry', 'exit') AND scanned_at >= ? AND scanned_at < ? GROUP BY DATE(scanned_at) ORDER BY scan_day");
 $trendQuery->bind_param('ss', $periodStartAt, $periodEndAt);
 $trendQuery->execute();
 $trendResult = $trendQuery->get_result();
@@ -90,14 +90,14 @@ for ($date = $startDate; $date <= $endDate; $date = $date->modify('+1 day')) {
 }
 
 // ---------- traffic patterns ----------
-$departmentQuery = $conn->prepare("SELECT COALESCE(NULLIF(u.department_course, ''), 'Unspecified') AS department, COUNT(*) AS total FROM rfid_scans s INNER JOIN users u ON u.id = s.user_id WHERE s.result = 'recognized' AND s.direction IN ('entry', 'exit') AND s.scanned_at >= ? AND s.scanned_at < ? GROUP BY department ORDER BY total DESC, department LIMIT 6");
+$departmentQuery = $conn->prepare("SELECT COALESCE(NULLIF(u.department_course, ''), 'Unspecified') AS department, COUNT(*) AS total FROM rfid_scans s INNER JOIN users u ON u.id = s.user_id WHERE s.source = 'card' AND s.result = 'recognized' AND s.direction IN ('entry', 'exit') AND s.scanned_at >= ? AND s.scanned_at < ? GROUP BY department ORDER BY total DESC, department LIMIT 6");
 $departmentQuery->bind_param('ss', $periodStartAt, $periodEndAt);
 $departmentQuery->execute();
 $departmentScans = array_map(static fn($row) => ['label' => $row['department'], 'total' => (int) $row['total']], $departmentQuery->get_result()->fetch_all(MYSQLI_ASSOC));
 $departmentQuery->close();
 $maxDepartmentScans = $departmentScans ? max(1, ...array_column($departmentScans, 'total')) : 1;
 
-$patternQuery = $conn->prepare("SELECT DAYOFWEEK(scanned_at) - 1 AS weekday_index, HOUR(scanned_at) AS scan_hour, COUNT(*) AS total FROM rfid_scans WHERE result = 'recognized' AND direction IN ('entry', 'exit') AND scanned_at >= ? AND scanned_at < ? GROUP BY weekday_index, scan_hour");
+$patternQuery = $conn->prepare("SELECT DAYOFWEEK(scanned_at) - 1 AS weekday_index, HOUR(scanned_at) AS scan_hour, COUNT(*) AS total FROM rfid_scans WHERE source = 'card' AND result = 'recognized' AND direction IN ('entry', 'exit') AND scanned_at >= ? AND scanned_at < ? GROUP BY weekday_index, scan_hour");
 $patternQuery->bind_param('ss', $periodStartAt, $periodEndAt);
 $patternQuery->execute();
 $patternResult = $patternQuery->get_result();

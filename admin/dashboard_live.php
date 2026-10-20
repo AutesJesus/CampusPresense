@@ -25,7 +25,7 @@ if ($startDate > $endDate || $startDate->diff($endDate)->days > 30) {
 $periodStart = $startDate->format('Y-m-d') . ' 00:00:00';
 $periodEnd = $endDate->modify('+1 day')->format('Y-m-d') . ' 00:00:00';
 
-$metricsQuery = $conn->prepare("SELECT COUNT(*) AS scans, COALESCE(SUM(result = 'recognized'), 0) AS recognized, COALESCE(SUM(result IN ('unrecognized', 'flagged')), 0) AS unrecognized, COALESCE(SUM(result = 'flagged'), 0) AS flagged, COUNT(DISTINCT user_id) AS unique_users FROM rfid_scans WHERE scanned_at >= ? AND scanned_at < ?");
+$metricsQuery = $conn->prepare("SELECT COUNT(*) AS scans, COALESCE(SUM(result = 'recognized'), 0) AS recognized, COALESCE(SUM(result IN ('unrecognized', 'flagged')), 0) AS unrecognized, COALESCE(SUM(result = 'flagged'), 0) AS flagged, COUNT(DISTINCT user_id) AS unique_users FROM rfid_scans WHERE source = 'card' AND scanned_at >= ? AND scanned_at < ?");
 $metricsQuery->bind_param('ss', $periodStart, $periodEnd);
 $metricsQuery->execute();
 $metrics = $metricsQuery->get_result()->fetch_assoc();
@@ -34,7 +34,7 @@ $metricsQuery->close();
 $presence = campus_presence_counts($conn);
 $insideCount = $presence['inside'];
 $openReports = (int) $conn->query("SELECT COUNT(*) AS total FROM security_reports WHERE status = 'open'")->fetch_assoc()['total'];
-$directionQuery = $conn->prepare("SELECT COALESCE(SUM(direction = 'entry'), 0) AS entries, COALESCE(SUM(direction = 'exit'), 0) AS exits FROM rfid_scans WHERE result = 'recognized' AND direction IN ('entry', 'exit') AND scanned_at >= ? AND scanned_at < ?");
+$directionQuery = $conn->prepare("SELECT COALESCE(SUM(direction = 'entry'), 0) AS entries, COALESCE(SUM(direction = 'exit'), 0) AS exits FROM rfid_scans WHERE source = 'card' AND result = 'recognized' AND direction IN ('entry', 'exit') AND scanned_at >= ? AND scanned_at < ?");
 $directionQuery->bind_param('ss', $periodStart, $periodEnd);
 $directionQuery->execute();
 $directions = $directionQuery->get_result()->fetch_assoc();
