@@ -7328,6 +7328,46 @@ body.is-app .concern-icon-btn, body.is-app button.concern-icon-btn { width: 36px
 .ticket-none strong { font-size: 15px; }
 .ticket-none span:last-child { max-width: 300px; margin: 0 auto; font-size: 13px; line-height: 1.5; }
 
+/* ===== Staff Tickets: compact ===== */
+.ticket-offices { gap: 8px; margin-bottom: 8px; }
+.ticket-office { gap: 9px; padding: 7px 10px; border-radius: 11px; }
+.ticket-office.is-active { box-shadow: 0 0 0 1px var(--team); }
+.ticket-office-icon { width: 28px; height: 28px; border-radius: 8px; }
+.ticket-office-icon svg { width: 15px; height: 15px; }
+.ticket-office-text { display: flex; align-items: baseline; gap: 8px; }
+.ticket-office-text strong { font-size: 13.5px; }
+.ticket-office-text small { font-size: 11.5px; }
+.ticket-office-count { min-width: 22px; padding: 1px 7px; font-size: 11px; }
+.ticket-stats { margin-bottom: 8px; border-radius: 11px; }
+.ticket-stat { display: flex; align-items: baseline; gap: 6px; padding: 7px 12px; }
+.ticket-stat-dot { align-self: center; flex: none; }
+.ticket-stat small { order: 2; font-size: 11.5px; }
+.ticket-stat strong { order: 1; font-size: 16px; }
+.ticket-stat-dot { order: 0; }
+@media (min-width: 901px) {
+    .ticket-layout { height: clamp(400px, calc(100vh - 250px), 760px); gap: 8px; }
+    .ticket-layout.is-empty { height: auto; }
+    .ticket-layout.is-empty .ticket-inbox, .ticket-layout.is-empty .ticket-detail { min-height: 220px; }
+}
+.ticket-inbox-head { padding: 8px; }
+.ticket-inbox-head .ticket-search input, .ticket-status-select { min-height: 32px; font-size: 12.5px; }
+.ticket-row { gap: 9px; padding: 8px 10px; }
+.ticket-row-avatar { width: 30px; height: 30px; font-size: 11px; }
+.ticket-none { padding: 22px 16px; }
+.ticket-none-icon { width: 40px; height: 40px; border-radius: 12px; }
+.ticket-none-icon svg { width: 19px; height: 19px; }
+.ticket-none strong { font-size: 14px; }
+.ticket-none span:last-child { font-size: 12.5px; }
+.ticket-detail-head { padding: 10px 14px; }
+.ticket-detail-head h3 { font-size: 16px; }
+.ticket-sender-card { padding: 8px 14px; }
+.ticket-avatar { width: 30px; height: 30px; font-size: 11.5px; }
+.ticket-staff-reply { gap: 6px; padding: 10px 14px 12px; }
+.ticket-staff-reply textarea { min-height: 64px; }
+.ticket-step, button.ticket-step { min-height: 28px; padding: 0 10px; font-size: 12px; }
+
+.ticket-thread { align-content: start; } /* bubbles keep their own height when the thread is taller than its messages */
+
 /* ---------- Anti-flash guard: keep at the very end of the file ---------- */
 :root { --cp-icon: auto; }
 body { opacity: 1; animation: none; }
