@@ -12,7 +12,8 @@ if (PHP_SAPI !== 'cli') {
 }
 
 $scenarios = ['token_needs_sign_in', 'token_for_signed_in', 'forged_and_expired_refused', 'ping_counts_once', 'leaving_removes', 'old_pings_expire', 'daily_fingerprint', 'ping_endpoint_needs_no_session', 'occupancy_shows_total',
-    'link_needs_consent', 'phone_out_beats_scan_in', 'phone_in_without_scan', 'newer_scan_beats_phone', 'lost_is_not_left', 'off_forgets', 'old_link_refused'];
+    'link_needs_consent', 'phone_out_beats_scan_in', 'phone_in_without_scan', 'newer_scan_beats_phone', 'lost_is_not_left', 'off_forgets', 'old_link_refused',
+    'open_check_counts', 'open_check_needs_sign_in', 'open_check_rate_limited'];
 $scenario = $argv[1] ?? null;
 
 if ($scenario === null) {
@@ -201,5 +202,42 @@ switch ($scenario) {
         presence_unlink($conn, $id); // signed out of the app
         $signedOut = presence_ping($conn, $linked, true);
         $testCheck = static fn() => [$relinked === 'invalid' && $signedOut === 'invalid' && !$onCampus($id), 'a token from before a newer link, or after signing out of the app, is refused'];
+        break;
+    case 'open_check_counts':
+        // Opening the app (no "Count me on campus" needed): scanned in, but the phone says outside.
+        $conn->query("INSERT INTO users (username, password_hash, first_name, last_name, email, phone, department_course, account_role) VALUES ('zzopen', 'x', 'Zz', 'Open', 'zzopen@example.test', '0', 'BSIT', 'student')");
+        $id = (int) $conn->insert_id;
+        $scan($id, 'entry', 120);
+        $before = $onCampus($id);
+        $_SESSION['user'] = ['id' => $id, 'username' => 'zzopen'];
+        $_SERVER['REQUEST_METHOD'] = 'POST';
+        $_POST = ['inside' => '0'];
+        $testCheck = static function () use ($json, $onCampus, $id, $before, $conn): array {
+            $columns = array_column($conn->query('SHOW COLUMNS FROM user_geo_events')->fetch_all(MYSQLI_ASSOC), 'Field');
+            return [$before && ($json()['result'] ?? '') === 'outside' && !$onCampus($id) && $columns === ['id', 'user_id', 'inside', 'started_at', 'last_seen_at'],
+                'opening the app outside the fence counts the person outside even after an entry scan; only inside / outside is stored'];
+        };
+        ob_start();
+        require __DIR__ . '/../user/presence_here.php';
+        break;
+    case 'open_check_needs_sign_in':
+        unset($_SESSION['user']);
+        $_SERVER['REQUEST_METHOD'] = 'POST';
+        $_POST = ['inside' => '0'];
+        $testCheck = static fn() => [http_response_code() === 401 && (int) $conn->query('SELECT COUNT(*) AS n FROM user_geo_events')->fetch_assoc()['n'] >= 0, 'only a signed-in person can report where they are'];
+        ob_start();
+        require __DIR__ . '/../user/presence_here.php';
+        break;
+    case 'open_check_rate_limited':
+        $conn->query("INSERT INTO users (username, password_hash, first_name, last_name, email, phone, department_course) VALUES ('zzopen2', 'x', 'Zz', 'Open', 'zzopen2@example.test', '0', 'BSIT')");
+        $id = (int) $conn->insert_id;
+        $_SESSION['user'] = ['id' => $id, 'username' => 'zzopen2'];
+        $_SESSION['presence_here_at'] = time() - 5;
+        $_SERVER['REQUEST_METHOD'] = 'POST';
+        $_POST = ['inside' => '1'];
+        $testCheck = static fn() => [($json()['result'] ?? '') === 'ignored' && (int) $conn->query("SELECT COUNT(*) AS n FROM user_geo_events WHERE user_id = {$id}")->fetch_assoc()['n'] === 0,
+            'a second reading within 20 seconds is ignored'];
+        ob_start();
+        require __DIR__ . '/../user/presence_here.php';
         break;
 }

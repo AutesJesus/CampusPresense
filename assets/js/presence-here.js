@@ -1,0 +1,60 @@
+/*
+ * Phone app: when it is opened (and when it comes back to the front, at most every 2 minutes), check once whether
+ * this phone is inside or outside the campus fence and tell the server only "inside" or "outside" (user/presence_here.php).
+ * The location is checked here on the phone and never sent. A reading too close to the fence to be sure (closer than
+ * its own accuracy) is skipped, so a rough fix can't mark someone outside. The fence comes from the page (window.campusFence).
+ */
+(function () {
+    'use strict';
+    const fence = window.campusFence;
+    const meta = document.querySelector('meta[name="csrf-token"]');
+    if (!Array.isArray(fence) || !fence.length || !meta || !navigator.geolocation) return;
+    const KEY = 'campus-presence-here-at';
+    const EVERY_MS = 2 * 60 * 1000;
+    const url = new URL('presence_here.php', document.baseURI || location.href).href;
+
+    const due = () => { try { return Date.now() - Number(sessionStorage.getItem(KEY) || 0) > EVERY_MS; } catch (_) { return true; } };
+    const mark = () => { try { sessionStorage.setItem(KEY, String(Date.now())); } catch (_) { /* storage blocked */ } };
+
+    /** Rings are [[lat, lng], …]. */
+    function inside(lat, lng) {
+        return fence.some((ring) => {
+            let hit = false;
+            for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+                const [yi, xi] = ring[i]; const [yj, xj] = ring[j];
+                if ((xi > lng) !== (xj > lng) && lat < (yj - yi) * (lng - xi) / (xj - xi) + yi) hit = !hit;
+            }
+            return hit;
+        });
+    }
+    function metresToFence(lat, lng) {
+        const kx = 111320 * Math.cos(lat * Math.PI / 180); const ky = 110574;
+        let best = Infinity;
+        fence.forEach((ring) => {
+            for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+                const ax = (ring[j][1] - lng) * kx; const ay = (ring[j][0] - lat) * ky;
+                const dx = (ring[i][1] - ring[j][1]) * kx; const dy = (ring[i][0] - ring[j][0]) * ky;
+                const len = dx * dx + dy * dy;
+                const t = len ? Math.max(0, Math.min(1, -(ax * dx + ay * dy) / len)) : 0;
+                best = Math.min(best, Math.hypot(ax + t * dx, ay + t * dy));
+            }
+        });
+        return best;
+    }
+
+    function check() {
+        if (document.hidden || !due()) return;
+        mark();
+        navigator.geolocation.getCurrentPosition((position) => {
+            const { latitude, longitude, accuracy } = position.coords;
+            if (accuracy && metresToFence(latitude, longitude) <= accuracy) return; // too close to the fence to be sure
+            const body = new FormData();
+            body.set('_csrf', meta.content);
+            body.set('inside', inside(latitude, longitude) ? '1' : '0');
+            fetch(url, { method: 'POST', body, credentials: 'same-origin', headers: { Accept: 'application/json' } }).catch(() => { /* offline: next time */ });
+        }, () => { /* no permission or no fix: the last gate scan decides */ }, { enableHighAccuracy: true, timeout: 20000, maximumAge: 60000 });
+    }
+
+    check();
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) check(); });
+})();

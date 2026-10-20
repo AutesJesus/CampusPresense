@@ -11,6 +11,9 @@
     <a href="<?php echo $href; ?>" class="<?php echo ($activeNav ?? '') === $key ? 'is-active' : ''; ?>"<?php echo ($activeNav ?? '') === $key ? ' aria-current="page"' : ''; ?>><svg class="nav-icon" aria-hidden="true"><use href="#<?php echo $icon; ?>"/></svg><span><?php echo $label; ?></span></a>
     <?php endforeach; ?>
 </nav>
+<?php // Opening the app checks once (on the phone) whether it is inside or outside the fence: assets/js/presence-here.js ?>
+<script>window.campusFence = <?php echo json_encode(presence_fence($conn)); ?>;</script>
+<script src="../assets/js/presence-here.js?v=<?php echo (int) filemtime(__DIR__ . '/../assets/js/presence-here.js'); ?>" defer></script>
 <script>
     (() => {
         // The tapped tab lights up at once (the page follows a moment later).
