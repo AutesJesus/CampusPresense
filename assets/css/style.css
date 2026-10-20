@@ -7222,6 +7222,14 @@ body.is-app .dashboard-head:has(+ .ticket-list), body.is-app .dashboard-head:has
 .ticket-filters { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
 .ticket-filter { flex: none; }
 
+/* Dashboard counter: inside and outside columns, each behind a thin divider. */
+.dash-kpi.dash-kpi-hero { grid-template-columns: minmax(0, 1fr) auto auto; }
+.dash-kpi-hero .dash-kpi-off { padding-left: 16px; }
+@media (max-width: 560px) { .dash-kpi.dash-kpi-hero { grid-template-columns: minmax(0, 1fr) auto; } .dash-kpi-hero .dash-kpi-in { grid-row: 2; grid-column: 1; flex-direction: row; } }
+
+/* Dashboard: the On campus card is wider, so its inside / outside columns have room. */
+@media (min-width: 1101px) { body:not(.is-app) .dash-kpis { grid-template-columns: minmax(0, 1.75fr) repeat(3, minmax(0, 1fr)); } }
+
 /* ---------- Anti-flash guard: keep at the very end of the file ---------- */
 :root { --cp-icon: auto; }
 body { opacity: 1; animation: none; }

@@ -186,6 +186,10 @@ $chartTotalExits = array_sum(array_column($chartDays, 'exit'));
             <strong data-live-metric="inside"><?php echo $insideCampusCount; ?></strong>
             <small>Scanned in and not out yet</small>
         </span>
+        <span class="dash-kpi-off dash-kpi-in" aria-label="On campus now, by role">
+            <span><b data-live-metric="students_inside"><?php echo number_format($presence['studentsInside']); ?></b><small>Students inside</small></span>
+            <span><b data-live-metric="staff_inside"><?php echo number_format($presence['staffInside']); ?></b><small>Staff inside</small></span>
+        </span>
         <span class="dash-kpi-off" aria-label="Off campus now">
             <span><b data-live-metric="students_outside"><?php echo number_format($presence['studentsOutside']); ?></b><small>Students outside</small></span>
             <span><b data-live-metric="staff_outside"><?php echo number_format($presence['staffOutside']); ?></b><small>Staff outside</small></span>
