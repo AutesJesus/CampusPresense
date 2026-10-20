@@ -7353,8 +7353,8 @@ body.is-app .concern-icon-btn, body.is-app button.concern-icon-btn { width: 36px
 
 /* ===== Phone app: no unnecessary gaps (every page) ===== */
 :root body.is-app .app-content { padding: 8px 8px calc(70px + env(safe-area-inset-bottom)); }
-:root body.is-app .app-content > * + * { margin-top: 0; }
-:root body.is-app .app-content > *:not(:last-child) { margin-bottom: 8px; }
+:root body.is-app .app-content > :not(dialog) + :not(dialog) { margin-top: 0; }
+:root body.is-app .app-content > :not(dialog):not(:last-child) { margin-bottom: 8px; } /* dialogs keep their own margins (bottom sheets) */
 :root body.is-app .dashboard-head { margin-bottom: 8px; gap: 6px; }
 :root body.is-app .dashboard-head .page-subtitle { margin: 0; font-size: 12.5px; line-height: 1.4; }
 :root body.is-app .card, :root body.is-app .dash-card { padding: 11px 12px; border-radius: 13px; }
