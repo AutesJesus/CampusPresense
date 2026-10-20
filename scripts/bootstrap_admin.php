@@ -18,8 +18,8 @@ if (PHP_SAPI !== 'cli') {
 $reset = in_array('--reset', $argv ?? [], true);
 $username = trim(getenv('CAMPUSPRESENSE_ADMIN_USERNAME') ?: '');
 $password = getenv('CAMPUSPRESENSE_ADMIN_PASSWORD') ?: '';
-if ($username === '' || strlen($username) > 50 || strlen($password) < 12 || strlen($password) > 72) {
-    fwrite(STDERR, "Set CAMPUSPRESENSE_ADMIN_USERNAME and a CAMPUSPRESENSE_ADMIN_PASSWORD between 12 and 72 characters, then rerun this script.\n");
+if ($username === '' || strlen($username) > 50 || strlen($password) < 8 || strlen($password) > 72) {
+    fwrite(STDERR, "Set CAMPUSPRESENSE_ADMIN_USERNAME and a CAMPUSPRESENSE_ADMIN_PASSWORD between 8 and 72 characters, then rerun this script.\n");
     exit(1);
 }
 if (in_array(strtolower($password), ['admin', 'password', 'administrator', strtolower($username)], true)) {

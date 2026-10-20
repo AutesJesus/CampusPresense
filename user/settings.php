@@ -253,8 +253,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             flash('error', 'New password and confirmation do not match.');
             redirect('settings.php#security');
         }
-        if (strlen($newPassword) < 12 || strlen($newPassword) > 72) {
-            flash('error', 'Password must be between 12 and 72 characters.');
+        if (strlen($newPassword) < 8 || strlen($newPassword) > 72) {
+            flash('error', 'Password must be between 8 and 72 characters.');
             redirect('settings.php#security');
         }
         // A new password needs the current one first (wrong guesses count like failed sign-ins).
@@ -497,7 +497,7 @@ $icon = static fn(string $name): string => '<svg viewBox="0 0 24 24" aria-hidden
                         <div class="settings-label-row"><label for="current_password">Current password</label><button type="submit" class="settings-inline-link" form="send-reset-form">Forgot your password?</button></div>
                         <input id="current_password" name="current_password" type="password" maxlength="72" autocomplete="current-password" placeholder="Needed to set a new password" data-password-current>
                     </div>
-                    <div><label for="new_password">New password</label><input id="new_password" name="new_password" type="password" minlength="12" maxlength="72" autocomplete="new-password" placeholder="At least 12 characters" data-password></div>
+                    <div><label for="new_password">New password</label><input id="new_password" name="new_password" type="password" minlength="8" maxlength="72" autocomplete="new-password" placeholder="At least 8 characters" data-password></div>
                     <div><label for="confirm_password">Confirm new password</label><input id="confirm_password" name="confirm_password" type="password" maxlength="72" autocomplete="new-password" data-password-confirm></div>
                     <div class="settings-field-wide settings-password-feedback">
                         <div class="settings-meter" data-password-meter data-level="0" aria-hidden="true"><span></span><span></span><span></span><span></span></div>

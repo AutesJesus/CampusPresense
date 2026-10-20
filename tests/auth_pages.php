@@ -134,7 +134,7 @@ switch ($scenario) {
         $_SERVER['REQUEST_METHOD'] = 'POST';
         $_POST = $registration(['password' => 'short']);
         $testCheck = static function () use ($userRow, $prefix): array {
-            return [$userRow("{$prefix}-new") === null && str_contains($_SESSION['flash']['error'] ?? '', '12 and 72') && ($_SESSION['old']['email'] ?? '') === "{$prefix}-new@example.test",
+            return [$userRow("{$prefix}-new") === null && str_contains($_SESSION['flash']['error'] ?? '', '8 and 72') && ($_SESSION['old']['email'] ?? '') === "{$prefix}-new@example.test",
                 'a too-short password is refused and the other entries are kept for the next try'];
         };
         break;

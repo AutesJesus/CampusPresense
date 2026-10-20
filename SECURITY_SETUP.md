@@ -5,14 +5,14 @@ The application no longer creates a shared `admin` / `admin` account.
 For a new installation, set these environment variables in the PowerShell window used to run the setup command, then clear them after setup:
 
     $env:CAMPUSPRESENSE_ADMIN_USERNAME = 'campus-admin'
-    $env:CAMPUSPRESENSE_ADMIN_PASSWORD = 'use-a-unique-password-at-least-12-characters'
+    $env:CAMPUSPRESENSE_ADMIN_PASSWORD = 'use-a-unique-password-at-least-8-characters'
     & C:\xampp\php\php.exe scripts\bootstrap_admin.php
     Remove-Item Env:CAMPUSPRESENSE_ADMIN_USERNAME
     Remove-Item Env:CAMPUSPRESENSE_ADMIN_PASSWORD
 
 Choose a unique password rather than using the example value. The database host, username, password, and database name can also be set with `CAMPUSPRESENSE_DB_HOST`, `CAMPUSPRESENSE_DB_USER`, `CAMPUSPRESENSE_DB_PASSWORD`, and `CAMPUSPRESENSE_DB_NAME`.
 
-On an upgraded installation, the legacy `admin` / `admin` account is forced to change its password the next time it signs in. Set a password of at least 12 characters in Admin Settings before continuing.
+On an upgraded installation, the legacy `admin` / `admin` account is forced to change its password the next time it signs in. Set a password of at least 8 characters in Admin Settings before continuing.
 
 ## AWS message delivery
 

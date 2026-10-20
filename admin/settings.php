@@ -122,8 +122,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             flash('error', 'New password and confirmation do not match.');
             redirect('settings.php#security');
         }
-        if (strlen($newPassword) < 12 || strlen($newPassword) > 72) {
-            flash('error', 'Password must be between 12 and 72 characters.');
+        if (strlen($newPassword) < 8 || strlen($newPassword) > 72) {
+            flash('error', 'Password must be between 8 and 72 characters.');
             redirect('settings.php#security');
         }
         // A new password needs the current one first (wrong guesses count like failed sign-ins).
@@ -139,7 +139,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
     }
     if (!empty(current_admin()['must_change_password']) && $newPassword === '') {
-        flash('error', 'Set a new password of at least 12 characters to finish securing this admin account.');
+        flash('error', 'Set a new password of at least 8 characters to finish securing this admin account.');
         redirect('settings.php#security');
     }
 
@@ -197,7 +197,7 @@ $icons = [
 $icon = static fn(string $name): string => '<svg viewBox="0 0 24 24" aria-hidden="true">' . $icons[$name] . '</svg>';
 ?>
 <div class="settings-page">
-<?php if ($mustChange): ?><div class="alert alert-error" role="alert"><strong>Set a new password to continue.</strong> This account still uses an old password. Choose a new one of at least 12 characters in Security below.</div><?php endif; ?>
+<?php if ($mustChange): ?><div class="alert alert-error" role="alert"><strong>Set a new password to continue.</strong> This account still uses an old password. Choose a new one of at least 8 characters in Security below.</div><?php endif; ?>
 <?php if ($error): ?><div class="alert alert-error" role="alert"><?php echo e($error); ?></div><?php endif; ?>
 <?php if ($ok): ?><div class="alert alert-ok" role="status"><?php echo e($ok); ?></div><?php endif; ?>
 
@@ -247,7 +247,7 @@ $icon = static fn(string $name): string => '<svg viewBox="0 0 24 24" aria-hidden
                         <div class="settings-label-row"><label for="current_password">Current password</label><button type="button" class="settings-inline-link" data-open-dialog="staff-forgot-dialog">Forgot your password?</button></div>
                         <input id="current_password" name="current_password" type="password" maxlength="72" autocomplete="current-password" placeholder="<?php echo $mustChange ? 'The temporary password you signed in with' : 'Needed to set a new password'; ?>" data-password-current <?php echo $mustChange ? 'required' : ''; ?>>
                     </div>
-                    <div><label for="new_password">New password<?php echo $mustChange ? '' : ' <span class="settings-optional">optional</span>'; ?></label><input id="new_password" name="new_password" type="password" minlength="12" maxlength="72" autocomplete="new-password" placeholder="At least 12 characters" data-password <?php echo $mustChange ? 'required' : ''; ?>></div>
+                    <div><label for="new_password">New password<?php echo $mustChange ? '' : ' <span class="settings-optional">optional</span>'; ?></label><input id="new_password" name="new_password" type="password" minlength="8" maxlength="72" autocomplete="new-password" placeholder="At least 8 characters" data-password <?php echo $mustChange ? 'required' : ''; ?>></div>
                     <div><label for="confirm_password">Confirm new password</label><input id="confirm_password" name="confirm_password" type="password" maxlength="72" autocomplete="new-password" data-password-confirm <?php echo $mustChange ? 'required' : ''; ?>></div>
                     <div class="settings-field-wide settings-password-feedback">
                         <div class="settings-meter" data-password-meter data-level="0" aria-hidden="true"><span></span><span></span><span></span><span></span></div>

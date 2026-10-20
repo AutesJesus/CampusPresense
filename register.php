@@ -114,8 +114,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         redirect('register.php');
     }
 
-    if (strlen($password) < 12 || strlen($password) > 72) {
-        flash('error', 'Password must be between 12 and 72 characters.');
+    if (strlen($password) < 8 || strlen($password) > 72) {
+        flash('error', 'Password must be between 8 and 72 characters.');
         redirect('register.php');
     }
 
@@ -221,7 +221,7 @@ $oldRfid = in_array($old['rfid_supported'] ?? '', ['0', '1'], true) ? $old['rfid
         <div class="auth-grid">
             <div class="auth-field">
                 <label for="password">Password</label>
-                <div class="auth-input"><?php echo auth_icon('lock'); ?><input id="password" name="password" type="password" minlength="12" maxlength="72" autocomplete="new-password" required placeholder="At least 12 characters"></div>
+                <div class="auth-input"><?php echo auth_icon('lock'); ?><input id="password" name="password" type="password" minlength="8" maxlength="72" autocomplete="new-password" required placeholder="At least 8 characters"></div>
             </div>
             <div class="auth-field">
                 <label for="confirm_password">Confirm password</label>
@@ -230,7 +230,7 @@ $oldRfid = in_array($old['rfid_supported'] ?? '', ['0', '1'], true) ? $old['rfid
         </div>
         <div class="settings-password-feedback auth-password-feedback">
             <div class="settings-meter" id="password-meter" data-level="0" aria-hidden="true"><span></span><span></span><span></span><span></span></div>
-            <small id="password-hint" aria-live="polite">Use 12 or more characters. A short sentence works well.</small>
+            <small id="password-hint" aria-live="polite">Use 8 or more characters. A short sentence works well.</small>
             <small class="settings-match" id="password-match" aria-live="polite"></small>
         </div>
     </fieldset>
@@ -350,9 +350,9 @@ $oldRfid = in_array($old['rfid_supported'] ?? '', ['0', '1'], true) ? $old['rfid
     const password = $('password'), confirm = $('confirm_password');
     const strength = (value) => {
         if (!value) return 0;
-        if (value.length < 12) return 1;
+        if (value.length < 8) return 1;
         let score = 1;
-        if (value.length >= 16) score++;
+        if (value.length >= 12) score++;
         if (/[a-z]/.test(value) && /[A-Z]/.test(value)) score++;
         if (/\d/.test(value) && /[^A-Za-z0-9]/.test(value)) score++;
         return Math.min(4, score);
@@ -360,7 +360,7 @@ $oldRfid = in_array($old['rfid_supported'] ?? '', ['0', '1'], true) ? $old['rfid
     const syncPassword = () => {
         const level = strength(password.value);
         $('password-meter').dataset.level = String(level);
-        $('password-hint').textContent = ['Use 12 or more characters. A short sentence works well.', 'Too short: use at least 12 characters.', 'Fair: add capitals, numbers or symbols.', 'Good password.', 'Strong password.'][level];
+        $('password-hint').textContent = ['Use 8 or more characters. A short sentence works well.', 'Too short: use at least 8 characters.', 'Fair: add capitals, numbers or symbols.', 'Good password.', 'Strong password.'][level];
         const match = $('password-match');
         if (!confirm.value) { match.textContent = ''; match.dataset.state = ''; confirm.setCustomValidity(''); return; }
         const same = confirm.value === password.value;
