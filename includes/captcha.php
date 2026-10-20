@@ -42,7 +42,8 @@ function captcha_fields(string $form, bool $challenge = true): string
             . '<script>'
             . 'window.campusCaptchaDone=()=>{const n=document.querySelector("[data-captcha-note]");if(n){n.textContent="Verified";n.classList.add("is-done");}};'
             . 'window.campusCaptchaExpired=()=>{const n=document.querySelector("[data-captcha-note]");if(n){n.textContent="The check expired. Please confirm again.";n.classList.remove("is-done");}};'
-            . 'window.campusCaptchaError=()=>{const n=document.querySelector("[data-captcha-note]");if(n){n.textContent="The check could not load. You can still continue; if it is refused, reload the page.";}};'
+            // Cloudflare's error code helps support: 110200 = this web address isn't allowed for the key, 300xxx/600xxx = the browser failed the check.
+            . 'window.campusCaptchaError=(code)=>{const n=document.querySelector("[data-captcha-note]");if(n){n.textContent="The robot check could not load"+(code?" (code "+code+")":"")+". Check your connection and reload the page; if it keeps happening, tell the campus admin the code.";}};'
             . '</script>';
     }
     return $html;
