@@ -61,15 +61,19 @@ function presence_token_device(string $token): ?string
     return presence_token_parse($token)['device'] ?? null;
 }
 
-/** Keeps which side of the fence a linked account's phone is on: a new row only when the side changes. */
-function presence_geo_record(mysqli $conn, int $userId, bool $inside): void
+/** Keeps which side of the fence a linked account's phone is on: a new row only when the side changes (then returns true). */
+function presence_geo_record(mysqli $conn, int $userId, bool $inside): bool
 {
-    $stmt = $conn->prepare('SELECT id, inside FROM user_geo_events WHERE user_id = ? ORDER BY started_at DESC, id DESC LIMIT 1');
+    // scan_newer: a gate scan since this stretch began. Then the phone's reading starts a new stretch, so it is newer
+    // than the scan (scanned in, then the phone says outside again = outside).
+    $stmt = $conn->prepare("SELECT g.id, g.inside, COALESCE((SELECT MAX(s.scanned_at) FROM rfid_scans s WHERE s.user_id = g.user_id AND s.result = 'recognized') > g.started_at, 0) AS scan_newer
+        FROM user_geo_events g WHERE g.user_id = ? ORDER BY g.started_at DESC, g.id DESC LIMIT 1");
     $stmt->bind_param('i', $userId);
     $stmt->execute();
     $latest = $stmt->get_result()->fetch_assoc();
     $stmt->close();
-    if ($latest && (bool) $latest['inside'] === $inside) {
+    $same = $latest && (bool) $latest['inside'] === $inside && !(int) $latest['scan_newer'];
+    if ($same) {
         $stmt = $conn->prepare('UPDATE user_geo_events SET last_seen_at = NOW() WHERE id = ?');
         $stmt->bind_param('i', $latest['id']);
     } else {
@@ -80,6 +84,7 @@ function presence_geo_record(mysqli $conn, int $userId, bool $inside): void
     $stmt->execute();
     $stmt->close();
     if (random_int(1, 50) === 1) $conn->query('DELETE FROM user_geo_events WHERE last_seen_at < NOW() - INTERVAL ' . PRESENCE_GEO_KEEP_DAYS . ' DAY');
+    return !$same;
 }
 
 /** Turns the account link off and forgets every inside / outside record for that person. */
