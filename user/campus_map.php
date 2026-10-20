@@ -269,16 +269,16 @@ $jsonFlags = JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APO
     const compact = document.body.classList.contains('is-app') || window.matchMedia('(max-width: 760px)').matches;
     const w = (weight) => compact ? Math.max(1.5, Math.round(weight * 5.5) / 10) : weight;
 
-    const map = L.map('campus-map', { zoomControl: false }).setView([12.8797, 121.7740], 5);
+    const map = L.map('campus-map', { zoomControl: false, maxZoom: 21 }).setView([12.8797, 121.7740], 5);
     L.control.zoom({ position: 'topleft' }).addTo(map);
     // crossOrigin lets the offline copy keep tiles compactly (see user/offline-sw.js).
     // Map pictures: OpenStreetMap first. If its pictures keep failing while online (some phones and networks),
     // try again without the offline-saving mode, then switch to a second provider (CARTO) so the map isn't blank.
     const osmAttribution = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors';
     const tileSources = [
-        ['https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, crossOrigin: true, attribution: osmAttribution }],
-        ['https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: osmAttribution }],
-        ['https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', { maxZoom: 20, subdomains: 'abcd', attribution: osmAttribution + ' &copy; <a href="https://carto.com/attributions">CARTO</a>' }],
+        ['https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 21, maxNativeZoom: 19, crossOrigin: true, attribution: osmAttribution }],
+        ['https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 21, maxNativeZoom: 19, attribution: osmAttribution }],
+        ['https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', { maxZoom: 21, maxNativeZoom: 20, subdomains: 'abcd', attribution: osmAttribution + ' &copy; <a href="https://carto.com/attributions">CARTO</a>' }],
     ];
     let tileSource = 0, sourceErrors = 0, sourceLoads = 0;
     let tiles = L.tileLayer(...tileSources[0]).addTo(map);
@@ -336,8 +336,8 @@ $jsonFlags = JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APO
     });
 
     // ---------- layer settings (saved on this device) ----------
-    const LAYER_KEY = 'campus-map-layers-v1';
-    const defaults = { style: 'soft', fence: true, dim: true, buildings: true, walkways: true, places: true, hazards: true };
+    const LAYER_KEY = 'campus-map-layers-v2'; // v2: new defaults (Night, buildings and walkways off) apply once to everyone
+    const defaults = { style: 'night', fence: true, dim: true, buildings: false, walkways: false, places: true, hazards: true };
     let settings = { ...defaults };
     try { settings = { ...defaults, ...JSON.parse(localStorage.getItem(LAYER_KEY) || '{}') }; } catch (_) { /* private mode: defaults */ }
     const mapBoxEl = document.getElementById('campus-map');
