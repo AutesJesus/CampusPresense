@@ -101,7 +101,8 @@ switch ($scenario) {
         $testCheck = static function () use ($conn, $before): array {
             $now = campus_presence_counts($conn);
             return [$now['studentsOutside'] === $before['studentsOutside'] + 2 && $now['staffOutside'] === $before['staffOutside'] + 1
-                && $now['inside'] === $before['inside'] + 2 && $now['inside'] + $now['outside'] === $now['total'],
+                && $now['inside'] === $before['inside'] + 2 && $now['inside'] + $now['outside'] === $now['total']
+                && $now['studentsInside'] === $before['studentsInside'] + 1 && $now['staffInside'] === $before['staffInside'] + 1 && $now['studentsInside'] + $now['staffInside'] === $now['inside'],
                 'the dashboard splits who is outside into students and staff, and on + off campus = every account'];
         };
         break;

@@ -213,5 +213,7 @@ function campus_presence_counts(mysqli $conn): array
     $inside = (int) $row['inside'];
     $studentsOut = max(0, (int) $row['students'] - (int) $row['students_inside']);
     $staffOut = max(0, ((int) $row['total'] - (int) $row['students']) - ($inside - (int) $row['students_inside']));
-    return ['total' => (int) $row['total'], 'inside' => $inside, 'outside' => $studentsOut + $staffOut, 'studentsOutside' => $studentsOut, 'staffOutside' => $staffOut];
+    $studentsIn = (int) $row['students_inside'];
+    return ['total' => (int) $row['total'], 'inside' => $inside, 'outside' => $studentsOut + $staffOut, 'studentsOutside' => $studentsOut, 'staffOutside' => $staffOut,
+        'studentsInside' => $studentsIn, 'staffInside' => max(0, $inside - $studentsIn)];
 }

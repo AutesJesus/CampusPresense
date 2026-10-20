@@ -52,6 +52,8 @@ echo json_encode([
         'inside' => $insideCount,
         // Everyone else with an account (same "not deleted" rule as the dashboard's people count).
         'outside' => $presence['outside'],
+        'students_inside' => $presence['studentsInside'],
+        'staff_inside' => $presence['staffInside'],
         'students_outside' => $presence['studentsOutside'],
         'staff_outside' => $presence['staffOutside'],
         'reports' => $openReports,

@@ -12,17 +12,14 @@ try {
     $conn->query("CREATE DATABASE IF NOT EXISTS `{$dbName}` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci");
     $conn->select_db($dbName);
 
-    // MySQL writes every timestamp (CURRENT_TIMESTAMP / NOW()), so PHP must use the same clock;
-    // otherwise PHP-built date ranges miss rows (e.g. "today" ends before today's scans begin).
-    // CAMPUSPRESENSE_TIMEZONE (e.g. "Asia/Manila") wins when set; otherwise follow MySQL's current offset.
-    $appTimezone = getenv('CAMPUSPRESENSE_TIMEZONE') ?: '';
-    if (!in_array($appTimezone, timezone_identifiers_list(), true)) {
-        $offsetMinutes = (int) round((int) $conn->query('SELECT TIMESTAMPDIFF(MINUTE, UTC_TIMESTAMP(), NOW()) AS offset_minutes')->fetch_assoc()['offset_minutes'] / 15) * 15;
-        // Etc/GMT names use inverted signs: UTC+8 is "Etc/GMT-8".
-        $appTimezone = $offsetMinutes === 0 ? 'UTC'
-            : ($offsetMinutes % 60 === 0 ? 'Etc/GMT' . ($offsetMinutes > 0 ? '-' : '+') . abs($offsetMinutes / 60) : (timezone_name_from_abbr('', $offsetMinutes * 60, 0) ?: 'UTC'));
-    }
+    // One clock for PHP and MySQL: the campus's local time (CAMPUSPRESENSE_TIMEZONE, default Asia/Manila).
+    // Cloud servers usually run MySQL on UTC, which made every time on the site 8 hours behind. MySQL is told
+    // the same offset for this connection, so NOW() / CURRENT_TIMESTAMP and TIMESTAMP columns (stored in UTC
+    // inside MySQL) all read in local time, old rows included.
+    $appTimezone = getenv('CAMPUSPRESENSE_TIMEZONE') ?: 'Asia/Manila';
+    if (!in_array($appTimezone, timezone_identifiers_list(), true)) $appTimezone = 'Asia/Manila';
     date_default_timezone_set($appTimezone);
+    $conn->query("SET time_zone = '" . (new DateTimeImmutable('now'))->format('P') . "'");
 
     $conn->query("
         CREATE TABLE IF NOT EXISTS admins (
