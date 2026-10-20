@@ -100,7 +100,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         elseif ($first === '' || $last === '' || strlen($first) > 80 || strlen($last) > 80) $error = 'Enter a first and last name.';
         elseif ($email !== '' && (!filter_var($email, FILTER_VALIDATE_EMAIL) || strlen($email) > 120)) $error = 'Enter a valid email address or leave it empty.';
         elseif (!isset(RBAC_STAFF_ROLES[$role])) $error = 'Choose a role.';
-        elseif (strlen($password) < 12 || strlen($password) > 72) $error = 'The temporary password must be 12 to 72 characters.';
+        elseif (strlen($password) < 8 || strlen($password) > 72) $error = 'The temporary password must be 8 to 72 characters.';
         if (!$error) {
             $stmt = $conn->prepare('SELECT COUNT(*) AS c FROM admins WHERE username = ? OR (? <> \'\' AND email = ?)');
             $stmt->bind_param('sss', $username, $email, $email);
@@ -161,7 +161,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         flash('ok', "@{$staff['username']} is " . ($turnOn ? 'turned on and can sign in again.' : 'turned off and is signed out on their next click.'));
     } elseif ($action === 'reset_password') {
         $password = (string) ($_POST['password'] ?? '');
-        if (strlen($password) < 12 || strlen($password) > 72) { flash('error', 'The temporary password must be 12 to 72 characters.'); $back('staff'); }
+        if (strlen($password) < 8 || strlen($password) > 72) { flash('error', 'The temporary password must be 8 to 72 characters.'); $back('staff'); }
         if ($isSelf) { flash('error', 'Change your own password in Profile.'); $back('staff'); }
         $hash = password_hash($password, PASSWORD_DEFAULT);
         $stmt = $conn->prepare('UPDATE admins SET password_hash = ?, must_change_password = 1 WHERE id = ?');
@@ -354,7 +354,7 @@ $roleMeta = RBAC_STAFF_ROLES + RBAC_USER_ROLES;
                 <div><label for="staff-username">Username</label><input id="staff-username" name="username" maxlength="50" pattern="[A-Za-z0-9._\-]{3,50}" required autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="e.g. guard.reyes"></div>
                 <div><label for="staff-email">Email <span class="settings-optional">optional</span></label><input id="staff-email" name="email" type="email" maxlength="120" autocomplete="off"></div>
                 <div class="settings-field-wide"><label for="staff-password">Temporary password</label>
-                    <div class="rbac-password"><input id="staff-password" name="password" type="text" minlength="12" maxlength="72" required autocomplete="off" spellcheck="false"><button type="button" class="btn-outline btn-sm" data-generate>Generate</button></div>
+                    <div class="rbac-password"><input id="staff-password" name="password" type="text" minlength="8" maxlength="72" required autocomplete="off" spellcheck="false"><button type="button" class="btn-outline btn-sm" data-generate>Generate</button></div>
                     <small class="muted">Share it privately. They must choose their own password when they first sign in.</small></div>
             </div>
         </div>
@@ -372,7 +372,7 @@ $roleMeta = RBAC_STAFF_ROLES + RBAC_USER_ROLES;
         </header>
         <div class="report-sheet-body">
             <div class="settings-fields"><div class="settings-field-wide"><label for="reset-password">Temporary password</label>
-                <div class="rbac-password"><input id="reset-password" name="password" type="text" minlength="12" maxlength="72" required autocomplete="off" spellcheck="false"><button type="button" class="btn-outline btn-sm" data-generate>Generate</button></div>
+                <div class="rbac-password"><input id="reset-password" name="password" type="text" minlength="8" maxlength="72" required autocomplete="off" spellcheck="false"><button type="button" class="btn-outline btn-sm" data-generate>Generate</button></div>
                 <small class="muted">They must choose a new password when they next sign in.</small></div></div>
         </div>
         <footer class="report-sheet-foot"><span></span><div class="report-sheet-actions"><button type="button" class="btn-outline" data-dialog-close>Cancel</button><button type="submit">Set temporary password</button></div></footer>

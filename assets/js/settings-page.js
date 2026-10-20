@@ -44,9 +44,9 @@
     const currentRequired = current?.required;
     function strength(value) {
         if (!value) return 0;
-        if (value.length < 12) return 1;
+        if (value.length < 8) return 1;
         let score = 1;
-        if (value.length >= 16) score++;
+        if (value.length >= 12) score++;
         if (/[a-z]/.test(value) && /[A-Z]/.test(value)) score++;
         if (/\d/.test(value) && /[^A-Za-z0-9]/.test(value)) score++;
         return Math.min(4, score);
@@ -55,7 +55,7 @@
         if (!password) return;
         const level = strength(password.value);
         meter.dataset.level = String(level);
-        hint.textContent = ['Leave blank to keep your current password.', 'Too short: use at least 12 characters.', 'Fair: add capitals, numbers or symbols.', 'Good password.', 'Strong password.'][level];
+        hint.textContent = ['Leave blank to keep your current password.', 'Too short: use at least 8 characters.', 'Fair: add capitals, numbers or symbols.', 'Good password.', 'Strong password.'][level];
         // Setting a new password needs the current one.
         if (current) current.required = currentRequired || password.value !== '';
         if (!confirm.value) { match.textContent = ''; match.dataset.state = ''; return; }
