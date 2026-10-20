@@ -240,3 +240,62 @@ function campus_presence_counts(mysqli $conn): array
     return ['total' => (int) $row['total'], 'inside' => $inside, 'outside' => $studentsOut + $staffOut, 'studentsOutside' => $studentsOut, 'staffOutside' => $staffOut,
         'studentsInside' => $studentsIn, 'staffInside' => max(0, $inside - $studentsIn)];
 }
+
+/**
+ * Everyone with an account, inside or outside campus right now (the same rule as campus_presence_counts), with why:
+ * their latest gate scan and, for people who linked "Count me on campus", their phone's latest side of the fence.
+ * For Map Studio's testing view (Admins, behind the Advanced settings unlock). No locations.
+ */
+function campus_presence_people(mysqli $conn, int $limit = 3000): array
+{
+    $onCampus = alert_on_campus_sql('u');
+    $hours = (int) ALERT_PRESENCE_HOURS;
+    $stmt = $conn->prepare("SELECT u.id, u.username, u.id_number, u.first_name, u.last_name, u.account_role, u.department_course, u.rfid_number,
+            u.presence_linked_at IS NOT NULL AS linked, {$onCampus} AS inside,
+            ls.direction AS scan_direction, ls.scanned_at, COALESCE(NULLIF(TRIM(ls.reader_location), ''), 'Main Gate') AS reader,
+            g.inside AS phone_inside, g.started_at AS phone_since, g.last_seen_at AS phone_seen
+        FROM users u
+        LEFT JOIN rfid_scans ls ON ls.id = (SELECT s.id FROM rfid_scans s WHERE s.user_id = u.id AND s.result = 'recognized' ORDER BY s.scanned_at DESC, s.id DESC LIMIT 1)
+        LEFT JOIN user_geo_events g ON g.id = (SELECT g2.id FROM user_geo_events g2 WHERE g2.user_id = u.id ORDER BY g2.started_at DESC, g2.id DESC LIMIT 1)
+        WHERE u.deleted_at IS NULL
+        ORDER BY inside DESC, u.last_name, u.first_name, u.id LIMIT ?");
+    $stmt->bind_param('i', $limit);
+    $stmt->execute();
+    $rows = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+    $stmt->close();
+    $now = time();
+    return array_map(static function (array $row) use ($now, $hours): array {
+        $scanAt = $row['scanned_at'] ? strtotime($row['scanned_at']) : null;
+        $phoneSince = $row['phone_since'] ? strtotime($row['phone_since']) : null;
+        $phoneNewer = $phoneSince !== null && ($scanAt === null || $phoneSince >= $scanAt);
+        $scanText = $scanAt ? (($row['scan_direction'] ?? 'entry') === 'exit' ? 'Scanned out' : 'Scanned in') . ' at ' . $row['reader'] . ', ' . friendly_time($row['scanned_at']) : null;
+        if ((bool) $row['inside']) {
+            [$source, $why] = $phoneNewer && (int) $row['phone_inside'] === 1
+                ? ['phone', 'Phone inside the fence since ' . friendly_time($row['phone_since'])]
+                : ['scan', $scanText];
+        } elseif ($phoneNewer && (int) $row['phone_inside'] === 0) {
+            [$source, $why] = ['phone', 'Phone left the fence around ' . friendly_time($row['phone_since'])];
+        } elseif ($phoneNewer && (int) $row['phone_inside'] === 1) {
+            [$source, $why] = ['phone', 'Phone last heard inside ' . friendly_time($row['phone_seen']) . ' (over ' . $hours . ' h ago)'];
+        } elseif ($scanAt && ($row['scan_direction'] ?? 'entry') !== 'exit') {
+            [$source, $why] = ['expired', $scanText . ' (over ' . $hours . ' h ago, so no longer counted)'];
+        } elseif ($scanAt) {
+            [$source, $why] = ['scan', $scanText];
+        } else {
+            [$source, $why] = ['none', 'No gate scans' . ((bool) $row['linked'] ? ' or phone readings yet' : ' yet')];
+        }
+        return [
+            'id' => (int) $row['id'],
+            'name' => trim($row['first_name'] . ' ' . $row['last_name']) ?: $row['username'],
+            'idNumber' => (string) ($row['id_number'] ?? ''),
+            'role' => $row['account_role'] === 'student' ? 'Student' : 'Employee',
+            'department' => (string) $row['department_course'],
+            'hasCard' => trim((string) $row['rfid_number']) !== '',
+            'phoneLinked' => (bool) $row['linked'],
+            'inside' => (bool) $row['inside'],
+            'source' => $source,
+            'why' => $why,
+            'at' => $source === 'phone' ? $row['phone_since'] : $row['scanned_at'],
+        ];
+    }, $rows);
+}

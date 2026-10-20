@@ -2,6 +2,8 @@
 // Checks Map Studio (admin/secret.php, includes/custom_map.php): the page opens only after unlocking Advanced
 // database settings, saving needs the Admin permission but not a fresh unlock, maps are cleaned and checked
 // (types, shapes, distance from campus, IDs, limits), two saves can't overwrite each other, and saves are audited.
+// Also the testing view of who is inside / outside: unlock needed, the same rule as the dashboard, a reason for each
+// person (gate scan, phone, old scan, no records), and opening it is audited.
 // Rolled-back transaction.
 // Usage: php tests/map_studio.php            (runs every scenario in its own process)
 //        php tests/map_studio.php <scenario> (internal)
@@ -11,7 +13,7 @@ if (PHP_SAPI !== 'cli') {
 }
 
 $scenarios = ['page_needs_unlock', 'page_opens_when_unlocked', 'save_roundtrip', 'save_without_unlock', 'stale_save_refused', 'security_staff_refused',
-    'bad_maps_refused', 'clean_drops_extras', 'renderer_types_match'];
+    'bad_maps_refused', 'clean_drops_extras', 'renderer_types_match', 'people_needs_unlock', 'people_inside_outside_and_why'];
 $scenario = $argv[1] ?? null;
 
 if ($scenario === null) {
@@ -176,6 +178,47 @@ switch ($scenario) {
         $missing = array_diff(array_unique($m[1]), array_keys(CUSTOM_MAP_TYPES));
         $geomsOk = !array_filter(CUSTOM_MAP_TYPES, static fn($t) => !in_array($t['geom'], ['area', 'line', 'point'], true) || !in_array($t['kind'], ['outdoor', 'interior', 'any'], true));
         $testCheck = static fn() => [count($m[1]) >= 6 && !$missing && $geomsOk, "the editor's default types exist on the server" . ($missing ? ': missing ' . implode(', ', $missing) : '')];
+        break;
+    case 'people_needs_unlock':
+        $signInStaff('admin');
+        $_GET = ['people' => '1'];
+        $testCheck = static fn(string $html) => [http_response_code() === 403 && ($json($html)['ok'] ?? true) === false && !str_contains($html, '"people"'),
+            'the inside / outside list needs the Advanced settings unlock'];
+        break;
+    case 'people_inside_outside_and_why':
+        $adminId = $signInStaff('admin');
+        $unlock($adminId);
+        $person = static function (string $key, bool $linked = false) use ($conn, $prefix): int {
+            $conn->query("INSERT INTO users (username, password_hash, first_name, last_name, email, phone, department_course, account_role, rfid_number) VALUES ('{$prefix}{$key}', 'x', 'Zz', '{$key}', '{$prefix}{$key}@example.test', '0', 'BSIT', 'student', 'ZZMS{$key}')");
+            $id = (int) $conn->insert_id;
+            if ($linked) $conn->query("UPDATE users SET presence_linked_at = NOW() - INTERVAL 1 DAY WHERE id = {$id}");
+            return $id;
+        };
+        $scan = static fn(int $id, string $direction, int $minutesAgo) => $conn->query("INSERT INTO rfid_scans (user_id, rfid_number, result, direction, reader_location, scanned_at) VALUES ({$id}, 'ZZMS', 'recognized', '{$direction}', 'Main Gate', NOW() - INTERVAL {$minutesAgo} MINUTE)");
+        $geo = static fn(int $id, int $inside, int $minutesAgo) => $conn->query("INSERT INTO user_geo_events (user_id, inside, started_at, last_seen_at) VALUES ({$id}, {$inside}, NOW() - INTERVAL {$minutesAgo} MINUTE, NOW() - INTERVAL {$minutesAgo} MINUTE)");
+        $ids = ['scanIn' => $person('scanin'), 'expired' => $person('expired'), 'none' => $person('none'), 'phoneIn' => $person('phonein', true), 'phoneOut' => $person('phoneout', true)];
+        $scan($ids['scanIn'], 'entry', 60);
+        $scan($ids['expired'], 'entry', 20 * 60);
+        $scan($ids['phoneIn'], 'exit', 90);
+        $geo($ids['phoneIn'], 1, 30);
+        $scan($ids['phoneOut'], 'entry', 120);
+        $geo($ids['phoneOut'], 0, 20);
+        $_GET = ['people' => '1', 'opened' => '1'];
+        $testCheck = static function (string $html) use ($json, $conn, $ids, $adminId): array {
+            $data = $json($html);
+            $byId = array_column($data['people'] ?? [], null, 'id');
+            $expect = ['scanIn' => [true, 'scan'], 'expired' => [false, 'expired'], 'none' => [false, 'none'], 'phoneIn' => [true, 'phone'], 'phoneOut' => [false, 'phone']];
+            $wrong = [];
+            foreach ($expect as $key => [$inside, $source]) {
+                $p = $byId[$ids[$key]] ?? null;
+                if (!$p || $p['inside'] !== $inside || $p['source'] !== $source || $p['why'] === '') $wrong[] = $key . '=' . json_encode($p ? [$p['inside'], $p['source']] : null);
+            }
+            $audit = (int) $conn->query("SELECT COUNT(*) AS n FROM admin_audit_logs WHERE admin_id = {$adminId} AND action = 'presence_people_viewed'")->fetch_assoc()['n'];
+            $sameAsDashboard = ($data['inside'] ?? -1) === campus_presence_counts($conn)['inside'];
+            $noLocation = !preg_match('/"(lat|lng|latitude|longitude)"/', $html);
+            return [!$wrong && $sameAsDashboard && $audit === 1 && $noLocation,
+                'each person is inside or outside with the right reason (scan, old scan, none, phone in, phone left), counts match the dashboard, no locations, opening is audited' . ($wrong ? ' — wrong: ' . implode(', ', $wrong) : '')];
+        };
         break;
 }
 if ($page !== null) {

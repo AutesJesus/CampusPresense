@@ -28,6 +28,23 @@ if ($savingMap) {
     exit;
 }
 
+// Testing view: everyone inside and outside campus right now, and why (scan or phone). Needs the unlock; opening
+// the panel is recorded in the audit log (refreshes are not).
+if (isset($_GET['people'])) {
+    header('Content-Type: application/json');
+    header('Cache-Control: no-store');
+    if (!data_reset_unlocked($adminId)) {
+        http_response_code(403);
+        echo json_encode(['ok' => false, 'message' => 'Unlock Advanced database settings again to see this.']);
+        exit;
+    }
+    $people = campus_presence_people($conn);
+    if (($_GET['opened'] ?? '') === '1') admin_audit_log($conn, 'presence_people_viewed', 'admin', $adminId, ['people' => count($people)]);
+    $inside = count(array_filter($people, static fn($p) => $p['inside']));
+    echo json_encode(['ok' => true, 'people' => $people, 'inside' => $inside, 'outside' => count($people) - $inside, 'at' => date('g:i:s A')]);
+    exit;
+}
+
 if (!data_reset_unlocked($adminId)) {
     flash('error', 'Unlock Advanced database settings first.');
     redirect('backup.php#reset');
@@ -76,6 +93,7 @@ $tools = [
             <button type="button" class="ms-icon-btn" data-ms-undo title="Undo (Ctrl+Z)" aria-label="Undo" disabled><?php echo $svg('<path d="M9 14 4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/>'); ?></button>
             <button type="button" class="ms-icon-btn" data-ms-redo title="Redo (Ctrl+Y)" aria-label="Redo" disabled><?php echo $svg('<path d="m15 14 5-5-5-5M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/>'); ?></button>
             <span class="ms-sep" aria-hidden="true"></span>
+            <button type="button" class="ms-btn" data-ms-people title="Testing: everyone inside and outside campus right now, and why"><?php echo $svg('<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8"/>'); ?><span>In / out</span></button>
             <button type="button" class="ms-btn" data-ms-preview aria-pressed="false" title="See the map as people will (zoom rules and floors)"><?php echo $svg('<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>'); ?><span>Preview</span></button>
             <label class="ms-btn" title="Import a GeoJSON file or a Map Studio export"><?php echo $svg('<path d="M12 15V3M7 8l5-5 5 5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/>'); ?><span>Import</span><input type="file" accept=".json,.geojson,application/json,application/geo+json" data-ms-import hidden></label>
             <button type="button" class="ms-btn" data-ms-export title="Download the map as GeoJSON"><?php echo $svg('<path d="M12 3v12M7 10l5 5 5-5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/>'); ?><span>Export</span></button>
@@ -133,6 +151,27 @@ $tools = [
         </aside>
     </div>
     <div class="ms-toast" data-ms-toast role="status" aria-live="polite" hidden></div>
+    <dialog class="ms-people" data-ms-people-dialog aria-labelledby="ms-people-title">
+        <header class="ms-people-head">
+            <div><h3 id="ms-people-title">Who is inside and outside <span class="ms-beta">Testing</span></h3><p>Same rule as the dashboard counts: the newest gate scan or phone reading wins. <span data-ms-people-at></span></p></div>
+            <button type="button" class="ms-icon-btn" data-ms-people-close aria-label="Close" title="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+        </header>
+        <div class="ms-people-tools">
+            <div class="ms-people-tabs" role="group" aria-label="Show">
+                <button type="button" data-ms-people-filter="all" aria-pressed="true">All <b data-ms-count="all">0</b></button>
+                <button type="button" data-ms-people-filter="inside" aria-pressed="false">Inside <b data-ms-count="inside">0</b></button>
+                <button type="button" data-ms-people-filter="outside" aria-pressed="false">Outside <b data-ms-count="outside">0</b></button>
+            </div>
+            <label class="ms-people-search"><span class="visually-hidden">Search people</span><input type="search" placeholder="Search name, ID or department" data-ms-people-search></label>
+            <select data-ms-people-source aria-label="Decided by">
+                <option value="">Any reason</option><option value="scan">Gate scan</option><option value="phone">Phone</option><option value="expired">Old scan (expired)</option><option value="none">No records</option>
+            </select>
+            <label class="ms-people-auto"><input type="checkbox" data-ms-people-auto> Refresh every 15 s</label>
+            <button type="button" class="ms-btn" data-ms-people-refresh>Refresh</button>
+        </div>
+        <div class="ms-people-list" data-ms-people-list aria-live="polite"></div>
+        <p class="ms-people-foot">Admins only; opening this view is recorded in Admin Audit. "Phone" means the person turned on <em>Count me on campus</em> in app 1.7+: only inside or outside is known, never a location.</p>
+    </dialog>
 </div>
 <script type="application/json" id="ms-config"><?php echo json_encode($config, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP); ?></script>
 <script src="../assets/vendor/leaflet/leaflet.js"></script>
