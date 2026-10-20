@@ -338,7 +338,7 @@ $trashIcon = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11
         <div class="geo-tab-panel" id="geo-panel-places" role="tabpanel" aria-labelledby="geo-tab-places" <?php echo $openTab === 'places' ? '' : 'hidden'; ?>>
             <div class="geo-panel-scroll">
                 <section class="geo-section">
-                    <div class="geo-section-head"><h3>Add a place</h3><p id="place-hint">Pick a type, then click its spot on the map.</p></div>
+                    <div class="geo-section-head"><h3>Add a place</h3><p id="place-hint">Drag a type onto the map, or pick it and click its spot.</p></div>
                     <div class="safety-type-grid">
                         <?php foreach (SAFETY_MARKER_TYPES as $typeKey => $typeMeta): ?>
                         <button type="button" class="safety-type" data-place-type="<?php echo e($typeKey); ?>" aria-pressed="false" title="Add <?php echo e(strtolower($typeMeta['label'])); ?>"><?php echo safety_icon($typeKey); ?><span><?php echo e($typeMeta['label']); ?></span></button>
@@ -1282,7 +1282,7 @@ $trashIcon = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11
         placingType = null;
         document.querySelectorAll('[data-place-type]').forEach((button) => button.setAttribute('aria-pressed', 'false'));
         map.getContainer().classList.remove('is-placing');
-        $('place-hint').textContent = 'Pick a type, then click its spot on the map.';
+        $('place-hint').textContent = 'Drag a type onto the map, or pick it and click its spot.';
         syncCancel();
     }
     document.querySelectorAll('[data-place-type]').forEach((button) => button.addEventListener('click', () => {
@@ -1298,6 +1298,62 @@ $trashIcon = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11
         say(`Click the exact spot of the ${label.toLowerCase()}.`);
     }));
     document.addEventListener('keydown', (event) => { if (event.key === 'Escape' && placingType) { stopPlacing(); say('Adding cancelled.'); } });
+
+    // Hold a place type and drag it onto the map: its pin follows the pointer and the drop spot opens the details.
+    // A plain click still works as before (pick the type, then click the map).
+    let placeDrag = null;
+    const mapBox = map.getContainer();
+    const overMap = (event) => { const r = mapBox.getBoundingClientRect(); return event.clientX >= r.left && event.clientX <= r.right && event.clientY >= r.top && event.clientY <= r.bottom; };
+    document.querySelectorAll('[data-place-type]').forEach((button) => {
+        button.addEventListener('pointerdown', (event) => {
+            if (event.button !== 0) return;
+            placeDrag = { button, type: button.dataset.placeType, x: event.clientX, y: event.clientY, pointerId: event.pointerId, ghost: null };
+        });
+    });
+    document.addEventListener('pointermove', (event) => {
+        if (!placeDrag || event.pointerId !== placeDrag.pointerId) return;
+        if (!placeDrag.ghost) {
+            if (Math.hypot(event.clientX - placeDrag.x, event.clientY - placeDrag.y) < 6) return;
+            stopEditing(); stopTesting(); stopRouteTesting(); stopPlacing();
+            showLayer('markers');
+            const icon = safety.markerIcon({ type: placeDrag.type, status: 'open' }, { large: true });
+            const ghost = icon.createIcon();
+            ghost.classList.add('place-drag-ghost');
+            ghost.style.cssText += `;position:fixed;left:0;top:0;width:${icon.options.iconSize[0]}px;height:${icon.options.iconSize[1]}px;margin:0;z-index:5000;pointer-events:none;`;
+            document.body.appendChild(ghost);
+            placeDrag.ghost = ghost;
+            placeDrag.anchor = icon.options.iconAnchor;
+            placeDrag.button.setAttribute('aria-pressed', 'true');
+            document.body.classList.add('is-place-dragging');
+            try { placeDrag.button.setPointerCapture(event.pointerId); } catch (_) { /* not capturable */ }
+            $('place-hint').textContent = `Drop the ${safetyConfig.types[placeDrag.type].label.toLowerCase()} on its exact spot.`;
+        }
+        placeDrag.ghost.style.transform = `translate(${event.clientX - placeDrag.anchor[0]}px, ${event.clientY - placeDrag.anchor[1]}px)`;
+        const inside = overMap(event);
+        mapBox.classList.toggle('is-drop-target', inside);
+        placeDrag.ghost.classList.toggle('is-off-map', !inside);
+    });
+    const endPlaceDrag = (event, dropped) => {
+        if (!placeDrag || (event && event.pointerId !== placeDrag.pointerId)) return;
+        const drag = placeDrag;
+        placeDrag = null;
+        if (!drag.ghost) return; // a plain click: the click handler takes it from here
+        drag.ghost.remove();
+        drag.button.setAttribute('aria-pressed', 'false');
+        document.body.classList.remove('is-place-dragging');
+        mapBox.classList.remove('is-drop-target');
+        $('place-hint').textContent = 'Drag a type onto the map, or pick it and click its spot.';
+        // The click that follows the drag must not start click-to-place too.
+        const swallow = (e) => { e.stopImmediatePropagation(); e.preventDefault(); };
+        drag.button.addEventListener('click', swallow, { capture: true, once: true });
+        setTimeout(() => drag.button.removeEventListener('click', swallow, { capture: true }), 60);
+        if (!dropped || !event || !overMap(event)) { say('Not added: drop it on the map.'); return; }
+        const latlng = map.mouseEventToLatLng(event);
+        openMarkerDialog({ id: null, type: drag.type, name: '', status: 'open', lat: latlng.lat, lng: latlng.lng, capacity: null, contact: '', description: '', isPublic: safetyConfig.types[drag.type].public });
+    };
+    document.addEventListener('pointerup', (event) => endPlaceDrag(event, true));
+    document.addEventListener('pointercancel', (event) => endPlaceDrag(event, false));
+
 
     map.on('click', (event) => {
         if (placingType) {
