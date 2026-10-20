@@ -61,8 +61,8 @@ $myOpenTickets = (int) $conn->query('SELECT COUNT(*) FROM support_tickets WHERE 
     <span class="concern-bar-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M8 9h8M8 13h5"/></svg></span>
     <div class="concern-bar-text"><strong>Not an emergency?</strong><p>Send a concern to Admin, DRRM or Security. They reply here in the app.</p></div>
     <div class="concern-bar-actions">
-        <button type="button" class="concern-bar-send" data-open-concern>Send a concern</button>
-        <a class="concern-bar-mine" href="tickets.php">My concerns<?php if ($myOpenTickets): ?> <b><?php echo $myOpenTickets; ?></b><?php endif; ?></a>
+        <button type="button" class="concern-icon-btn is-send" data-open-concern aria-label="Send a concern" title="Send a concern"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M12 7v6M9 10h6"/></svg><span class="concern-icon-label">Send</span></button>
+        <a class="concern-icon-btn" href="tickets.php" aria-label="My concerns<?php echo $myOpenTickets ? ' (' . $myOpenTickets . ')' : ''; ?>" title="My concerns"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/></svg><span class="concern-icon-label">My concerns</span><?php if ($myOpenTickets): ?><b class="concern-icon-count"><?php echo $myOpenTickets; ?></b><?php endif; ?></a>
     </div>
 </section>
 

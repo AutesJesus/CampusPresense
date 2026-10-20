@@ -7230,6 +7230,56 @@ body.is-app .dashboard-head:has(+ .ticket-list), body.is-app .dashboard-head:has
 /* Dashboard: the On campus card is wider, so its inside / outside columns have room. */
 @media (min-width: 1101px) { body:not(.is-app) .dash-kpis { grid-template-columns: minmax(0, 1.75fr) repeat(3, minmax(0, 1fr)); } }
 
+/* ===== Home: the Campus ID card is the link to manage it ===== */
+a.rfid-ticket-link { display: block; color: inherit; text-decoration: none; cursor: pointer; transition: transform .15s ease, box-shadow .15s ease; }
+a.rfid-ticket-link:hover, a.rfid-ticket-link:focus-visible { color: inherit; text-decoration: none; transform: translateY(-2px); box-shadow: 0 10px 24px rgba(0, 0, 0, .25); }
+a.rfid-ticket-link:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+@media (prefers-reduced-motion: reduce) { a.rfid-ticket-link { transition: none; } a.rfid-ticket-link:hover { transform: none; } }
+
+/* ===== Hotlines: concern bar with icon buttons ===== */
+.concern-bar { flex-wrap: nowrap; }
+.concern-bar-text { flex: 1 1 auto; }
+.concern-bar-actions { flex: none; flex-wrap: nowrap; gap: 6px; }
+.concern-icon-btn, button.concern-icon-btn { position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 36px; margin: 0; padding: 0 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); box-shadow: none; color: var(--text); font-size: 13px; font-weight: 600; text-decoration: none; cursor: pointer; }
+.concern-icon-btn:hover { border-color: var(--line-strong); background: var(--surface-soft); color: var(--text); text-decoration: none; }
+.concern-icon-btn svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.concern-icon-btn.is-send, button.concern-icon-btn.is-send { border-color: var(--accent); background: var(--accent); color: #fff; }
+.concern-icon-btn.is-send:hover { background: color-mix(in srgb, var(--accent) 88%, #000); color: #fff; }
+.concern-icon-count { position: absolute; top: -6px; right: -6px; display: grid; min-width: 18px; height: 18px; padding: 0 5px; place-items: center; border: 2px solid var(--surface); border-radius: 999px; background: var(--accent); color: #fff; font-size: 10px; font-weight: 800; }
+/* Phone app: icons only. */
+body.is-app .concern-bar { align-items: center; padding: 7px 8px 7px 10px; }
+body.is-app .concern-bar-text { flex-basis: auto; }
+body.is-app .concern-icon-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+body.is-app .concern-icon-btn, body.is-app button.concern-icon-btn { width: 36px; min-height: 34px; height: 34px; padding: 0; border-radius: 10px; }
+
+/* ===== Hotlines in the phone app: tighter cards, one-line heads, compact actions ===== */
+:root body.is-app .hotline-911 { margin-bottom: 8px; }
+:root body.is-app .hotline-section-title { margin: 0 0 5px; font-size: 12.5px; }
+:root body.is-app .hotline-pinned { margin-bottom: 8px; }
+:root body.is-app .hotline-grid, :root body.is-app .hotline-pinned, :root body.is-app .hotline-directory .hotline-list { gap: 5px; }
+:root body.is-app .hotline-card, :root body.is-app .hotline-directory .hotline-card, :root body.is-app .hotline-card.is-pinned { gap: 2px; padding: 6px 6px 6px 9px; border-radius: 10px; }
+:root body.is-app .hotline-card.is-pinned::before { display: none; }
+:root body.is-app .hotline-card .hotline-card-head { gap: 7px; }
+:root body.is-app .hotline-card .hotline-card-head .hotline-icon { width: 22px; height: 22px; flex-basis: 22px; border-radius: 6px; }
+:root body.is-app .hotline-card .hotline-card-head .hotline-icon svg { width: 12px; height: 12px; }
+:root body.is-app .hotline-card .hotline-card-head > div { display: flex; flex-wrap: nowrap; align-items: baseline; gap: 6px; min-width: 0; }
+:root body.is-app .hotline-card .hotline-card-head strong { flex: 0 1 auto; min-width: 0; overflow: hidden; font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }
+:root body.is-app .hotline-card .hotline-card-head small { flex: 1 1 0; min-width: 0; overflow: hidden; color: var(--muted); font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
+:root body.is-app .hotline-card .hotline-number, :root body.is-app .hotline-directory .hotline-number { gap: 6px; padding: 1px 0 1px 29px; }
+:root body.is-app .hotline-card .hotline-number + .hotline-number { padding-top: 4px; }
+:root body.is-app .hotline-card .hotline-digits, :root body.is-app .hotline-number.is-large .hotline-digits { font-size: 14px; font-weight: 700; letter-spacing: .01em; }
+:root body.is-app .hotline-card .hotline-digits small { font-size: 8px; }
+:root body.is-app .hotline-card .hotline-actions { gap: 4px; }
+:root body.is-app .hotline-card .hotline-action, :root body.is-app .hotline-card .hotline-action.is-call { min-height: 30px; height: 30px; border-radius: 8px; font-size: 12px; }
+:root body.is-app .hotline-card .hotline-action.is-call { width: 40px; padding: 0; justify-content: center; }
+:root body.is-app .hotline-card .hotline-action.is-call span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+:root body.is-app .hotline-card .hotline-action:not(.is-call) { width: 30px; }
+:root body.is-app .hotline-card .hotline-action svg { width: 14px; height: 14px; }
+:root body.is-app .hotline-directory-head { gap: 6px; }
+:root body.is-app .hotline-directory-head .history-search input { min-height: 34px; }
+:root body.is-app .hotline-tab, :root body.is-app button.hotline-tab { min-height: 30px; font-size: 12px; }
+:root body.is-app .hotline-footnote { font-size: 10.5px; line-height: 1.45; }
+
 /* ---------- Anti-flash guard: keep at the very end of the file ---------- */
 :root { --cp-icon: auto; }
 body { opacity: 1; animation: none; }
