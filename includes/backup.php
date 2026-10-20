@@ -18,7 +18,7 @@ const BACKUP_MIN_PASSWORD = 12;
 const BACKUP_TABLES = [
     'admins', 'role_permissions', 'system_settings', 'users', 'rfid_scans', 'security_reports', 'support_tickets', 'support_ticket_replies', 'user_notifications', 'usage_events', 'admin_notification_dismissals',
     'campus_announcements', 'campus_geofences', 'campus_map_markers', 'campus_hazard_zones', 'campus_emergency_state',
-    'campus_emergency_presets', 'emergency_hotlines', 'campus_buildings', 'campus_programs', 'admin_audit_logs',
+    'campus_emergency_presets', 'emergency_hotlines', 'campus_buildings', 'custom_map', 'campus_programs', 'admin_audit_logs',
 ];
 /** Short-lived data (sign-in codes, phone inside / outside): never saved, and cleared on restore so nothing old points at restored accounts. */
 const BACKUP_CLEARED_TABLES = ['password_reset_tokens', 'user_email_challenges', 'admin_email_challenges', 'authentication_attempts', 'user_geo_events'];

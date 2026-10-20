@@ -52,7 +52,7 @@ const AUDIT_ACTIONS = [
     'backup_created' => ['downloaded a backup', true], 'backup_restored' => ['restored a backup', true], 'backup_copy_downloaded' => ['downloaded a safety copy', true],
     'audit_log_exported' => ['exported the audit log', true],
     'analytics_exported' => ['exported the analytics report', false],
-    'system_reset_unlocked' => ['opened the advanced database settings', true], 'system_signin_settings_saved' => ['changed the sign-in protection settings', true],
+    'system_reset_unlocked' => ['opened the advanced database settings', true], 'custom_map_saved' => ['saved the Map Studio map', true], 'system_signin_settings_saved' => ['changed the sign-in protection settings', true],
     'system_lockdown_changed' => ['changed a lockdown switch', true], 'system_signins_unlocked' => ['lifted every sign-in pause', true],
     'system_data_reset' => ['reset data', true],
     'occupancy_building_saved' => ['set up a building for occupancy', false], 'occupancy_building_deleted' => ['removed a building from occupancy', true],
