@@ -123,7 +123,7 @@ require __DIR__ . '/../includes/admin_layout_start.php';
     <div class="ticket-stat<?php echo ($officeStats['longestWait'] ?? 0) > 1440 ? ' is-late' : ''; ?>" title="How long the oldest unanswered concern has been waiting"><small>Longest waiting</small><strong><?php echo e(ticket_duration_text($officeStats['longestWait'])); ?></strong></div>
 </section>
 
-<div class="ticket-layout<?php echo $selected ? ' has-selection' : ''; ?>" data-ajax-region>
+<div class="ticket-layout<?php echo $selected ? ' has-selection' : ''; ?><?php echo !$tickets && !$selected ? ' is-empty' : ''; ?>" data-ajax-region>
     <section class="card ticket-inbox" aria-label="Tickets">
         <form class="ticket-inbox-head" method="get" action="tickets.php" role="search">
             <input type="hidden" name="team" value="<?php echo e($team); ?>">
