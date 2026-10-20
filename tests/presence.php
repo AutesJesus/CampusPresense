@@ -13,7 +13,7 @@ if (PHP_SAPI !== 'cli') {
 
 $scenarios = ['token_needs_sign_in', 'token_for_signed_in', 'forged_and_expired_refused', 'ping_counts_once', 'leaving_removes', 'old_pings_expire', 'daily_fingerprint', 'ping_endpoint_needs_no_session', 'occupancy_shows_total',
     'link_needs_consent', 'phone_out_beats_scan_in', 'phone_in_without_scan', 'newer_scan_beats_phone', 'lost_is_not_left', 'off_forgets', 'old_link_refused',
-    'open_check_counts', 'open_check_needs_sign_in', 'open_check_rate_limited'];
+    'open_check_counts', 'open_check_needs_sign_in', 'open_check_rate_limited', 'out_again_after_scan'];
 $scenario = $argv[1] ?? null;
 
 if ($scenario === null) {
@@ -163,7 +163,7 @@ switch ($scenario) {
         $snapshot = occupancy_snapshot($conn, []);
         $person = array_values(array_filter($snapshot['people'], static fn($p) => $p['id'] === $id))[0] ?? null;
         $rows = $conn->query("SELECT * FROM user_geo_events WHERE user_id = {$id}")->fetch_all(MYSQLI_ASSOC);
-        $testCheck = static fn() => [$result === 'ok' && $onCampus($id) && $person && str_starts_with($person['reader'], 'Phone')
+        $testCheck = static fn() => [$result === 'ok' && $onCampus($id) && $person && str_starts_with($person['reader'], 'Last seen inside')
             && count($rows) === 1 && array_keys($rows[0]) === ['id', 'user_id', 'inside', 'started_at', 'last_seen_at'],
             'walked back in without scanning: the phone counts them inside; only inside / outside and times are stored'];
         break;
@@ -239,5 +239,14 @@ switch ($scenario) {
             'a second reading within 20 seconds is ignored'];
         ob_start();
         require __DIR__ . '/../user/presence_here.php';
+        break;
+    case 'out_again_after_scan':
+        // Phone said outside last night, scanned in this morning, now outside again: the new reading must win.
+        [$id, $linked] = $linkedUser();
+        $conn->query("INSERT INTO user_geo_events (user_id, inside, started_at, last_seen_at) VALUES ({$id}, 0, NOW() - INTERVAL 12 HOUR, NOW() - INTERVAL 11 HOUR)");
+        $scan($id, 'entry', 120);
+        $inAfterScan = $onCampus($id);
+        $changed = presence_geo_record($conn, $id, false);
+        $testCheck = static fn() => [$inAfterScan && $changed && !$onCampus($id), 'outside again after an entry scan counts as outside (the same side is not ignored after a scan)'];
         break;
 }

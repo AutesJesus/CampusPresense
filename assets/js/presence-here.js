@@ -51,7 +51,19 @@
             const body = new FormData();
             body.set('_csrf', meta.content);
             body.set('inside', inside(latitude, longitude) ? '1' : '0');
-            fetch(url, { method: 'POST', body, credentials: 'same-origin', headers: { Accept: 'application/json' } }).catch(() => { /* offline: next time */ });
+            fetch(url, { method: 'POST', body, credentials: 'same-origin', headers: { Accept: 'application/json' } })
+                .then((response) => response.json())
+                .then((data) => {
+                    // The page was drawn before this reading: if it shows the other side (Home: "You're on campus" / "Off campus"),
+                    // load it again once so it shows where the person really is.
+                    const shown = document.querySelector('.me-hero');
+                    if (!data || !data.ok || data.result === 'ignored' || !shown || !document.querySelector('.me-presence')) return;
+                    if ((data.result === 'inside') === shown.classList.contains('is-inside')) return;
+                    let recent = false;
+                    try { recent = Date.now() - Number(sessionStorage.getItem(KEY + '-reload') || 0) < 15000; sessionStorage.setItem(KEY + '-reload', String(Date.now())); } catch (_) { /* storage blocked */ }
+                    if (!recent) location.reload();
+                })
+                .catch(() => { /* offline: next time */ });
         }, () => { /* no permission or no fix: the last gate scan decides */ }, { enableHighAccuracy: true, timeout: 20000, maximumAge: 60000 });
     }
 

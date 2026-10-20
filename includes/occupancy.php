@@ -118,7 +118,7 @@ function occupancy_snapshot(mysqli $conn, array $buildings, ?int $at = null): ar
             $person = ['onCampus' => $isEntry, 'buildingId' => $isEntry && $person['onCampus'] ? $person['buildingId'] : null];
             $person['seenAt'] = $time;
             $person['aliveAt'] = strtotime($scan['last_seen_at']);
-            $person['reader'] = $isEntry ? 'Phone · inside the fence' : 'Phone · outside the fence';
+            $person['reader'] = $isEntry ? 'Last seen inside (phone)' : 'Last seen outside (phone)';
             $state[$id] = $person;
             continue;
         }
@@ -269,14 +269,19 @@ function campus_presence_people(mysqli $conn, int $limit = 3000): array
         $phoneSince = $row['phone_since'] ? strtotime($row['phone_since']) : null;
         $phoneNewer = $phoneSince !== null && ($scanAt === null || $phoneSince >= $scanAt);
         $scanText = $scanAt ? (($row['scan_direction'] ?? 'entry') === 'exit' ? 'Scanned out' : 'Scanned in') . ' at ' . $row['reader'] . ', ' . friendly_time($row['scanned_at']) : null;
+        // "Last seen outside (phone) · 3:42 PM · no exit scan": what the phone saw last, and the scan it stands in for.
+        $hasCard = trim((string) $row['rfid_number']) !== '';
+        $lastScanIn = $scanAt && ($row['scan_direction'] ?? 'entry') !== 'exit';
+        $phoneText = static fn(bool $in): string => 'Last seen ' . ($in ? 'inside' : 'outside') . ' (phone) · ' . friendly_time($row['phone_seen'])
+            . ($hasCard ? ($in ? ($lastScanIn ? '' : ' · no entry scan') : ($lastScanIn ? ' · no exit scan' : '')) : '');
         if ((bool) $row['inside']) {
             [$source, $why] = $phoneNewer && (int) $row['phone_inside'] === 1
-                ? ['phone', 'Phone inside the fence since ' . friendly_time($row['phone_since'])]
+                ? ['phone', $phoneText(true)]
                 : ['scan', $scanText];
         } elseif ($phoneNewer && (int) $row['phone_inside'] === 0) {
-            [$source, $why] = ['phone', 'Phone left the fence around ' . friendly_time($row['phone_since'])];
+            [$source, $why] = ['phone', $phoneText(false)];
         } elseif ($phoneNewer && (int) $row['phone_inside'] === 1) {
-            [$source, $why] = ['phone', 'Phone last heard inside ' . friendly_time($row['phone_seen']) . ' (over ' . $hours . ' h ago)'];
+            [$source, $why] = ['phone', $phoneText(true) . ' (over ' . $hours . ' h ago, so no longer counted)'];
         } elseif ($scanAt && ($row['scan_direction'] ?? 'entry') !== 'exit') {
             [$source, $why] = ['expired', $scanText . ' (over ' . $hours . ' h ago, so no longer counted)'];
         } elseif ($scanAt) {

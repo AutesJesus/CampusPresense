@@ -25,5 +25,6 @@ if (time() - (int) ($_SESSION['presence_here_at'] ?? 0) < 20) {
     exit;
 }
 $_SESSION['presence_here_at'] = time();
-presence_geo_record($conn, (int) $user['id'], $_POST['inside'] === '1');
-echo json_encode(['ok' => true, 'result' => $_POST['inside'] === '1' ? 'inside' : 'outside']);
+$changed = presence_geo_record($conn, (int) $user['id'], $_POST['inside'] === '1');
+// changed: the side differs from the last reading, so a page showing "on campus" should refresh.
+echo json_encode(['ok' => true, 'result' => $_POST['inside'] === '1' ? 'inside' : 'outside', 'changed' => $changed]);

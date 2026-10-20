@@ -547,7 +547,7 @@ $icon = static fn(string $name): string => '<svg viewBox="0 0 24 24" aria-hidden
                     })();
                 </script>
                 <label class="settings-switch" for="campus-presence" data-presence-row>
-                    <span><strong>Count me on campus</strong><small>This phone tells Campus Presence whether you're inside or outside the campus fence, and since when, so you're counted right even if you forget to scan in or out. It counts like a gate scan on your account. Your location is checked only on this phone and is never sent: only "inside" or "outside" and the time, kept for two days. Turning this off deletes them. Android keeps a small, silent note in the notification list while it's on (on Android 13 and newer you can swipe it away).</small></span>
+                    <span><strong>Count me on campus</strong><small>On by default in the app. This phone tells Campus Presence whether you're inside or outside the campus fence, and since when, so you're counted right even if you forget to scan in or out. It counts like a gate scan on your account. Your location is checked only on this phone and is never sent: only "inside" or "outside" and the time, kept for two days. Turning this off deletes them. Android keeps a small, silent note in the notification list while it's on (on Android 13 and newer you can swipe it away).</small></span>
                     <input id="campus-presence" type="checkbox" role="switch" data-no-dirty>
                 </label>
                 <script>
