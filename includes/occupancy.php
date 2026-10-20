@@ -251,7 +251,7 @@ function campus_presence_people(mysqli $conn, int $limit = 3000): array
     $onCampus = alert_on_campus_sql('u');
     $hours = (int) ALERT_PRESENCE_HOURS;
     $stmt = $conn->prepare("SELECT u.id, u.username, u.id_number, u.first_name, u.last_name, u.account_role, u.department_course, u.rfid_number,
-            u.presence_linked_at IS NOT NULL AS linked, {$onCampus} AS inside,
+            u.presence_linked_at IS NOT NULL AS linked, u.presence_check_at, u.presence_check_note, {$onCampus} AS inside,
             ls.direction AS scan_direction, ls.scanned_at, COALESCE(NULLIF(TRIM(ls.reader_location), ''), 'Main Gate') AS reader,
             g.inside AS phone_inside, g.started_at AS phone_since, g.last_seen_at AS phone_seen
         FROM users u
@@ -301,6 +301,8 @@ function campus_presence_people(mysqli $conn, int $limit = 3000): array
             'source' => $source,
             'why' => $why,
             'at' => $source === 'phone' ? $row['phone_since'] : $row['scanned_at'],
+            // The app's last check when opened, or why it didn't count ("too close to the fence to tell (±900 m)").
+            'phoneCheck' => $row['presence_check_at'] ? $row['presence_check_note'] . ' · ' . friendly_time($row['presence_check_at']) : null,
         ];
     }, $rows);
 }

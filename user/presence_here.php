@@ -3,7 +3,9 @@
  * "Am I on campus?" from the phone app each time it is opened (assets/js/presence-here.js). The phone checks its
  * location against the campus fence itself and sends only inside=1 or inside=0; no location is ever received.
  * It counts like a gate scan (see alert_on_campus_sql): scanned in but opened the app at home = outside.
- * POST inside=0|1 with the form token, signed in. JSON.
+ * When the phone couldn't tell, it sends why instead (skip=near|denied|unavailable|timeout, with the accuracy in
+ * metres for "near"), so Admins can see in Map Studio's In / out view why a phone isn't counting.
+ * POST with the form token, signed in. JSON.
  */
 require_once __DIR__ . '/../includes/init.php';
 header('Content-Type: application/json');
@@ -14,17 +16,32 @@ if (!$user) {
     echo json_encode(['ok' => false]);
     exit;
 }
-if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'POST' || !in_array($_POST['inside'] ?? '', ['0', '1'], true)) {
+$inside = $_POST['inside'] ?? '';
+$skip = (string) ($_POST['skip'] ?? '');
+$skipNotes = ['near' => 'too close to the fence to tell', 'denied' => 'location not allowed', 'unavailable' => 'no location fix', 'timeout' => 'location took too long'];
+if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'POST' || (!in_array($inside, ['0', '1'], true) && !isset($skipNotes[$skip]))) {
     http_response_code(422);
     echo json_encode(['ok' => false]);
     exit;
 }
-// At most one reading every 20 seconds per sign-in (the page checks every couple of minutes anyway).
+$userId = (int) $user['id'];
+$accuracy = max(0, min(99999, (int) ($_POST['accuracy'] ?? 0)));
+$note = isset($skipNotes[$skip]) ? $skipNotes[$skip] : ($inside === '1' ? 'inside' : 'outside');
+if ($accuracy) $note .= ' (±' . $accuracy . ' m)';
+$stmt = $conn->prepare('UPDATE users SET presence_check_at = NOW(), presence_check_note = ? WHERE id = ?');
+$stmt->bind_param('si', $note, $userId);
+$stmt->execute();
+$stmt->close();
+if ($skip !== '') {
+    echo json_encode(['ok' => true, 'result' => 'skipped']);
+    exit;
+}
+// At most one reading every 20 seconds per sign-in.
 if (time() - (int) ($_SESSION['presence_here_at'] ?? 0) < 20) {
     echo json_encode(['ok' => true, 'result' => 'ignored']);
     exit;
 }
 $_SESSION['presence_here_at'] = time();
-$changed = presence_geo_record($conn, (int) $user['id'], $_POST['inside'] === '1');
+$changed = presence_geo_record($conn, $userId, $inside === '1');
 // changed: the side differs from the last reading, so a page showing "on campus" should refresh.
-echo json_encode(['ok' => true, 'result' => $_POST['inside'] === '1' ? 'inside' : 'outside', 'changed' => $changed]);
+echo json_encode(['ok' => true, 'result' => $inside === '1' ? 'inside' : 'outside', 'changed' => $changed]);

@@ -7679,6 +7679,7 @@ body.is-place-dragging, body.is-place-dragging * { cursor: grabbing !important; 
 .ms-people-empty { margin: 0; padding: 22px 16px; color: var(--muted); font-size: 13px; text-align: center; }
 .ms-people-foot { margin: 0; padding: 9px 16px; border-top: 1px solid var(--line); color: var(--muted); font-size: 11.5px; }
 @media (max-width: 720px) { .ms-person { grid-template-columns: 64px 1fr; } .ms-person-why, .ms-person-has { grid-column: 1 / -1; } }
+.ms-person-why small { display: block; margin-top: 2px; color: var(--muted); font-size: 11px; }
 /* ---------- Anti-flash guard: keep at the very end of the file ---------- */
 :root { --cp-icon: auto; }
 body { opacity: 1; animation: none; }

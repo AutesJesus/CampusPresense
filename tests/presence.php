@@ -14,7 +14,7 @@ if (PHP_SAPI !== 'cli') {
 $scenarios = ['token_needs_sign_in', 'token_for_signed_in', 'forged_and_expired_refused', 'ping_counts_once', 'leaving_removes', 'old_pings_expire', 'daily_fingerprint', 'ping_endpoint_needs_no_session', 'occupancy_shows_total',
     'link_needs_consent', 'phone_out_beats_scan_in', 'phone_in_without_scan', 'newer_scan_beats_phone', 'lost_is_not_left', 'off_forgets', 'old_link_refused',
     'open_check_counts', 'open_check_needs_sign_in', 'open_check_rate_limited', 'out_again_after_scan',
-    'phone_exit_logged_next_tap_entry', 'dedicated_scanner_keeps_setting', 'grace_after_tap', 'phone_rows_not_gate_traffic'];
+    'phone_exit_logged_next_tap_entry', 'dedicated_scanner_keeps_setting', 'grace_after_tap', 'phone_rows_not_gate_traffic', 'open_check_skip_reason'];
 $scenario = $argv[1] ?? null;
 
 if ($scenario === null) {
@@ -290,5 +290,21 @@ switch ($scenario) {
         $feed = array_column(dashboard_feed($conn, 20), 'reader');
         $testCheck = static fn() => [!in_array('Last seen outside (phone)', $gates, true) && !in_array('Last seen outside (phone)', $feed, true) && !$onCampus($id),
             'phone-logged exits count for attendance but not as gate traffic (gates chart, live activity)'];
+        break;
+    case 'open_check_skip_reason':
+        // The phone couldn't tell (too close to the fence for its accuracy): nothing is counted, the reason is kept for Admins.
+        $conn->query("INSERT INTO users (username, password_hash, first_name, last_name, email, phone, department_course) VALUES ('zzskip', 'x', 'Zz', 'Skip', 'zzskip@example.test', '0', 'BSIT')");
+        $id = (int) $conn->insert_id;
+        $_SESSION['user'] = ['id' => $id, 'username' => 'zzskip'];
+        $_SERVER['REQUEST_METHOD'] = 'POST';
+        $_POST = ['skip' => 'near', 'accuracy' => '850'];
+        $testCheck = static function () use ($json, $conn, $id): array {
+            $row = $conn->query("SELECT presence_check_note, presence_check_at FROM users WHERE id = {$id}")->fetch_assoc();
+            $geo = (int) $conn->query("SELECT COUNT(*) AS n FROM user_geo_events WHERE user_id = {$id}")->fetch_assoc()['n'];
+            return [($json()['result'] ?? '') === 'skipped' && $row['presence_check_note'] === 'too close to the fence to tell (±850 m)' && $row['presence_check_at'] !== null && $geo === 0,
+                'a check the phone could not decide is not counted, and why is kept (with its accuracy, never a location)'];
+        };
+        ob_start();
+        require __DIR__ . '/../user/presence_here.php';
         break;
 }
