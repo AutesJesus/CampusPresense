@@ -1,5 +1,5 @@
 /*
- * Phone app: when it is opened (and when it comes back to the front, at most every 2 minutes), check once whether
+ * Phone app: when it is opened (and when it comes back to the front, at most every 30 seconds), check once whether
  * this phone is inside or outside the campus fence and tell the server only "inside" or "outside" (user/presence_here.php).
  * The location is checked here on the phone and never sent. A reading too close to the fence to be sure (closer than
  * its own accuracy) is skipped, so a rough fix can't mark someone outside. The fence comes from the page (window.campusFence).
@@ -10,7 +10,7 @@
     const meta = document.querySelector('meta[name="csrf-token"]');
     if (!Array.isArray(fence) || !fence.length || !meta || !navigator.geolocation) return;
     const KEY = 'campus-presence-here-at';
-    const EVERY_MS = 2 * 60 * 1000;
+    const EVERY_MS = 30 * 1000;
     const url = new URL('presence_here.php', document.baseURI || location.href).href;
 
     const due = () => { try { return Date.now() - Number(sessionStorage.getItem(KEY) || 0) > EVERY_MS; } catch (_) { return true; } };
@@ -42,15 +42,25 @@
         return best;
     }
 
+    /** Tells the server why this check didn't count (no location): shown to Admins in the In / out view. */
+    function skipped(reason, accuracy) {
+        const body = new FormData();
+        body.set('_csrf', meta.content);
+        body.set('skip', reason);
+        if (accuracy) body.set('accuracy', String(Math.round(accuracy)));
+        fetch(url, { method: 'POST', body, credentials: 'same-origin' }).catch(() => {});
+    }
+
     function check() {
         if (document.hidden || !due()) return;
         mark();
         navigator.geolocation.getCurrentPosition((position) => {
             const { latitude, longitude, accuracy } = position.coords;
-            if (accuracy && metresToFence(latitude, longitude) <= accuracy) return; // too close to the fence to be sure
+            if (accuracy && metresToFence(latitude, longitude) <= accuracy) { skipped('near', accuracy); return; } // too close to the fence to be sure
             const body = new FormData();
             body.set('_csrf', meta.content);
             body.set('inside', inside(latitude, longitude) ? '1' : '0');
+            if (accuracy) body.set('accuracy', String(Math.round(accuracy)));
             fetch(url, { method: 'POST', body, credentials: 'same-origin', headers: { Accept: 'application/json' } })
                 .then((response) => response.json())
                 .then((data) => {
@@ -64,7 +74,7 @@
                     if (!recent) location.reload();
                 })
                 .catch(() => { /* offline: next time */ });
-        }, () => { /* no permission or no fix: the last gate scan decides */ }, { enableHighAccuracy: true, timeout: 20000, maximumAge: 60000 });
+        }, (error) => skipped(['', 'denied', 'unavailable', 'timeout'][error && error.code] || 'unavailable'), { enableHighAccuracy: true, timeout: 20000, maximumAge: 15000 });
     }
 
     check();

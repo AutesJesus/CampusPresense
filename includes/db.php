@@ -133,6 +133,11 @@ try {
     if (!isset($existingColumns['email_2fa_enabled'])) {
         $conn->query('ALTER TABLE users ADD COLUMN email_2fa_enabled TINYINT(1) NOT NULL DEFAULT 0');
     }
+    // The phone app's last inside / outside check when it opened, and its result or why it didn't count
+    // ("too rough ±1200 m", "location off"): shown to Admins in Map Studio's In / out view. Never a location.
+    if (!isset($existingColumns['presence_check_at'])) {
+        $conn->query('ALTER TABLE users ADD COLUMN presence_check_at DATETIME NULL, ADD COLUMN presence_check_note VARCHAR(80) NULL');
+    }
     // When this person turned on "Count me on campus" with their account linked (null = off, or anonymous only).
     if (!isset($existingColumns['presence_linked_at'])) {
         $conn->query('ALTER TABLE users ADD COLUMN presence_linked_at DATETIME NULL');

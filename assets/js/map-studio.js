@@ -1634,7 +1634,7 @@
             <li class="ms-person${p.inside ? ' is-inside' : ''}">
                 <span class="ms-person-state">${p.inside ? 'Inside' : 'Outside'}</span>
                 <span class="ms-person-who"><strong>${esc(p.name)}</strong><small>${esc([p.role, p.department, p.idNumber].filter(Boolean).join(' · '))}</small></span>
-                <span class="ms-person-why"><b class="is-${p.source}">${SOURCE[p.source]}</b>${esc(p.why || '')}</span>
+                <span class="ms-person-why"><b class="is-${p.source}">${SOURCE[p.source]}</b>${esc(p.why || '')}${p.phoneCheck ? `<small>Last phone check: ${esc(p.phoneCheck)}</small>` : ''}</span>
                 <span class="ms-person-has">${p.hasCard ? '<i title="Has an RFID card">Card</i>' : '<i class="is-off" title="No RFID card linked">No card</i>'}${p.phoneLinked ? '<i title="Count me on campus is linked to this account">Phone</i>' : ''}</span>
             </li>`).join('');
         q('[data-ms-people-list]').innerHTML = shown.length

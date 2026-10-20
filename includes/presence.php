@@ -14,7 +14,7 @@
  * The campus_presence and user_geo_events tables are created in db.php.
  */
 const PRESENCE_GEO_KEEP_DAYS = 2;
-const PRESENCE_TAP_GRACE_SECONDS = 300; // after a card tap, ignore a phone reading that says the opposite for this long
+const PRESENCE_TAP_GRACE_SECONDS = 120; // after a card tap, ignore a phone reading that says the opposite for this long
 const PRESENCE_WINDOW_MINUTES = 3;
 const PRESENCE_TOKEN_DAYS = 30;
 const PRESENCE_MIN_SECONDS = 40; // pings closer together than this are ignored
