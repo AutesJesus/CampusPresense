@@ -56,14 +56,17 @@ $layoutHead = page_head_leaflet('../', true);
 require __DIR__ . '/../includes/admin_layout_start.php';
 $svg = static fn(string $path): string => '<svg viewBox="0 0 24 24" aria-hidden="true">' . $path . '</svg>';
 $tools = [
-    ['select', 'Select and edit points', 'V', '<path d="M5 3l14 8-6.5 1.8L10 19z"/>'],
-    ['move', 'Move a shape', 'M', '<path d="M12 3v18M3 12h18M12 3 9.5 5.5M12 3l2.5 2.5M12 21l-2.5-2.5M12 21l2.5-2.5M3 12l2.5-2.5M3 12l2.5 2.5M21 12l-2.5-2.5M21 12l-2.5 2.5"/>'],
-    ['area', 'Draw an area', 'P', '<path d="M5 9l7-5 7 5-2.7 10H7.7z"/><circle cx="12" cy="4" r="1.3"/><circle cx="5" cy="9" r="1.3"/><circle cx="19" cy="9" r="1.3"/>'],
-    ['rect', 'Draw a rectangle', 'R', '<rect x="4" y="6" width="16" height="12" rx="1"/>'],
-    ['line', 'Draw a line', 'L', '<path d="M4 18l6-9 5 5 5-8"/>'],
-    ['point', 'Place a point', 'K', '<path d="M12 21s-6-5.5-6-11a6 6 0 0 1 12 0c0 5.5-6 11-6 11z"/><circle cx="12" cy="10" r="2.2"/>'],
-    ['label', 'Add a text label', 'T', '<path d="M5 6h14M12 6v13M9 19h6"/>'],
-    ['erase', 'Delete shapes by clicking', 'E', '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>'],
+    ['select', 'Select (V) · Shift+click or Shift+drag for more', 'V', '<path d="M5 3l14 8-6.5 1.8L10 19z"/>'],
+    ['move', 'Move (M)', 'M', '<path d="M12 3v18M3 12h18M12 3 9.5 5.5M12 3l2.5 2.5M12 21l-2.5-2.5M12 21l2.5-2.5M3 12l2.5-2.5M3 12l2.5 2.5M21 12l-2.5-2.5M21 12l-2.5 2.5"/>'],
+    ['rotate', 'Rotate (RO) · drag the handle or type an angle', 'RO', '<path d="M20 12a8 8 0 1 1-2.4-5.7"/><path d="M20 4v5h-5"/>'],
+    ['scale', 'Scale (SC) · drag the handle or type a factor', 'SC', '<rect x="3" y="11" width="10" height="10" rx="1"/><path d="M13 3h8v8M21 3l-9 9"/>'],
+    ['area', 'Area (P) · click corners or type @length<angle', 'P', '<path d="M5 9l7-5 7 5-2.7 10H7.7z"/><circle cx="12" cy="4" r="1.3"/><circle cx="5" cy="9" r="1.3"/><circle cx="19" cy="9" r="1.3"/>'],
+    ['rect', 'Rectangle (REC) · drag, or type width,height', 'REC', '<rect x="4" y="6" width="16" height="12" rx="1"/>'],
+    ['line', 'Line (L) · click points or type @length<angle', 'L', '<path d="M4 18l6-9 5 5 5-8"/>'],
+    ['point', 'Point (PO)', 'PO', '<path d="M12 21s-6-5.5-6-11a6 6 0 0 1 12 0c0 5.5-6 11-6 11z"/><circle cx="12" cy="10" r="2.2"/>'],
+    ['label', 'Text (T)', 'T', '<path d="M5 6h14M12 6v13M9 19h6"/>'],
+    ['measure', 'Measure distance, angle and area (DI)', 'DI', '<path d="M3 17 17 3l4 4L7 21z"/><path d="m7 13 2 2M10 10l2 2M13 7l2 2"/>'],
+    ['erase', 'Erase (E)', 'E', '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>'],
 ];
 ?>
 <div class="ms" data-map-studio>
@@ -82,14 +85,14 @@ $tools = [
     <div class="ms-body">
         <nav class="ms-tools" role="toolbar" aria-label="Tools" aria-orientation="vertical">
             <?php foreach ($tools as [$key, $label, $keyName, $icon]): ?>
-            <button type="button" data-ms-tool="<?php echo $key; ?>" title="<?php echo e($label . ' (' . $keyName . ')'); ?>" aria-label="<?php echo e($label); ?>" aria-pressed="<?php echo $key === 'select' ? 'true' : 'false'; ?>"><?php echo $svg($icon); ?><kbd><?php echo $keyName; ?></kbd></button>
+            <button type="button" data-ms-tool="<?php echo $key; ?>" title="<?php echo e($label); ?>" aria-label="<?php echo e($label); ?>" aria-pressed="<?php echo $key === 'select' ? 'true' : 'false'; ?>"><?php echo $svg($icon); ?><kbd><?php echo $keyName; ?></kbd></button>
             <?php endforeach; ?>
             <span class="ms-tools-sep" aria-hidden="true"></span>
-            <button type="button" data-ms-snap aria-pressed="true" title="Snap to the fence and to other shapes' corners and edges (S)" aria-label="Snap"><?php echo $svg('<path d="M6 3v7a6 6 0 0 0 12 0V3h-4v7a2 2 0 0 1-4 0V3z"/><path d="M6 7h4M14 7h4"/>'); ?><kbd>S</kbd></button>
             <button type="button" data-ms-fill-fence title="Add the whole fenced area as Campus ground" aria-label="Fill the fenced area"><?php echo $svg('<path d="M4 8l4-4h8l4 4v8l-4 4H8l-4-4z" stroke-dasharray="3 2"/><path d="M8 12h8M12 8v8"/>'); ?></button>
             <button type="button" data-ms-fit title="Zoom to the fence" aria-label="Zoom to the fence"><?php echo $svg('<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>'); ?></button>
         </nav>
         <div class="ms-stage">
+            <div class="ms-canvas">
             <div class="ms-hint" data-ms-hint hidden></div>
             <div id="ms-map" class="ms-map" aria-label="Map Studio canvas"></div>
             <div class="ms-base" role="group" aria-label="Background">
@@ -100,7 +103,23 @@ $tools = [
                 <label class="ms-base-mask" title="Dim everything outside the fence"><input type="checkbox" data-ms-mask checked><span>Dim outside</span></label>
             </div>
             <div class="ms-floorbar" data-ms-floorbar hidden></div>
-            <div class="ms-readout" data-ms-readout aria-live="off"></div>
+            </div>
+            <div class="ms-statusbar">
+                <div class="ms-cmd">
+                    <span class="ms-cmd-log" data-ms-log aria-live="polite"></span>
+                    <label class="ms-cmd-line"><span data-ms-prompt>Command:</span><input type="text" data-ms-cmd autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Command line" placeholder="Type a command, e.g. REC, L, RO, AR"></label>
+                    <ul class="ms-cmd-suggest" data-ms-suggest hidden></ul>
+                </div>
+                <div class="ms-toggles" role="group" aria-label="Drawing aids">
+                    <button type="button" data-ms-toggle="snap" aria-pressed="true" title="Snap to corners and edges (F3)">SNAP</button>
+                    <button type="button" data-ms-toggle="ortho" aria-pressed="false" title="Straight lines at 90° (F8)">ORTHO</button>
+                    <button type="button" data-ms-toggle="grid" aria-pressed="false" title="Snap to a grid (F7)">GRID</button>
+                    <select data-ms-grid-size aria-label="Grid size" title="Grid size">
+                        <?php foreach (['0.25', '0.5', '1', '2', '5', '10'] as $size): ?><option value="<?php echo $size; ?>"<?php echo $size === '1' ? ' selected' : ''; ?>><?php echo $size; ?> m</option><?php endforeach; ?>
+                    </select>
+                </div>
+                <div class="ms-readouts"><span data-ms-readout-extra></span><span data-ms-readout></span></div>
+            </div>
         </div>
         <aside class="ms-panel" aria-label="Layers and shape">
             <div class="ms-tabs" role="tablist">

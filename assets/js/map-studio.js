@@ -1,7 +1,10 @@
 /*
- * Map Studio (admin/secret.php): draws and edits the custom campus map (includes/custom_map.php).
+ * Map Studio (admin/secret.php): draws and edits the custom campus map (includes/custom_map.php), CAD style.
  * The map document is the single source of truth: every change goes through change(), which keeps undo / redo,
- * marks the map unsaved and redraws. Leaflet.draw supplies the drawing and point-editing handles.
+ * marks the map unsaved and redraws. Leaflet.draw supplies the drawing and corner-editing handles.
+ * Geometry tools (rotate, scale, mirror, offset, array, square up, typed lengths) work in metres on a flat local
+ * grid centred on the campus, which is exact enough at campus size.
+ * Command line (bottom): type a command or its alias (RO, SC, MI, AR, O, DI, REC, L, …) and press Enter or Space.
  */
 (function () {
     'use strict';
@@ -25,11 +28,18 @@
     const redoStack = [];
     let dirty = false;
     let activeId = doc.layers.length ? doc.layers[doc.layers.length - 1].id : null;
-    let selectedId = null;
+    let selection = [];            // selected feature ids (last = the one the Shape panel shows)
+    let basePoint = null;          // rotate / scale / mirror around this (null = centre of the selection)
     let tool = 'select';
     let preview = false;
     let snapOn = true;
+    let orthoOn = false;
+    let gridOn = false;
+    let gridSize = 1;
     let floor = null;
+    let shiftDown = false;
+    let lastMouse = null;
+    let clipboard = [];
     const lastType = { outdoor: { area: 'building', line: 'walkway', point: 'gate' }, interior: { area: 'room', line: 'wall', point: 'door' } };
 
     // ---------- small helpers ----------
@@ -39,12 +49,18 @@
         for (const layer of doc.layers) { const feature = layer.features.find((f) => f.id === id); if (feature) return { layer, feature }; }
         return null;
     };
+    const selected = () => selection.map(findFeature).filter(Boolean);
+    const editable = () => selected().filter((s) => !s.layer.locked);
+    const primary = () => (selection.length ? findFeature(selection[selection.length - 1]) : null);
     const typesFor = (geom, kind) => Object.entries(types).filter(([, t]) => t.geom === geom && (t.kind === kind || t.kind === 'any'));
     const round = (n) => Math.round(n * 1e8) / 1e8;
     const toLngLat = (ll) => [round(ll.lng), round(ll.lat)];
+    const clone = (value) => JSON.parse(JSON.stringify(value));
     const floorName = CM.floorName;
-    const fmtArea = (m2) => (m2 >= 10000 ? `${(m2 / 10000).toFixed(2)} ha` : `${Math.round(m2).toLocaleString()} m²`);
-    const fmtLength = (m) => (m >= 1000 ? `${(m / 1000).toFixed(2)} km` : `${m.toFixed(1)} m`);
+    const fmtArea = (m2) => (m2 >= 10000 ? `${(m2 / 10000).toFixed(2)} ha` : `${m2 < 100 ? m2.toFixed(1) : Math.round(m2).toLocaleString()} m²`);
+    const fmtLength = (m) => (m >= 1000 ? `${(m / 1000).toFixed(2)} km` : `${m.toFixed(2)} m`);
+    const fmtAngle = (deg) => `${(((deg % 360) + 360) % 360).toFixed(1)}°`;
+    const num = (text) => { const n = parseFloat(String(text).replace(',', '.')); return Number.isFinite(n) ? n : null; };
     let toastTimer = null;
     function toast(text) {
         const box = q('[data-ms-toast]');
@@ -59,8 +75,10 @@
     L.control.zoom({ position: 'bottomright' }).addTo(map);
     L.control.scale({ position: 'bottomleft', imperial: false, maxWidth: 140 }).addTo(map);
     map.createPane('ms-mask').style.zIndex = 390;
+    map.createPane('ms-grid').style.zIndex = 395;
     map.createPane('ms-fence').style.zIndex = 450;
-    map.getPane('ms-fence').style.pointerEvents = 'none';
+    map.createPane('ms-tools').style.zIndex = 460;
+    ['ms-grid', 'ms-fence'].forEach((pane) => { map.getPane(pane).style.pointerEvents = 'none'; });
     const bases = {
         satellite: L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: cfg.zoom.max, maxNativeZoom: 18, attribution: 'Imagery &copy; Esri, Maxar, Earthstar Geographics' }),
         street: L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: cfg.zoom.max, maxNativeZoom: 19, attribution: '&copy; OpenStreetMap contributors' }),
@@ -91,10 +109,41 @@
         toast('No campus fence yet: draw it in Map Manager first so the map has a boundary.');
     }
 
+    // ---------- metres: a flat local grid around campus (x east, y north) ----------
+    const ORIGIN = fenceLatLngs ? { lat: fenceLatLngs[0][0], lng: fenceLatLngs[0][1] } : { lat: map.getCenter().lat, lng: map.getCenter().lng };
+    const K_LAT = 110574;
+    const K_LNG = 111320 * Math.cos(ORIGIN.lat * Math.PI / 180);
+    const xy = (c) => [(c[0] - ORIGIN.lng) * K_LNG, (c[1] - ORIGIN.lat) * K_LAT];
+    const lngLat = (p) => [round(ORIGIN.lng + p[0] / K_LNG), round(ORIGIN.lat + p[1] / K_LAT)];
+    const llXY = (ll) => xy([ll.lng, ll.lat]);
+    const xyLL = (p) => { const [lng, lat] = lngLat(p); return L.latLng(lat, lng); };
+    const angleOf = (a, b) => Math.atan2(b[1] - a[1], b[0] - a[0]) * 180 / Math.PI;
+    const dist = (a, b) => Math.hypot(b[0] - a[0], b[1] - a[1]);
+    function mapCoords(geometry, f) {
+        const each = (c) => lngLat(f(xy(c)));
+        if (geometry.type === 'Point') return { type: 'Point', coordinates: each(geometry.coordinates) };
+        if (geometry.type === 'LineString') return { type: 'LineString', coordinates: geometry.coordinates.map(each) };
+        return { type: 'Polygon', coordinates: [geometry.coordinates[0].map(each)] };
+    }
+    const coordsOf = (g) => (g.type === 'Point' ? [g.coordinates] : g.type === 'LineString' ? g.coordinates : g.coordinates[0]);
+    function boundsXY(list) {
+        const b = [Infinity, Infinity, -Infinity, -Infinity];
+        list.forEach(({ feature }) => coordsOf(feature.geometry).forEach((c) => { const [x, y] = xy(c); b[0] = Math.min(b[0], x); b[1] = Math.min(b[1], y); b[2] = Math.max(b[2], x); b[3] = Math.max(b[3], y); }));
+        return b;
+    }
+    const pivotXY = (list) => (basePoint ? llXY(basePoint) : (() => { const b = boundsXY(list); return [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2]; })());
+    const rotateFn = (deg, p) => { const t = deg * Math.PI / 180; const c = Math.cos(t); const s = Math.sin(t); return ([x, y]) => [p[0] + (x - p[0]) * c - (y - p[1]) * s, p[1] + (x - p[0]) * s + (y - p[1]) * c]; };
+    const scaleFn = (k, p) => ([x, y]) => [p[0] + (x - p[0]) * k, p[1] + (y - p[1]) * k];
+    const mirrorFn = (axis, p) => ([x, y]) => (axis === 'v' ? [2 * p[0] - x, y] : [x, 2 * p[1] - y]);
+    const signedArea = (pts) => pts.reduce((sum, a, i) => { const b = pts[(i + 1) % pts.length]; return sum + (a[0] * b[1] - b[0] * a[1]); }, 0) / 2;
+    const openRing = (g) => g.coordinates[0].slice(0, -1).map(xy);
+    const closeRing = (pts) => { const ring = pts.map(lngLat); ring.push(ring[0].slice()); return ring; };
+
     // ---------- drawing the document ----------
     const drawn = L.layerGroup().addTo(map);
     const index = new Map(); // feature id → { item, main, feature, layer }
     let editingMain = null;
+    let handles = [];
 
     function layerShown(layer, zoom) {
         if (layer.visible === false) return false;
@@ -108,6 +157,8 @@
             try { if (editingMain.editing) editingMain.editing.disable(); if (editingMain.dragging) editingMain.dragging.disable(); } catch (_) { /* already gone */ }
             editingMain = null;
         }
+        handles.forEach((h) => h.remove());
+        handles = [];
     }
 
     function render() {
@@ -132,12 +183,12 @@
                     else if (part.setOpacity) part.setOpacity(0.6);
                 });
             }
-            if (feature.name && feature.type !== 'label' && (zoom >= layer.minZoom + (layer.kind === 'interior' ? 0 : 1) || !preview)) {
+            if (feature.name && feature.type !== 'label') {
                 main.bindTooltip(esc(feature.name), { permanent: type.geom === 'area', direction: 'center', className: 'cm-label', interactive: false });
             }
             if (!preview) {
-                main.on('click', (e) => { L.DomEvent.stop(e); onFeatureClick(feature, layer); });
-                main.on('mousedown', (e) => onFeatureMouseDown(e, feature, layer, item));
+                main.on('click', (e) => { L.DomEvent.stop(e); onFeatureClick(feature, layer, e); });
+                main.on('mousedown', (e) => onFeatureMouseDown(e, feature, layer));
             }
             item.addTo(drawn);
             index.set(feature.id, { item, main, feature, layer });
@@ -148,26 +199,27 @@
 
     function applySelection() {
         stopEditing();
-        const entry = selectedId && index.get(selectedId);
-        if (!entry || preview) return;
-        const { main, layer } = entry;
-        const canEdit = !layer.locked && (tool === 'select' || tool === 'move');
-        if (main instanceof L.Marker) {
-            main.getElement() && main.getElement().classList.add('is-selected');
-            if (canEdit) {
-                main.dragging.enable();
-                main.off('dragend').on('dragend', () => commitGeometry(entry));
-                editingMain = main;
+        if (preview) return;
+        selection.forEach((id) => {
+            const entry = index.get(id);
+            if (!entry) return;
+            if (entry.main instanceof L.Marker) { const el = entry.main.getElement(); if (el) el.classList.add('is-selected'); return; }
+            entry.main.setStyle({ color: '#e0a100', weight: Math.max(2.5, (entry.main.options.weight || 1) + 1), opacity: 1 });
+            entry.main.bringToFront();
+        });
+        const only = selection.length === 1 ? index.get(selection[0]) : null;
+        if (only && !only.layer.locked) {
+            if (only.main instanceof L.Marker && (tool === 'select' || tool === 'move')) {
+                only.main.dragging.enable();
+                only.main.off('dragend').on('dragend', () => commitGeometry(only));
+                editingMain = only.main;
+            } else if (tool === 'select' && only.main.editing) {
+                only.main.editing.enable();
+                only.main.off('edit').on('edit', () => commitGeometry(only));
+                editingMain = only.main;
             }
-            return;
         }
-        main.setStyle({ color: '#e0a100', weight: Math.max(2.5, (main.options.weight || 1) + 1), opacity: 1 });
-        main.bringToFront();
-        if (canEdit && tool === 'select' && main.editing) {
-            main.editing.enable();
-            main.off('edit').on('edit', () => commitGeometry(entry));
-            editingMain = main;
-        }
+        if ((tool === 'rotate' || tool === 'scale') && editable().length) showHandles();
     }
 
     function geometryOf(main, geom) {
@@ -187,6 +239,15 @@
         setTimeout(() => change(() => { const found = findFeature(entry.feature.id); if (found) found.feature.geometry = geometry; }, { keepPanels: true }), 0);
     }
 
+    /** Shows a geometry on the map without changing the document (live preview while dragging). */
+    function previewGeometry(id, geometry) {
+        const entry = index.get(id);
+        if (!entry) return;
+        if (geometry.type === 'Point') { entry.main.setLatLng([geometry.coordinates[1], geometry.coordinates[0]]); return; }
+        const latlngs = coordsOf(geometry).map(([lng, lat]) => [lat, lng]);
+        (entry.item instanceof L.FeatureGroup ? entry.item.getLayers() : [entry.item]).forEach((part) => part.setLatLngs(latlngs));
+    }
+
     // ---------- changes, undo, redo, draft ----------
     function change(mutate, opts = {}) {
         undoStack.push(snapshot);
@@ -194,6 +255,7 @@
         redoStack.length = 0;
         mutate();
         snapshot = JSON.stringify(doc);
+        selection = selection.filter((id) => findFeature(id));
         setDirty(true);
         render();
         if (!opts.keepPanels) renderPanels(); else renderShape();
@@ -203,14 +265,14 @@
         doc = JSON.parse(json);
         snapshot = json;
         if (!doc.layers.some((l) => l.id === activeId)) activeId = doc.layers.length ? doc.layers[doc.layers.length - 1].id : null;
-        if (selectedId && !findFeature(selectedId)) selectedId = null;
+        selection = selection.filter((id) => findFeature(id));
         setDirty(true);
         render();
         renderPanels();
         updateUndo();
     }
-    function undo() { if (!undoStack.length) return; redoStack.push(snapshot); restore(undoStack.pop()); }
-    function redo() { if (!redoStack.length) return; undoStack.push(snapshot); restore(redoStack.pop()); }
+    function undo() { if (!undoStack.length) { log('Nothing to undo.'); return; } redoStack.push(snapshot); restore(undoStack.pop()); log('Undone.'); }
+    function redo() { if (!redoStack.length) { log('Nothing to redo.'); return; } undoStack.push(snapshot); restore(redoStack.pop()); log('Redone.'); }
     function updateUndo() {
         q('[data-ms-undo]').disabled = !undoStack.length;
         q('[data-ms-redo]').disabled = !redoStack.length;
@@ -230,142 +292,9 @@
     }
     window.addEventListener('beforeunload', (e) => { if (dirty) { e.preventDefault(); e.returnValue = ''; } });
 
-    // ---------- tools ----------
-    let drawer = null;
-    let restartDrawing = false;
-    let ignoreStop = false;
-
-    /** Stops the drawing handler on purpose (its "stopped" event then changes nothing). */
-    function cancelDrawer() {
-        if (!drawer) return;
-        const handler = drawer;
-        drawer = null;
-        restartDrawing = false;
-        ignoreStop = true;
-        try { handler.disable(); } finally { ignoreStop = false; }
-    }
-
-    function setTool(next) {
-        if (preview && next !== 'select') setPreview(false);
-        cancelDrawer();
-        tool = next;
-        qa('[data-ms-tool]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.msTool === tool)));
-        root.dataset.tool = tool;
-        if (GEOM_TOOL[tool]) startDrawing();
-        applySelection();
-        updateHint();
-    }
-
-    function startDrawing() {
-        const layer = activeLayer();
-        if (!layer) { toast('Add a layer first.'); setTool('select'); return; }
-        if (layer.locked) { toast(`"${layer.name}" is locked. Unlock it in Layers to draw on it.`); tool = 'select'; qa('[data-ms-tool]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.msTool === 'select'))); updateHint(); return; }
-        if (layer.visible === false) change(() => { layer.visible = true; });
-        const geom = GEOM_TOOL[tool];
-        const typeKey = tool === 'label' ? 'label' : currentType(geom, layer.kind);
-        const type = types[typeKey];
-        const shape = { color: type.stroke || type.fill, fillColor: type.fill || '#ccc', weight: 2, opacity: 1, fillOpacity: 0.55 };
-        if (tool === 'area') drawer = new L.Draw.Polygon(map, { shapeOptions: shape, allowIntersection: false, showArea: true, metric: true, showLength: true, guidelineDistance: 12 });
-        else if (tool === 'rect') drawer = new L.Draw.Rectangle(map, { shapeOptions: shape, showArea: true, metric: true });
-        else if (tool === 'line') drawer = new L.Draw.Polyline(map, { shapeOptions: { color: type.stroke, weight: Math.max(2, Math.min(type.weight || 3, 6)), opacity: 0.9 }, metric: true, showLength: true, guidelineDistance: 12 });
-        else drawer = new L.Draw.Marker(map, { icon: CM.pointIcon({ type: typeKey, name: 'Label' }, type, 'is-drawing') });
-        if (drawer.addVertex) {
-            const addVertex = drawer.addVertex.bind(drawer);
-            drawer.addVertex = (latlng) => addVertex(snap(latlng));
-        }
-        drawer.enable();
-    }
-
-    function currentType(geom, kind) {
-        const remembered = lastType[kind] && lastType[kind][geom];
-        if (remembered && types[remembered]) return remembered;
-        return typesFor(geom, kind)[0][0];
-    }
-
-    map.on(L.Draw.Event.CREATED, (e) => {
-        const layer = activeLayer();
-        if (!layer) return;
-        const geom = GEOM_TOOL[tool] || 'area';
-        const typeKey = tool === 'label' ? 'label' : currentType(geom, layer.kind);
-        let geometry;
-        if (geom === 'point') geometry = { type: 'Point', coordinates: toLngLat(snap(e.layer.getLatLng())) };
-        else geometry = geometryOf(e.layer, geom);
-        const feature = { id: uid('f'), type: typeKey, name: tool === 'label' ? 'Label' : '', geometry };
-        restartDrawing = true;
-        change(() => { layer.features.push(feature); });
-        selectedId = feature.id;
-        renderShape();
-        if (tool === 'label') { showTab('shape'); setTimeout(() => { const input = q('[data-ms-field="name"]'); if (input) { input.focus(); input.select(); } }, 30); }
-    });
-    // Leaflet.draw stops after each shape: keep the tool going for the next one. Stopped by Esc: back to Select.
-    map.on(L.Draw.Event.DRAWSTOP, () => {
-        if (ignoreStop) return;
-        drawer = null;
-        if (restartDrawing && GEOM_TOOL[tool]) { restartDrawing = false; setTimeout(() => { if (GEOM_TOOL[tool] && !drawer) startDrawing(); }, 0); return; }
-        restartDrawing = false;
-        if (GEOM_TOOL[tool]) setTool('select');
-    });
-
-    function onFeatureClick(feature, layer) {
-        if (tool === 'erase') {
-            if (layer.locked) { toast(`"${layer.name}" is locked.`); return; }
-            change(() => { layer.features = layer.features.filter((f) => f.id !== feature.id); });
-            if (selectedId === feature.id) selectedId = null;
-            renderShape();
-            return;
-        }
-        if (GEOM_TOOL[tool]) return;
-        select(feature.id, layer);
-    }
-    map.on('click', () => { if (tool === 'select' || tool === 'move') select(null); });
-
-    function select(id, layer) {
-        selectedId = id;
-        if (layer && layer.id !== activeId) { activeId = layer.id; render(); renderLayers(); }
-        else applySelection();
-        renderShape();
-        if (id) showTab('shape');
-    }
-
-    // Move tool: drag a whole shape.
-    let moving = null;
-    function onFeatureMouseDown(e, feature, layer, item) {
-        if (tool !== 'move' || layer.locked || feature.geometry.type === 'Point') return;
-        L.DomEvent.stop(e);
-        if (selectedId !== feature.id) { selectedId = feature.id; if (layer.id !== activeId) { activeId = layer.id; renderLayers(); } renderShape(); }
-        map.dragging.disable();
-        moving = { feature, item, start: e.latlng, original: JSON.parse(JSON.stringify(feature.geometry)), moved: false };
-    }
-    const shift = (geometry, dLat, dLng) => {
-        const move = ([lng, lat]) => [round(lng + dLng), round(lat + dLat)];
-        if (geometry.type === 'Point') return { type: 'Point', coordinates: move(geometry.coordinates) };
-        if (geometry.type === 'LineString') return { type: 'LineString', coordinates: geometry.coordinates.map(move) };
-        return { type: 'Polygon', coordinates: [geometry.coordinates[0].map(move)] };
-    };
-    map.on('mousemove', (e) => {
-        updateReadout(e.latlng);
-        if (!moving) return;
-        const dLat = e.latlng.lat - moving.start.lat;
-        const dLng = e.latlng.lng - moving.start.lng;
-        moving.moved = true;
-        const g = shift(moving.original, dLat, dLng);
-        const latlngs = g.type === 'LineString' ? g.coordinates.map(([lng, lat]) => [lat, lng]) : g.coordinates[0].map(([lng, lat]) => [lat, lng]);
-        (moving.item instanceof L.FeatureGroup ? moving.item.getLayers() : [moving.item]).forEach((p) => p.setLatLngs(latlngs));
-        moving.last = g;
-    });
-    const endMove = () => {
-        if (!moving) return;
-        const done = moving;
-        moving = null;
-        map.dragging.enable();
-        if (done.moved && done.last) change(() => { const found = findFeature(done.feature.id); if (found) found.feature.geometry = done.last; }, { keepPanels: true });
-    };
-    map.on('mouseup', endMove);
-    document.addEventListener('mouseup', endMove);
-
-    // ---------- snapping: to the fence and to other shapes' corners and edges ----------
-    function snap(latlng) {
-        if (!snapOn) return latlng;
+    // ---------- placing points: object snap, then ortho and grid ----------
+    function snapInfo(latlng) {
+        if (!snapOn) return null;
         const p = map.latLngToContainerPoint(latlng);
         let best = null;
         let bestDistance = 12; // px: corners first
@@ -388,12 +317,555 @@
             });
         };
         if (fenceLatLngs) consider(fenceLatLngs.map(([lat, lng]) => L.latLng(lat, lng)));
+        index.forEach(({ feature }) => consider(coordsOf(feature.geometry).map(([lng, lat]) => L.latLng(lat, lng))));
+        if (basePoint) consider([basePoint]);
+        return best ? L.latLng(best.lat, best.lng) : bestEdge;
+    }
+    /** Where a click really goes: a snapped corner or edge wins; otherwise grid, then ortho from the previous point. */
+    function place(latlng, previous) {
+        const snapped = snapInfo(latlng);
+        if (snapped) return snapped;
+        let p = llXY(latlng);
+        if (gridOn) p = p.map((v) => Math.round(v / gridSize) * gridSize);
+        if (orthoOn && previous) {
+            const prev = llXY(previous);
+            if (Math.abs(p[0] - prev[0]) >= Math.abs(p[1] - prev[1])) p[1] = prev[1]; else p[0] = prev[0];
+        }
+        return xyLL(p);
+    }
+
+    // ---------- grid ----------
+    const gridLayer = L.layerGroup().addTo(map);
+    function drawGrid() {
+        gridLayer.clearLayers();
+        if (!gridOn || preview) return;
+        const b = map.getBounds();
+        const sw = llXY(b.getSouthWest());
+        const ne = llXY(b.getNorthEast());
+        const pxPerMetre = map.getSize().x / Math.max(1e-6, ne[0] - sw[0]);
+        let step = gridSize;
+        while (step * pxPerMetre < 9) step *= step % 5 === 0 || String(step).startsWith('2') ? 2 : 5;
+        const lines = Math.ceil((ne[0] - sw[0]) / step) + Math.ceil((ne[1] - sw[1]) / step);
+        if (lines > 400) return;
+        const style = (major) => ({ pane: 'ms-grid', color: '#ffffff', weight: major ? 1 : 0.6, opacity: major ? 0.35 : 0.18, interactive: false });
+        for (let x = Math.floor(sw[0] / step) * step; x <= ne[0]; x += step) {
+            L.polyline([xyLL([x, sw[1]]), xyLL([x, ne[1]])], style(Math.round(x / step) % 5 === 0)).addTo(gridLayer);
+        }
+        for (let y = Math.floor(sw[1] / step) * step; y <= ne[1]; y += step) {
+            L.polyline([xyLL([sw[0], y]), xyLL([ne[0], y])], style(Math.round(y / step) % 5 === 0)).addTo(gridLayer);
+        }
+    }
+    map.on('moveend zoomend', drawGrid);
+
+    // ---------- tools ----------
+    let drawer = null;
+    let restartDrawing = false;
+    let ignoreStop = false;
+
+    /** Stops the drawing handler on purpose (its "stopped" event then changes nothing). */
+    function cancelDrawer() {
+        if (!drawer) return;
+        const handler = drawer;
+        drawer = null;
+        restartDrawing = false;
+        ignoreStop = true;
+        try { handler.disable(); } finally { ignoreStop = false; }
+    }
+
+    function setTool(next) {
+        if (preview && next !== 'select') setPreview(false);
+        cancelDrawer();
+        if (tool === 'measure' && next !== 'measure') clearMeasure();
+        if (pending) endPrompt();
+        tool = next;
+        qa('[data-ms-tool]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.msTool === tool)));
+        root.dataset.tool = tool;
+        if (GEOM_TOOL[tool]) startDrawing();
+        applySelection();
+        updateHint();
+        if ((tool === 'rotate' || tool === 'scale') && !editable().length) log(`${tool === 'rotate' ? 'ROTATE' : 'SCALE'}: select shapes (Shift+click adds more), then drag the handle or type ${tool === 'rotate' ? 'an angle' : 'a factor'}.`);
+    }
+
+    function lastVertex() {
+        const markers = drawer && drawer._markers;
+        return markers && markers.length ? markers[markers.length - 1].getLatLng() : null;
+    }
+
+    function startDrawing() {
+        const layer = activeLayer();
+        if (!layer) { toast('Add a layer first.'); setTool('select'); return; }
+        if (layer.locked) { toast(`"${layer.name}" is locked. Unlock it in Layers to draw on it.`); tool = 'select'; qa('[data-ms-tool]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.msTool === 'select'))); updateHint(); return; }
+        if (layer.visible === false) change(() => { layer.visible = true; });
+        const geom = GEOM_TOOL[tool];
+        const typeKey = tool === 'label' ? 'label' : currentType(geom, layer.kind);
+        const type = types[typeKey];
+        const shape = { color: type.stroke || type.fill, fillColor: type.fill || '#ccc', weight: 2, opacity: 1, fillOpacity: 0.55 };
+        if (tool === 'area') drawer = new L.Draw.Polygon(map, { shapeOptions: shape, allowIntersection: false, showArea: true, metric: true, showLength: true, guidelineDistance: 12 });
+        else if (tool === 'rect') drawer = new L.Draw.Rectangle(map, { shapeOptions: shape, showArea: true, metric: true });
+        else if (tool === 'line') drawer = new L.Draw.Polyline(map, { shapeOptions: { color: type.stroke, weight: Math.max(2, Math.min(type.weight || 3, 6)), opacity: 0.9 }, metric: true, showLength: true, guidelineDistance: 12 });
+        else drawer = new L.Draw.Marker(map, { icon: CM.pointIcon({ type: typeKey, name: 'Label' }, type, 'is-drawing') });
+        if (drawer.addVertex) {
+            const addVertex = drawer.addVertex.bind(drawer);
+            drawer.rawAddVertex = addVertex;
+            drawer.addVertex = (latlng) => addVertex(place(latlng, lastVertex()));
+        }
+        drawer.enable();
+    }
+
+    function currentType(geom, kind) {
+        const remembered = lastType[kind] && lastType[kind][geom];
+        if (remembered && types[remembered]) return remembered;
+        return typesFor(geom, kind)[0][0];
+    }
+
+    function addFeature(geometry, typeKey, name) {
+        const layer = activeLayer();
+        const feature = { id: uid('f'), type: typeKey, name: name || '', geometry };
+        restartDrawing = !!GEOM_TOOL[tool];
+        change(() => { layer.features.push(feature); });
+        selection = [feature.id];
+        applySelection();
+        renderShape();
+        return feature;
+    }
+
+    map.on(L.Draw.Event.CREATED, (e) => {
+        const layer = activeLayer();
+        if (!layer) return;
+        const geom = GEOM_TOOL[tool] || 'area';
+        const typeKey = tool === 'label' ? 'label' : currentType(geom, layer.kind);
+        let geometry;
+        if (geom === 'point') geometry = { type: 'Point', coordinates: toLngLat(place(e.layer.getLatLng(), null)) };
+        else if (tool === 'rect') {
+            const b = e.layer.getBounds();
+            const a = llXY(place(b.getSouthWest(), null));
+            const c = llXY(place(b.getNorthEast(), null));
+            geometry = { type: 'Polygon', coordinates: [closeRing([[a[0], a[1]], [c[0], a[1]], [c[0], c[1]], [a[0], c[1]]])] };
+        } else geometry = geometryOf(e.layer, geom);
+        addFeature(geometry, typeKey, tool === 'label' ? 'Label' : '');
+        log(`${types[typeKey].label} added.`);
+        if (tool === 'label') { showTab('shape'); setTimeout(() => { const input = q('[data-ms-field="name"]'); if (input) { input.focus(); input.select(); } }, 30); }
+    });
+    // Leaflet.draw stops after each shape: keep the tool going for the next one. Stopped by Esc: back to Select.
+    map.on(L.Draw.Event.DRAWSTOP, () => {
+        if (ignoreStop) return;
+        drawer = null;
+        if (restartDrawing && GEOM_TOOL[tool]) { restartDrawing = false; setTimeout(() => { if (GEOM_TOOL[tool] && !drawer) startDrawing(); }, 0); return; }
+        restartDrawing = false;
+        if (GEOM_TOOL[tool]) setTool('select');
+    });
+
+    function onFeatureClick(feature, layer, e) {
+        if (tool === 'erase') {
+            if (layer.locked) { toast(`"${layer.name}" is locked.`); return; }
+            change(() => { layer.features = layer.features.filter((f) => f.id !== feature.id); });
+            log('Erased 1 shape.');
+            return;
+        }
+        if (GEOM_TOOL[tool] || tool === 'measure') return;
+        const additive = (e && e.originalEvent && (e.originalEvent.shiftKey || e.originalEvent.ctrlKey)) || shiftDown;
+        select(feature.id, layer, additive);
+    }
+    map.on('click', (e) => {
+        if (tool === 'measure') { measureClick(e.latlng); return; }
+        if (['select', 'move', 'rotate', 'scale'].includes(tool) && !boxJustEnded) select(null);
+    });
+
+    function select(id, layer, additive) {
+        if (!id) { if (!selection.length) return; selection = []; basePoint = null; }
+        else if (additive) { selection = selection.includes(id) ? selection.filter((s) => s !== id) : selection.concat(id); }
+        else { if (selection.length !== 1 || selection[0] !== id) basePoint = null; selection = [id]; }
+        if (layer && !additive && layer.id !== activeId) { activeId = layer.id; renderLayers(); }
+        render();
+        renderShape();
+        if (selection.length) showTab('shape');
+    }
+    function selectMany(ids, additive) {
+        selection = additive ? [...new Set(selection.concat(ids))] : ids;
+        basePoint = null;
+        render();
+        renderShape();
+        if (selection.length) showTab('shape');
+        log(`${selection.length} shape${selection.length === 1 ? '' : 's'} selected.`);
+    }
+
+    // ---------- Move tool: drag the selection ----------
+    let moving = null;
+    function onFeatureMouseDown(e, feature, layer) {
+        if (tool !== 'move' || layer.locked || feature.geometry.type === 'Point') return;
+        L.DomEvent.stop(e);
+        if (!selection.includes(feature.id)) { selection = [feature.id]; if (layer.id !== activeId) { activeId = layer.id; renderLayers(); } applySelection(); renderShape(); }
+        map.dragging.disable();
+        moving = { start: e.latlng, originals: editable().map((s) => ({ id: s.feature.id, geometry: clone(s.feature.geometry) })), moved: false };
+    }
+    map.on('mousemove', (e) => {
+        lastMouse = e.latlng;
+        updateReadout(e.latlng);
+        if (tool === 'measure') measureMove(e.latlng);
+        if (!moving) return;
+        let d = [llXY(e.latlng)[0] - llXY(moving.start)[0], llXY(e.latlng)[1] - llXY(moving.start)[1]];
+        if (orthoOn) d = Math.abs(d[0]) >= Math.abs(d[1]) ? [d[0], 0] : [0, d[1]];
+        if (gridOn) d = d.map((v) => Math.round(v / gridSize) * gridSize);
+        moving.moved = true;
+        moving.results = moving.originals.map((o) => ({ id: o.id, geometry: mapCoords(o.geometry, ([x, y]) => [x + d[0], y + d[1]]) }));
+        moving.results.forEach((r) => previewGeometry(r.id, r.geometry));
+        setReadoutExtra(`Move ${fmtLength(Math.hypot(d[0], d[1]))} at ${fmtAngle(Math.atan2(d[1], d[0]) * 180 / Math.PI)}`);
+    });
+    const endMove = () => {
+        if (!moving) return;
+        const done = moving;
+        moving = null;
+        map.dragging.enable();
+        setReadoutExtra('');
+        if (done.moved && done.results) commitResults(done.results, `Moved ${done.results.length} shape${done.results.length === 1 ? '' : 's'}.`);
+    };
+    map.on('mouseup', endMove);
+    document.addEventListener('mouseup', endMove);
+
+    function commitResults(results, message) {
+        change(() => results.forEach((r) => { const found = findFeature(r.id); if (found) found.feature.geometry = r.geometry; }), { keepPanels: true });
+        if (message) log(message);
+    }
+
+    // ---------- box selection: Shift+drag. Left→right picks shapes fully inside, right→left anything touched ----------
+    let box = null;
+    let boxJustEnded = false;
+    const mapEl = map.getContainer();
+    mapEl.addEventListener('mousedown', (e) => {
+        if (!e.shiftKey || e.button !== 0 || preview || !['select', 'move', 'rotate', 'scale'].includes(tool)) return;
+        if (e.target.closest('.leaflet-interactive, .leaflet-marker-icon, .leaflet-control')) return;
+        const rect = mapEl.getBoundingClientRect();
+        box = { x0: e.clientX - rect.left, y0: e.clientY - rect.top, el: document.createElement('div') };
+        box.el.className = 'ms-box';
+        mapEl.appendChild(box.el);
+        map.dragging.disable();
+        e.preventDefault();
+    });
+    document.addEventListener('mousemove', (e) => {
+        if (!box) return;
+        const rect = mapEl.getBoundingClientRect();
+        box.x1 = e.clientX - rect.left;
+        box.y1 = e.clientY - rect.top;
+        const crossing = box.x1 < box.x0;
+        Object.assign(box.el.style, { left: `${Math.min(box.x0, box.x1)}px`, top: `${Math.min(box.y0, box.y1)}px`, width: `${Math.abs(box.x1 - box.x0)}px`, height: `${Math.abs(box.y1 - box.y0)}px` });
+        box.el.classList.toggle('is-crossing', crossing);
+    });
+    document.addEventListener('mouseup', () => {
+        if (!box) return;
+        const done = box;
+        box = null;
+        done.el.remove();
+        map.dragging.enable();
+        if (done.x1 == null || Math.abs(done.x1 - done.x0) < 4) return;
+        const minX = Math.min(done.x0, done.x1); const maxX = Math.max(done.x0, done.x1);
+        const minY = Math.min(done.y0, done.y1); const maxY = Math.max(done.y0, done.y1);
+        const crossing = done.x1 < done.x0;
+        const ids = [];
         index.forEach(({ feature }) => {
-            const g = feature.geometry;
-            if (g.type === 'Point') consider([L.latLng(g.coordinates[1], g.coordinates[0])]);
-            else consider((g.type === 'LineString' ? g.coordinates : g.coordinates[0]).map(([lng, lat]) => L.latLng(lat, lng)));
+            const pts = coordsOf(feature.geometry).map(([lng, lat]) => map.latLngToContainerPoint([lat, lng]));
+            const inside = (p) => p.x >= minX && p.x <= maxX && p.y >= minY && p.y <= maxY;
+            const fx0 = Math.min(...pts.map((p) => p.x)); const fx1 = Math.max(...pts.map((p) => p.x));
+            const fy0 = Math.min(...pts.map((p) => p.y)); const fy1 = Math.max(...pts.map((p) => p.y));
+            const hit = crossing ? (fx0 <= maxX && fx1 >= minX && fy0 <= maxY && fy1 >= minY) : pts.every(inside);
+            if (hit) ids.push(feature.id);
         });
-        return best ? L.latLng(best.lat, best.lng) : (bestEdge || latlng);
+        boxJustEnded = true;
+        setTimeout(() => { boxJustEnded = false; }, 0);
+        selectMany(ids, true);
+    });
+
+    // ---------- rotate / scale handles ----------
+    function showHandles() {
+        const list = editable();
+        if (!list.length) return;
+        const pivot = pivotXY(list);
+        const pivotLL = xyLL(pivot);
+        const b = boundsXY(list);
+        const pivotPx = map.latLngToContainerPoint(pivotLL);
+        const topPx = map.latLngToContainerPoint(xyLL([b[0], b[3]])).y;
+        const rightPx = map.latLngToContainerPoint(xyLL([b[2], b[3]])).x;
+        const handlePx = tool === 'rotate' ? L.point(pivotPx.x, Math.min(topPx, pivotPx.y) - 34) : L.point(Math.max(rightPx, pivotPx.x + 20) + 16, Math.min(topPx, pivotPx.y) - 16);
+        const pivotMarker = L.marker(pivotLL, { pane: 'ms-tools', draggable: true, zIndexOffset: 2000, keyboard: false, title: 'Base point: drag it to turn or scale around another spot',
+            icon: L.divIcon({ className: 'ms-pivot', iconSize: [22, 22], iconAnchor: [11, 11], html: '<span></span>' }) }).addTo(map);
+        pivotMarker.on('dragend', () => { basePoint = place(pivotMarker.getLatLng(), null); applySelection(); log('Base point moved.'); });
+        const handle = L.marker(map.containerPointToLatLng(handlePx), { pane: 'ms-tools', draggable: true, zIndexOffset: 2100, keyboard: false, title: tool === 'rotate' ? 'Drag to rotate (Shift: 15° steps)' : 'Drag to scale',
+            icon: L.divIcon({ className: `ms-handle is-${tool}`, iconSize: [22, 22], iconAnchor: [11, 11], html: '<span></span>' }) }).addTo(map);
+        const guide = L.polyline([pivotLL, handle.getLatLng()], { pane: 'ms-tools', color: '#e0a100', weight: 1.5, dashArray: '4 4', interactive: false }).addTo(map);
+        let start = null;
+        handle.on('dragstart', () => {
+            const h = llXY(handle.getLatLng());
+            start = { angle: angleOf(pivot, h), length: dist(pivot, h), originals: list.map((s) => ({ id: s.feature.id, geometry: clone(s.feature.geometry) })) };
+        });
+        handle.on('drag', () => {
+            if (!start) return;
+            const h = llXY(handle.getLatLng());
+            guide.setLatLngs([pivotLL, handle.getLatLng()]);
+            let fn;
+            if (tool === 'rotate') {
+                let delta = angleOf(pivot, h) - start.angle;
+                if (shiftDown) delta = Math.round(delta / 15) * 15;
+                start.value = delta;
+                fn = rotateFn(delta, pivot);
+                setReadoutExtra(`Rotate ${delta.toFixed(1)}°`);
+            } else {
+                let k = Math.max(0.01, dist(pivot, h) / Math.max(1e-6, start.length));
+                if (shiftDown) k = Math.round(k * 4) / 4 || 0.25;
+                start.value = k;
+                fn = scaleFn(k, pivot);
+                setReadoutExtra(`Scale ×${k.toFixed(3)}`);
+            }
+            start.results = start.originals.map((o) => ({ id: o.id, geometry: mapCoords(o.geometry, fn) }));
+            start.results.forEach((r) => previewGeometry(r.id, r.geometry));
+        });
+        handle.on('dragend', () => {
+            setReadoutExtra('');
+            if (pending) endPrompt();
+            if (start && start.results) commitResults(start.results, tool === 'rotate' ? `Rotated ${start.results.length} shape(s) by ${start.value.toFixed(1)}°.` : `Scaled ${start.results.length} shape(s) ×${start.value.toFixed(3)}.`);
+            start = null;
+        });
+        handles.push(pivotMarker, handle, guide);
+    }
+
+    // ---------- transforms (also used by the command line and the Shape panel) ----------
+    function needSelection(name) {
+        const list = editable();
+        if (!list.length) { log(`${name}: select shapes first (click; Shift+click or Shift+drag for more).`); toast('Select shapes first.'); return null; }
+        return list;
+    }
+    function transform(name, fn, message) {
+        const list = needSelection(name);
+        if (!list) return false;
+        commitResults(list.map((s) => ({ id: s.feature.id, geometry: mapCoords(s.feature.geometry, fn(pivotXY(list))) })), message(list.length));
+        return true;
+    }
+    const rotateBy = (deg) => transform('ROTATE', (p) => rotateFn(deg, p), (n) => `Rotated ${n} shape(s) by ${deg}°.`);
+    const scaleBy = (k) => (k > 0 ? transform('SCALE', (p) => scaleFn(k, p), (n) => `Scaled ${n} shape(s) ×${k}.`) : (log('SCALE: the factor must be above 0.'), false));
+    const mirror = (axis) => transform('MIRROR', (p) => mirrorFn(axis, p), (n) => `Mirrored ${n} shape(s) ${axis === 'v' ? 'left ↔ right' : 'top ↕ bottom'}.`);
+
+    /** A copy of an area (or line) moved outward by d metres (negative = inward), corners kept sharp. */
+    function offsetGeometry(geometry, d) {
+        const line = geometry.type === 'LineString';
+        const pts = line ? geometry.coordinates.map(xy) : openRing(geometry);
+        const n = pts.length;
+        if (n < 2) return null;
+        // Lines: positive = to the left of the drawing direction. Areas: positive = outward, whichever way they were drawn.
+        const ccw = signedArea(pts) > 0;
+        const edges = [];
+        for (let i = 0; i < (line ? n - 1 : n); i++) {
+            const a = pts[i]; const b = pts[(i + 1) % n];
+            const len = dist(a, b) || 1e-9;
+            const left = [-(b[1] - a[1]) / len, (b[0] - a[0]) / len];
+            const [nx, ny] = line || !ccw ? left : [-left[0], -left[1]];
+            edges.push({ a: [a[0] + nx * d, a[1] + ny * d], b: [b[0] + nx * d, b[1] + ny * d] });
+        }
+        const meet = (e1, e2, fallback) => {
+            const d1 = [e1.b[0] - e1.a[0], e1.b[1] - e1.a[1]]; const d2 = [e2.b[0] - e2.a[0], e2.b[1] - e2.a[1]];
+            const cross = d1[0] * d2[1] - d1[1] * d2[0];
+            if (Math.abs(cross) < 1e-9) return e2.a;
+            const t = ((e2.a[0] - e1.a[0]) * d2[1] - (e2.a[1] - e1.a[1]) * d2[0]) / cross;
+            const p = [e1.a[0] + t * d1[0], e1.a[1] + t * d1[1]];
+            const far = dist(p, fallback);
+            const limit = Math.abs(d) * 4;
+            return far > limit ? [fallback[0] + (p[0] - fallback[0]) * limit / far, fallback[1] + (p[1] - fallback[1]) * limit / far] : p;
+        };
+        const out = [];
+        if (line) {
+            out.push(edges[0].a);
+            for (let i = 1; i < edges.length; i++) out.push(meet(edges[i - 1], edges[i], pts[i]));
+            out.push(edges[edges.length - 1].b);
+            return { type: 'LineString', coordinates: out.map(lngLat) };
+        }
+        for (let i = 0; i < n; i++) out.push(meet(edges[(i - 1 + n) % n], edges[i], pts[i]));
+        if (Math.sign(signedArea(out)) !== Math.sign(signedArea(pts)) || Math.abs(signedArea(out)) < 0.01) return null;
+        return { type: 'Polygon', coordinates: [closeRing(out)] };
+    }
+    function offsetBy(d) {
+        const list = needSelection('OFFSET');
+        if (!list) return false;
+        const copies = [];
+        list.forEach(({ feature, layer }) => {
+            if (feature.geometry.type === 'Point') return;
+            const geometry = offsetGeometry(feature.geometry, d);
+            if (geometry) copies.push({ layer, feature: { ...clone(feature), id: uid('f'), geometry } });
+        });
+        if (!copies.length) { log('OFFSET: nothing to offset (points can’t be offset, and an area can’t shrink past nothing).'); return false; }
+        change(() => copies.forEach(({ layer, feature }) => { const target = doc.layers.find((l) => l.id === layer.id); if (target) target.features.push(feature); }));
+        selection = copies.map((c) => c.feature.id);
+        render(); renderShape();
+        log(`Offset ${copies.length} shape(s) by ${d} m.`);
+        return true;
+    }
+
+    /** Turns a rough outline into the smallest true rectangle around it (lined up with one of its edges). */
+    function squareUp() {
+        const list = needSelection('SQUARE');
+        if (!list) return false;
+        const results = [];
+        list.forEach(({ feature }) => {
+            if (feature.geometry.type !== 'Polygon') return;
+            const pts = openRing(feature.geometry);
+            let best = null;
+            pts.forEach((a, i) => {
+                const b = pts[(i + 1) % pts.length];
+                const t = Math.atan2(b[1] - a[1], b[0] - a[0]);
+                const c = Math.cos(-t); const s = Math.sin(-t);
+                const r = pts.map(([x, y]) => [x * c - y * s, x * s + y * c]);
+                const minX = Math.min(...r.map((p) => p[0])); const maxX = Math.max(...r.map((p) => p[0]));
+                const minY = Math.min(...r.map((p) => p[1])); const maxY = Math.max(...r.map((p) => p[1]));
+                const area = (maxX - minX) * (maxY - minY);
+                if (!best || area < best.area) best = { area, t, box: [[minX, minY], [maxX, minY], [maxX, maxY], [minX, maxY]] };
+            });
+            if (!best) return;
+            const c = Math.cos(best.t); const s = Math.sin(best.t);
+            results.push({ id: feature.id, geometry: { type: 'Polygon', coordinates: [closeRing(best.box.map(([x, y]) => [x * c - y * s, x * s + y * c]))] } });
+        });
+        if (!results.length) { log('SQUARE: select areas (buildings, rooms…).'); return false; }
+        commitResults(results, `Squared up ${results.length} area(s).`);
+        return true;
+    }
+
+    /** Rows × columns of copies, spaced in metres (and optionally turned by an angle). */
+    function arrayCopies(rows, cols, rowGap, colGap, angle = 0) {
+        const list = needSelection('ARRAY');
+        if (!list) return false;
+        rows = Math.max(1, Math.round(rows)); cols = Math.max(1, Math.round(cols));
+        if (rows * cols < 2) { log('ARRAY: ask for at least 2 copies in total.'); return false; }
+        if ((rows * cols - 1) * list.length > 500) { log('ARRAY: that would make over 500 copies.'); return false; }
+        const t = angle * Math.PI / 180;
+        const along = [Math.cos(t), Math.sin(t)]; const across = [-Math.sin(t), Math.cos(t)];
+        const copies = [];
+        for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+            if (!r && !c) continue;
+            const dx = along[0] * c * colGap + across[0] * r * rowGap;
+            const dy = along[1] * c * colGap + across[1] * r * rowGap;
+            list.forEach(({ feature, layer }) => copies.push({ layer, feature: { ...clone(feature), id: uid('f'), geometry: mapCoords(feature.geometry, ([x, y]) => [x + dx, y + dy]) } }));
+        }
+        change(() => copies.forEach(({ layer, feature }) => { const target = doc.layers.find((l) => l.id === layer.id); if (target) target.features.push(feature); }));
+        log(`Array: ${rows} × ${cols}, made ${copies.length} cop${copies.length === 1 ? 'y' : 'ies'}.`);
+        return true;
+    }
+
+    function deleteSelected() {
+        const list = editable();
+        if (!list.length) { if (selection.length) toast('Those shapes are on a locked layer.'); return; }
+        const ids = new Set(list.map((s) => s.feature.id));
+        change(() => doc.layers.forEach((layer) => { if (!layer.locked) layer.features = layer.features.filter((f) => !ids.has(f.id)); }));
+        selection = [];
+        render(); renderShape();
+        log(`Erased ${ids.size} shape(s).`);
+    }
+    function pxToMetres(px) {
+        const c = map.getCenter();
+        const moved = map.containerPointToLatLng(map.latLngToContainerPoint(c).add(L.point(px[0], px[1])));
+        const a = llXY(c); const b = llXY(moved);
+        return [b[0] - a[0], b[1] - a[1]];
+    }
+    function duplicateSelected() {
+        const list = selected();
+        if (!list.length) return;
+        const [dx, dy] = pxToMetres([16, 16]);
+        const copies = list.map(({ feature, layer }) => ({ layer, feature: { ...clone(feature), id: uid('f'), geometry: mapCoords(feature.geometry, ([x, y]) => [x + dx, y + dy]) } }));
+        change(() => copies.forEach(({ layer, feature }) => doc.layers.find((l) => l.id === layer.id).features.push(feature)));
+        selection = copies.map((c) => c.feature.id);
+        render(); renderShape();
+        log(`Copied ${copies.length} shape(s).`);
+    }
+    function nudge(px, py) {
+        const list = editable();
+        if (!list.length) return;
+        const [dx, dy] = pxToMetres([px, py]);
+        commitResults(list.map((s) => ({ id: s.feature.id, geometry: mapCoords(s.feature.geometry, ([x, y]) => [x + dx, y + dy]) })));
+    }
+    function copyToClipboard() {
+        const list = selected();
+        if (!list.length) return;
+        clipboard = list.map(({ feature }) => clone(feature));
+        log(`${clipboard.length} shape(s) copied. Ctrl+V pastes them at the pointer.`);
+    }
+    function paste() {
+        const layer = activeLayer();
+        if (!clipboard.length || !layer) return;
+        if (layer.locked) { toast(`"${layer.name}" is locked.`); return; }
+        const b = boundsXY(clipboard.map((feature) => ({ feature })));
+        const target = lastMouse ? llXY(lastMouse) : llXY(map.getCenter());
+        const dx = target[0] - (b[0] + b[2]) / 2; const dy = target[1] - (b[1] + b[3]) / 2;
+        const copies = clipboard.map((feature) => {
+            const t = types[feature.type];
+            const type = t.kind === 'any' || t.kind === layer.kind ? feature.type : currentType(t.geom, layer.kind);
+            return { ...clone(feature), id: uid('f'), type, geometry: mapCoords(feature.geometry, ([x, y]) => [x + dx, y + dy]) };
+        });
+        change(() => { layer.features.push(...copies); });
+        selection = copies.map((c) => c.id);
+        render(); renderShape();
+        log(`Pasted ${copies.length} shape(s) on "${layer.name}".`);
+    }
+    function selectAll() {
+        const layer = activeLayer();
+        if (!layer) return;
+        selectMany(layer.features.map((f) => f.id), false);
+    }
+
+    // ---------- measure (DIST): click points; shows each segment, the total and (3+ points) the area ----------
+    const measureLayer = L.layerGroup().addTo(map);
+    let measurePts = [];
+    let measureDone = false;
+    function clearMeasure() { measureLayer.clearLayers(); measurePts = []; measureDone = false; setReadoutExtra(''); }
+    function drawMeasure(cursor) {
+        measureLayer.clearLayers();
+        const pts = cursor && !measureDone ? measurePts.concat([cursor]) : measurePts;
+        if (!pts.length) return;
+        L.polyline(pts, { pane: 'ms-tools', color: '#00a3c4', weight: 2, dashArray: '6 4', interactive: false }).addTo(measureLayer);
+        if (measureDone && measurePts.length > 2) L.polygon(measurePts, { pane: 'ms-tools', color: '#00a3c4', weight: 0, fillOpacity: 0.12, interactive: false }).addTo(measureLayer);
+        measurePts.forEach((p) => L.circleMarker(p, { pane: 'ms-tools', radius: 3.5, color: '#00a3c4', fillColor: '#fff', fillOpacity: 1, weight: 2, interactive: false }).addTo(measureLayer));
+        let total = 0;
+        for (let i = 1; i < pts.length; i++) {
+            const a = llXY(pts[i - 1]); const b = llXY(pts[i]);
+            const len = dist(a, b);
+            total += len;
+            if (len > 0.01) L.marker(L.latLng((pts[i - 1].lat + pts[i].lat) / 2, (pts[i - 1].lng + pts[i].lng) / 2), { pane: 'ms-tools', interactive: false, icon: L.divIcon({ className: 'ms-measure-tag', html: `<span>${fmtLength(len)} · ${fmtAngle(angleOf(a, b))}</span>`, iconSize: null }) }).addTo(measureLayer);
+        }
+        const area = pts.length > 2 ? Math.abs(signedArea(pts.map(llXY))) : 0;
+        setReadoutExtra(`Distance ${fmtLength(total)}${area ? ` · area ${fmtArea(area)}` : ''}`);
+    }
+    function measureClick(latlng) {
+        if (measureDone) clearMeasure();
+        measurePts.push(place(latlng, measurePts[measurePts.length - 1] || null));
+        drawMeasure();
+    }
+    function measureMove(latlng) { if (measurePts.length && !measureDone) drawMeasure(place(latlng, measurePts[measurePts.length - 1])); }
+    function finishMeasure() { if (measurePts.length) { measureDone = true; drawMeasure(); log(q('[data-ms-readout-extra]').textContent); } }
+
+    // ---------- typed input while drawing: @len<angle, @dx,dy, len (toward the pointer), w,h for rectangles ----------
+    function typedPoint(text) {
+        const prev = lastVertex();
+        if (tool === 'rect') {
+            const m = text.match(/^@?\s*(-?[\d.]+)\s*[,x×]\s*(-?[\d.]+)$/i);
+            if (!m) { log('RECTANG: type width,height in metres, e.g. 20,10 (it starts at the pointer).'); return false; }
+            const w = num(m[1]); const h = num(m[2]);
+            const a = llXY(place(lastMouse || map.getCenter(), null));
+            const ring = [[a[0], a[1]], [a[0] + w, a[1]], [a[0] + w, a[1] + h], [a[0], a[1] + h]];
+            addFeature({ type: 'Polygon', coordinates: [closeRing(signedArea(ring) < 0 ? ring.reverse() : ring)] }, currentType('area', activeLayer().kind));
+            log(`Rectangle ${Math.abs(w)} × ${Math.abs(h)} m added.`);
+            return true;
+        }
+        if (!prev || !drawer || !drawer.rawAddVertex) { log('Click the first point on the map, then type lengths for the next ones.'); return false; }
+        const p = llXY(prev);
+        let next = null;
+        let m = text.match(/^@\s*(-?[\d.]+)\s*<\s*(-?[\d.]+)$/);
+        if (m) { const len = num(m[1]); const t = num(m[2]) * Math.PI / 180; next = [p[0] + len * Math.cos(t), p[1] + len * Math.sin(t)]; }
+        m = !next && text.match(/^@\s*(-?[\d.]+)\s*,\s*(-?[\d.]+)$/);
+        if (m) next = [p[0] + num(m[1]), p[1] + num(m[2])];
+        m = !next && text.match(/^(-?[\d.]+)$/);
+        if (m && lastMouse) {
+            const c = llXY(lastMouse);
+            let t = Math.atan2(c[1] - p[1], c[0] - p[0]);
+            if (orthoOn) t = Math.round(t / (Math.PI / 2)) * (Math.PI / 2);
+            next = [p[0] + num(m[1]) * Math.cos(t), p[1] + num(m[1]) * Math.sin(t)];
+        }
+        if (!next) { log('Type @length<angle (e.g. @12<90), @dx,dy (e.g. @5,0) or just a length toward the pointer.'); return false; }
+        drawer.rawAddVertex(xyLL(next));
+        log(`Point added ${fmtLength(dist(p, next))} at ${fmtAngle(angleOf(p, next))}.`);
+        return true;
     }
 
     // ---------- floors ----------
@@ -415,30 +887,37 @@
         const active = activeLayer();
         if (!preview && active && active.kind === 'interior' && active.floor !== floor) {
             const same = doc.layers.find((l) => l.kind === 'interior' && l.floor === floor && l.building === active.building) || doc.layers.find((l) => l.kind === 'interior' && l.floor === floor);
-            if (same) { activeId = same.id; selectedId = null; renderPanels(); }
+            if (same) { activeId = same.id; selection = []; renderPanels(); }
         }
         render();
     });
 
-    // ---------- readout and hint ----------
+    // ---------- status bar readout and hint ----------
+    function setReadoutExtra(text) { q('[data-ms-readout-extra]').textContent = text; }
     function updateReadout(latlng) {
         const zoom = map.getZoom();
-        const interiorFrom = Math.min(...doc.layers.filter((l) => l.kind === 'interior').map((l) => l.minZoom));
-        const parts = [`Zoom ${zoom % 1 ? zoom.toFixed(1) : zoom}`];
-        if (Number.isFinite(interiorFrom)) parts.push(zoom >= interiorFrom ? 'Indoor floors showing' : `Indoor floors from zoom ${interiorFrom}`);
-        if (latlng) parts.push(`${latlng.lat.toFixed(6)}, ${latlng.lng.toFixed(6)}`);
+        const parts = [`Zoom ${zoom}`];
+        if (latlng) {
+            const p = llXY(latlng);
+            parts.push(`X ${p[0].toFixed(2)}  Y ${p[1].toFixed(2)} m`);
+            const prev = lastVertex();
+            if (prev && GEOM_TOOL[tool]) { const a = llXY(prev); parts.push(`${fmtLength(dist(a, p))} < ${fmtAngle(angleOf(a, p))}`); }
+        }
         q('[data-ms-readout]').textContent = parts.join(' · ');
     }
     map.on('zoomend', () => { render(); });
 
     const HINTS = {
-        select: 'Click a shape to select it, then drag its corner points. Arrow keys nudge it (Shift = farther).',
-        move: 'Drag a shape to move it. Points can be dragged directly.',
-        area: 'Click to add corners. Click the first corner (or press Finish) to close the area. Esc stops.',
-        rect: 'Drag to draw a rectangle. Esc stops.',
-        line: 'Click to add points. Click the last point again (or press Finish) to end the line. Esc stops.',
-        point: 'Click where the point goes. Esc stops.',
+        select: 'Click to select, Shift+click to add, Shift+drag a box (→ inside, ← touching). Drag corners to reshape.',
+        move: 'Drag a shape to move the selection. ORTHO keeps it straight; GRID moves in steps.',
+        rotate: 'Drag the round handle to turn (Shift = 15° steps), or type an angle and press Enter. Drag the cross to move the base point.',
+        scale: 'Drag the square handle to resize, or type a factor (e.g. 2 or 0.5) and press Enter.',
+        area: 'Click corners, or type @length<angle / @dx,dy / a length. Enter or the first corner closes it.',
+        rect: 'Drag a rectangle, or type width,height in metres (e.g. 20,10) to place one at the pointer.',
+        line: 'Click points, or type @length<angle / @dx,dy / a length. Enter finishes.',
+        point: 'Click where the point goes.',
         label: 'Click where the text goes, then type it in Shape.',
+        measure: 'Click points to measure distances and angles. Enter finishes (3+ points also show the area); Esc clears.',
         erase: 'Click shapes to delete them. Undo brings them back.',
     };
     function updateHint() {
@@ -462,6 +941,150 @@
         startDrawing();
     });
 
+    // ---------- toggles: SNAP, ORTHO, GRID ----------
+    function setToggle(name, on) {
+        if (name === 'snap') snapOn = on;
+        if (name === 'ortho') orthoOn = on;
+        if (name === 'grid') { gridOn = on; drawGrid(); }
+        const button = q(`[data-ms-toggle="${name}"]`);
+        if (button) button.setAttribute('aria-pressed', String(on));
+        log(`${name.toUpperCase()} ${on ? 'on' : 'off'}.`);
+    }
+    q('.ms-toggles').addEventListener('click', (e) => { const b = e.target.closest('[data-ms-toggle]'); if (b) setToggle(b.dataset.msToggle, b.getAttribute('aria-pressed') !== 'true'); });
+    q('[data-ms-grid-size]').addEventListener('change', (e) => { gridSize = num(e.target.value) || 1; if (!gridOn) setToggle('grid', true); else drawGrid(); });
+
+    // ---------- command line ----------
+    const cmdInput = q('[data-ms-cmd]');
+    const promptEl = q('[data-ms-prompt]');
+    const suggestEl = q('[data-ms-suggest]');
+    const logEl = q('[data-ms-log]');
+    let pending = null;
+    let lastCommand = null;
+    const history = [];
+    let historyAt = -1;
+    function log(text) { logEl.textContent = text; }
+    function ask(label, def, apply) {
+        pending = { label, def, apply };
+        promptEl.textContent = `${label}${def != null ? ` <${def}>` : ''}:`;
+        cmdInput.focus();
+    }
+    function endPrompt() { pending = null; promptEl.textContent = 'Command:'; }
+
+    const COMMANDS = [
+        ['SELECT', ['V', 'SEL'], 'Select shapes', () => setTool('select')],
+        ['MOVE', ['M'], 'Move the selection', () => setTool('move')],
+        ['ROTATE', ['RO'], 'Rotate the selection (handle, or type an angle)', () => { setTool('rotate'); if (editable().length) ask('ROTATE  Angle in degrees, counter-clockwise', 90, (t) => (num(t) === null ? (log('Type a number of degrees.'), false) : rotateBy(num(t)))); }],
+        ['SCALE', ['SC'], 'Resize the selection (handle, or type a factor)', () => { setTool('scale'); if (editable().length) ask('SCALE  Factor', 2, (t) => (num(t) === null ? (log('Type a factor such as 2 or 0.5.'), false) : scaleBy(num(t)))); }],
+        ['MIRROR', ['MI'], 'Flip the selection', () => { if (needSelection('MIRROR')) ask('MIRROR  [H]orizontal axis (flip up/down) or [V]ertical axis (flip left/right)', 'V', (t) => (/^h/i.test(t) ? mirror('h') : /^v/i.test(t) ? mirror('v') : (log('Type H or V.'), false))); }],
+        ['COPY', ['CO', 'CP'], 'Copy the selection', () => duplicateSelected()],
+        ['ARRAY', ['AR'], 'Rows × columns of copies', () => { if (needSelection('ARRAY')) ask('ARRAY  rows columns row-gap column-gap [angle] (metres)', '1 5 0 5', (t) => { const v = t.split(/[\s,]+/).map(num); if (v.length < 4 || v.slice(0, 4).some((x) => x === null)) { log('Example: 1 5 0 8 makes 5 copies in a row, 8 m apart.'); return false; } return arrayCopies(v[0], v[1], v[2], v[3], v[4] || 0); }); }],
+        ['OFFSET', ['O'], 'Copy outward or inward by a distance', () => { if (needSelection('OFFSET')) ask('OFFSET  Distance in metres (negative = inward)', 1, (t) => (num(t) === null ? (log('Type a distance in metres.'), false) : offsetBy(num(t)))); }],
+        ['SQUARE', ['SQ', 'ORTHOGONALIZE'], 'Make rough outlines true rectangles', () => squareUp()],
+        ['AREA', ['P', 'PG', 'POLYGON'], 'Draw an area', () => setTool('area')],
+        ['RECTANG', ['REC', 'R'], 'Draw a rectangle', () => setTool('rect')],
+        ['LINE', ['L', 'PL', 'PLINE'], 'Draw a line', () => setTool('line')],
+        ['POINT', ['PO', 'K'], 'Place a point', () => setTool('point')],
+        ['TEXT', ['T', 'DT', 'MTEXT'], 'Add a text label', () => setTool('label')],
+        ['DIST', ['DI', 'MEASURE', 'ME'], 'Measure distance, angle and area', () => setTool('measure')],
+        ['ERASE', ['E', 'DEL'], 'Delete the selection (or click shapes)', () => { if (editable().length) deleteSelected(); else setTool('erase'); }],
+        ['ORTHO', ['OR', 'F8'], 'Straight lines at 90° on / off', () => setToggle('ortho', !orthoOn)],
+        ['SNAP', ['SN', 'OSNAP', 'OS', 'F3'], 'Snap to corners and edges on / off', () => setToggle('snap', !snapOn)],
+        ['GRID', ['GR', 'F7'], 'Grid snap on / off', () => setToggle('grid', !gridOn)],
+        ['BASE', ['BP'], 'Reset the base point to the centre of the selection', () => { basePoint = null; applySelection(); log('Base point: centre of the selection.'); }],
+        ['SELECTALL', ['ALL'], 'Select everything on the layer', () => selectAll()],
+        ['ZOOM', ['Z', 'ZE', 'EXTENTS'], 'Zoom to the fence', () => { if (fenceLatLngs) map.fitBounds(L.polygon(fenceLatLngs).getBounds(), { padding: [30, 30] }); }],
+        ['UNDO', ['U'], 'Undo', () => undo()],
+        ['REDO', ['RE'], 'Redo', () => redo()],
+        ['PREVIEW', ['PV'], 'Preview on / off', () => setPreview(!preview)],
+        ['SAVE', ['QSAVE'], 'Save', () => save()],
+        ['HELP', ['?'], 'List the commands', () => { select(null); showTab('shape'); log('Commands are listed in the Shape tab.'); }],
+    ];
+    const findCommand = (word) => { const w = word.toUpperCase(); return COMMANDS.find(([name, aliases]) => name === w || aliases.includes(w)); };
+
+    function execute(raw) {
+        const text = raw.trim();
+        if (text) { history.unshift(text); if (history.length > 50) history.pop(); }
+        historyAt = -1;
+        if (pending) {
+            const current = pending;
+            const value = text || (current.def != null ? String(current.def) : '');
+            if (!value) { endPrompt(); return; }
+            if (current.apply(value) !== false) endPrompt();
+            return;
+        }
+        if (!text) {
+            if (drawer && drawer.completeShape) { drawer.completeShape(); return; }
+            if (tool === 'measure') { finishMeasure(); return; }
+            if (lastCommand) { log(`Repeat ${lastCommand[0]}.`); lastCommand[3](); }
+            return;
+        }
+        if (/^[@\-\d.]/.test(text)) {
+            if (GEOM_TOOL[tool] && tool !== 'point' && tool !== 'label') { typedPoint(text); return; }
+            if (tool === 'rotate' && num(text) !== null) { rotateBy(num(text)); return; }
+            if (tool === 'scale' && num(text) !== null) { scaleBy(num(text)); return; }
+            log('Numbers work while drawing, rotating or scaling.');
+            return;
+        }
+        const command = findCommand(text);
+        if (!command) { log(`Unknown command "${text.toUpperCase()}". Type ? for the list.`); return; }
+        lastCommand = command;
+        log(command[0]);
+        command[3]();
+    }
+
+    function showSuggestions() {
+        const value = cmdInput.value.trim().toUpperCase();
+        if (pending || !value || /^[@\-\d.]/.test(value)) { suggestEl.hidden = true; return; }
+        const matches = COMMANDS.filter(([name, aliases]) => name.startsWith(value) || aliases.some((a) => a.startsWith(value))).slice(0, 7);
+        suggestEl.hidden = !matches.length;
+        suggestEl.innerHTML = matches.map(([name, aliases, help], i) => `<li><button type="button" data-ms-suggestion="${name}" class="${i === 0 ? 'is-first' : ''}"><strong>${name}</strong>${aliases.length ? `<em>${aliases.filter((a) => !a.startsWith('F')).join(', ')}</em>` : ''}<span>${esc(help)}</span></button></li>`).join('');
+    }
+    suggestEl.addEventListener('mousedown', (e) => {
+        const b = e.target.closest('[data-ms-suggestion]');
+        if (!b) return;
+        e.preventDefault();
+        cmdInput.value = '';
+        suggestEl.hidden = true;
+        execute(b.dataset.msSuggestion);
+    });
+    cmdInput.addEventListener('input', showSuggestions);
+    cmdInput.addEventListener('blur', () => setTimeout(() => { suggestEl.hidden = true; }, 120));
+    cmdInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || (e.key === ' ' && !pending)) {
+            e.preventDefault();
+            const value = cmdInput.value;
+            cmdInput.value = '';
+            suggestEl.hidden = true;
+            execute(value);
+            return;
+        }
+        if (e.key === 'Escape') {
+            e.preventDefault();
+            if (cmdInput.value) { cmdInput.value = ''; suggestEl.hidden = true; return; }
+            escape();
+            cmdInput.blur();
+            return;
+        }
+        if (e.key === 'Tab') {
+            const first = suggestEl.querySelector('.is-first');
+            if (first && !suggestEl.hidden) { e.preventDefault(); cmdInput.value = first.dataset.msSuggestion; showSuggestions(); }
+            return;
+        }
+        if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+            if (!history.length) return;
+            e.preventDefault();
+            historyAt = Math.max(-1, Math.min(history.length - 1, historyAt + (e.key === 'ArrowUp' ? 1 : -1)));
+            cmdInput.value = historyAt >= 0 ? history[historyAt] : '';
+        }
+    });
+
+    function escape() {
+        if (pending) { endPrompt(); log('Cancelled.'); return; }
+        if (tool === 'measure' && measurePts.length) { clearMeasure(); return; }
+        if (GEOM_TOOL[tool] || tool === 'measure' || tool === 'erase') { setTool('select'); return; }
+        select(null);
+    }
+
     // ---------- panels ----------
     function showTab(name) {
         qa('[data-ms-tab]').forEach((t) => t.setAttribute('aria-selected', String(t.dataset.msTab === name)));
@@ -484,12 +1107,10 @@
         const pane = q('[data-ms-pane="layers"]');
         const active = activeLayer();
         const rows = doc.layers.slice().reverse().map((layer) => {
-            const meta = layer.kind === 'interior'
-                ? `${esc(layer.building || 'Building')} · Floor ${floorName(layer.floor)}`
-                : 'Outdoor';
+            const meta = layer.kind === 'interior' ? `${esc(layer.building || 'Building')} · Floor ${floorName(layer.floor)}` : 'Outdoor';
             return `<li class="ms-layer${layer.id === activeId ? ' is-active' : ''}${layer.visible === false ? ' is-hidden' : ''}" data-ms-layer="${esc(layer.id)}">
                 <button type="button" class="ms-mini" data-ms-layer-eye title="${layer.visible === false ? 'Show' : 'Hide'}" aria-label="${layer.visible === false ? 'Show' : 'Hide'} ${esc(layer.name)}">${layer.visible === false ? ICON.eyeOff : ICON.eye}</button>
-                <button type="button" class="ms-layer-main" data-ms-layer-pick><span class="ms-layer-kind">${ICON[layer.kind]}</span><span class="ms-layer-text"><strong>${esc(layer.name)}</strong><small>${meta} · zoom ${layer.minZoom}–${layer.maxZoom} · ${layer.features.length} shape${layer.features.length === 1 ? "" : "s"}</small></span></button>
+                <button type="button" class="ms-layer-main" data-ms-layer-pick><span class="ms-layer-kind">${ICON[layer.kind]}</span><span class="ms-layer-text"><strong>${esc(layer.name)}</strong><small>${meta} · zoom ${layer.minZoom}–${layer.maxZoom} · ${layer.features.length} shape${layer.features.length === 1 ? '' : 's'}</small></span></button>
                 <button type="button" class="ms-mini" data-ms-layer-lock title="${layer.locked ? 'Unlock' : 'Lock'}" aria-label="${layer.locked ? 'Unlock' : 'Lock'} ${esc(layer.name)}" aria-pressed="${!!layer.locked}">${layer.locked ? ICON.lock : ICON.unlock}</button>
             </li>`;
         }).join('');
@@ -540,7 +1161,7 @@
             if (e.target.closest('[data-ms-layer-lock]')) { change(() => { layer.locked = !layer.locked; }); return; }
             if (e.target.closest('[data-ms-layer-pick]')) {
                 activeId = layer.id;
-                selectedId = null;
+                selection = [];
                 if (layer.kind === 'interior') floor = layer.floor;
                 render();
                 renderPanels();
@@ -554,7 +1175,7 @@
         if (e.target.closest('[data-ms-layer-down]') && i > 0) change(() => { doc.layers.splice(i, 1); doc.layers.splice(i - 1, 0, active); });
         if (e.target.closest('[data-ms-layer-zoomhere]')) change(() => { active.minZoom = Math.max(cfg.zoom.min, Math.floor(map.getZoom())); active.maxZoom = Math.max(active.maxZoom, active.minZoom); });
         if (e.target.closest('[data-ms-layer-copy]')) {
-            const copy = JSON.parse(JSON.stringify(active));
+            const copy = clone(active);
             copy.id = uid('l');
             copy.features.forEach((f) => { f.id = uid('f'); });
             if (copy.kind === 'interior') { copy.floor = Math.min(60, active.floor + 1); copy.name = `${active.building || 'Building'} · Floor ${floorName(copy.floor)}`; } else copy.name = `${active.name} copy`;
@@ -563,7 +1184,7 @@
         }
         if (e.target.closest('[data-ms-layer-delete]')) {
             if (active.features.length && !confirm(`Delete "${active.name}" and its ${active.features.length} shape(s)? You can undo this.`)) return;
-            change(() => { doc.layers.splice(i, 1); activeId = doc.layers.length ? doc.layers[Math.max(0, i - 1)].id : null; selectedId = null; });
+            change(() => { doc.layers.splice(i, 1); activeId = doc.layers.length ? doc.layers[Math.max(0, i - 1)].id : null; selection = []; });
         }
     });
     layersPane.addEventListener('change', (e) => {
@@ -594,35 +1215,78 @@
         const layer = kind === 'interior'
             ? { id: uid('l'), name: `${building || 'Building'} · Floor ${floorName(floors.length ? Math.max(...floors) + 1 : 1)}`, kind, building, floor: floors.length ? Math.max(...floors) + 1 : 1, minZoom: 19, maxZoom: cfg.zoom.max, visible: true, locked: false, opacity: 1, features: [] }
             : { id: uid('l'), name: 'Outdoor layer', kind, building: '', floor: 0, minZoom: 15, maxZoom: cfg.zoom.max, visible: true, locked: false, opacity: 1, features: [] };
-        change(() => { doc.layers.push(layer); activeId = layer.id; selectedId = null; if (kind === 'interior') floor = layer.floor; });
+        change(() => { doc.layers.push(layer); activeId = layer.id; selection = []; if (kind === 'interior') floor = layer.floor; });
         if (kind === 'interior' && map.getZoom() < layer.minZoom) toast(`Indoor floors show from zoom ${layer.minZoom}. While this layer is picked it always shows, so you can draw at any zoom.`);
     }
 
-    function measure(feature) {
+    function measureFeature(feature) {
         const g = feature.geometry;
-        if (g.type === 'Point') return `${g.coordinates[1].toFixed(7)}, ${g.coordinates[0].toFixed(7)}`;
-        const latlngs = (g.type === 'LineString' ? g.coordinates : g.coordinates[0]).map(([lng, lat]) => L.latLng(lat, lng));
+        if (g.type === 'Point') return '';
+        const pts = coordsOf(g).map(xy);
         let length = 0;
-        for (let i = 1; i < latlngs.length; i++) length += latlngs[i - 1].distanceTo(latlngs[i]);
-        if (g.type === 'LineString') return `Length ${fmtLength(length)} · ${latlngs.length} points`;
-        const area = L.GeometryUtil && L.GeometryUtil.geodesicArea ? L.GeometryUtil.geodesicArea(latlngs.slice(0, -1)) : 0;
-        return `Area ${fmtArea(area)} · edge ${fmtLength(length)} · ${latlngs.length - 1} corners`;
+        for (let i = 1; i < pts.length; i++) length += dist(pts[i - 1], pts[i]);
+        if (g.type === 'LineString') return `Length ${fmtLength(length)} · ${pts.length} points`;
+        return `Area ${fmtArea(Math.abs(signedArea(pts.slice(0, -1))))} · perimeter ${fmtLength(length)} · ${pts.length - 1} corners`;
+    }
+
+    function transformPanel(list) {
+        const hasPaths = list.some(({ feature }) => feature.geometry.type !== 'Point');
+        const hasAreas = list.some(({ feature }) => feature.geometry.type === 'Polygon');
+        return `
+            <details class="ms-xform" open>
+                <summary>Transform <small>${basePoint ? 'around the base point' : 'around the centre'}</small></summary>
+                <div class="ms-xrow"><label>Rotate<input type="number" step="any" value="90" data-ms-x="angle"><i>°</i></label><button type="button" class="ms-btn" data-ms-xdo="rotate">Rotate</button><button type="button" class="ms-btn" data-ms-xdo="rot-left" title="90° counter-clockwise">⟲ 90</button><button type="button" class="ms-btn" data-ms-xdo="rot-right" title="90° clockwise">⟳ 90</button></div>
+                <div class="ms-xrow"><label>Scale<input type="number" step="any" min="0.01" value="2" data-ms-x="factor"><i>×</i></label><button type="button" class="ms-btn" data-ms-xdo="scale">Scale</button></div>
+                <div class="ms-xrow"><span class="ms-xlabel">Mirror</span><button type="button" class="ms-btn" data-ms-xdo="mirror-v" title="Flip left ↔ right">↔ Flip</button><button type="button" class="ms-btn" data-ms-xdo="mirror-h" title="Flip top ↕ bottom">↕ Flip</button></div>
+                ${hasPaths ? '<div class="ms-xrow"><label>Offset<input type="number" step="any" value="1" data-ms-x="offset"><i>m</i></label><button type="button" class="ms-btn" data-ms-xdo="offset" title="A copy moved outward (negative: inward), e.g. wall thickness or a sidewalk">Offset copy</button></div>' : ''}
+                ${hasAreas ? '<div class="ms-xrow"><span class="ms-xlabel">Shape</span><button type="button" class="ms-btn" data-ms-xdo="square" title="Make rough outlines true rectangles">Square up</button></div>' : ''}
+                <div class="ms-xarray">
+                    <span class="ms-xlabel">Array</span>
+                    <label>Rows<input type="number" min="1" max="50" value="1" data-ms-x="rows"></label>
+                    <label>Cols<input type="number" min="1" max="50" value="4" data-ms-x="cols"></label>
+                    <label>Row gap<input type="number" step="any" value="0" data-ms-x="rowGap"></label>
+                    <label>Col gap<input type="number" step="any" value="5" data-ms-x="colGap"></label>
+                    <label>Angle<input type="number" step="any" value="0" data-ms-x="arrayAngle"></label>
+                    <button type="button" class="ms-btn" data-ms-xdo="array">Make copies</button>
+                </div>
+                ${basePoint ? '<button type="button" class="ms-link" data-ms-xdo="base-reset">Turn around the centre again</button>' : '<p class="ms-note">Tip: in Rotate or Scale, drag the cross to set a base point (it snaps to corners).</p>'}
+            </details>`;
     }
 
     function renderShape() {
         const pane = q('[data-ms-pane="shape"]');
-        const found = selectedId ? findFeature(selectedId) : null;
-        if (!found) {
-            pane.innerHTML = `<div class="ms-empty-state"><strong>No shape selected</strong><span>Pick a shape with the Select tool (V) to change its type, name and colour.</span></div>
-                <h4>Shortcuts</h4>
-                <dl class="ms-keys"><dt>V M P R L K T E</dt><dd>Tools</dd><dt>S</dt><dd>Snap on / off</dd><dt>Enter</dt><dd>Finish the shape</dd><dt>Esc</dt><dd>Stop drawing / deselect</dd><dt>Delete</dt><dd>Delete the selected shape</dd><dt>Ctrl+D</dt><dd>Duplicate it</dd><dt>Arrows</dt><dd>Nudge it (Shift = 10×)</dd><dt>Ctrl+Z / Ctrl+Y</dt><dd>Undo / redo</dd><dt>Ctrl+S</dt><dd>Save</dd></dl>`;
+        const list = selected();
+        if (!list.length) {
+            pane.innerHTML = `<div class="ms-empty-state"><strong>No shape selected</strong><span>Click a shape, Shift+click or Shift+drag a box for several. Then transform them here or with commands.</span></div>
+                <h4>Commands</h4>
+                <dl class="ms-keys">${COMMANDS.filter(([n]) => n !== 'HELP').map(([name, aliases, help]) => `<dt>${name}${aliases.length ? ` <em>${aliases.filter((a) => !a.startsWith('F') && a.length <= 3).join(' ')}</em>` : ''}</dt><dd>${esc(help)}</dd>`).join('')}</dl>
+                <h4>Typing while drawing</h4>
+                <dl class="ms-keys"><dt>@12&lt;90</dt><dd>Next point 12 m away at 90° (north)</dd><dt>@5,3</dt><dd>5 m east, 3 m north</dd><dt>8</dt><dd>8 m toward the pointer</dd><dt>20,10</dt><dd>Rectangle tool: 20 × 10 m at the pointer</dd></dl>
+                <h4>Keys</h4>
+                <dl class="ms-keys"><dt>F3 F8 F7</dt><dd>Snap, Ortho, Grid</dd><dt>Enter / Space</dt><dd>Run, finish, or repeat the last command</dd><dt>Esc</dt><dd>Cancel</dd><dt>Delete</dt><dd>Erase the selection</dd><dt>Ctrl+C / V / D / A</dt><dd>Copy, paste, duplicate, select all</dd><dt>Arrows</dt><dd>Nudge (Shift = 10×)</dd><dt>Ctrl+Z / Y / S</dt><dd>Undo, redo, save</dd></dl>`;
             return;
         }
-        const { feature, layer } = found;
+        if (list.length > 1) {
+            const locked = list.length - editable().length;
+            pane.innerHTML = `
+                <div class="ms-form">
+                    <h4>${list.length} shapes selected${locked ? ` <small>· ${locked} on locked layers</small>` : ''}</h4>
+                    <p class="ms-measure">${esc(selectionSummary(list))}</p>
+                    <div class="ms-buttons">
+                        <button type="button" class="ms-btn" data-ms-shape-copy title="Ctrl+D">Duplicate</button>
+                        <button type="button" class="ms-btn" data-ms-shape-clear>Deselect</button>
+                        <button type="button" class="ms-btn is-danger" data-ms-shape-delete>Delete</button>
+                    </div>
+                </div>
+                ${transformPanel(list)}`;
+            return;
+        }
+        const { feature, layer } = list[0];
         const type = types[feature.type];
         const options = typesFor(type.geom, layer.kind).map(([key, t]) => `<option value="${key}"${key === feature.type ? ' selected' : ''}>${esc(t.label)}</option>`).join('');
         const style = feature.style || {};
         const colorField = (key, label, fallback) => `<label class="ms-color">${label}<input type="color" value="${style[key] || fallback || '#999999'}" data-ms-sf="${key}"></label>`;
+        const point = feature.geometry.type === 'Point' ? feature.geometry.coordinates : null;
         pane.innerHTML = `
             <div class="ms-form">
                 <h4>${esc(type.label)} <small>on ${esc(layer.name)}${layer.locked ? ' · locked' : ''}</small></h4>
@@ -634,7 +1298,7 @@
                 </div>
                 <label>Strength <output>${Math.round((style.opacity != null ? style.opacity : 1) * 100)}%</output><input type="range" min="0.05" max="1" step="0.05" value="${style.opacity != null ? style.opacity : 1}" data-ms-sf="opacity"></label>
                 ${feature.style ? '<button type="button" class="ms-link" data-ms-shape-reset>Use the type’s colours</button>' : ''}
-                <p class="ms-measure">${esc(measure(feature))}</p>
+                ${point ? `<div class="ms-row"><label>Latitude<input type="number" step="any" value="${point[1]}" data-ms-sf="lat"></label><label>Longitude<input type="number" step="any" value="${point[0]}" data-ms-sf="lng"></label></div>` : `<p class="ms-measure">${esc(measureFeature(feature))}</p>`}
                 <label>Layer<select data-ms-sf="layer">${doc.layers.map((l) => `<option value="${esc(l.id)}"${l.id === layer.id ? ' selected' : ''}>${esc(l.name)}</option>`).join('')}</select></label>
                 <div class="ms-buttons">
                     <button type="button" class="ms-btn" data-ms-shape-copy title="Ctrl+D">Duplicate</button>
@@ -642,13 +1306,24 @@
                     <button type="button" class="ms-btn" data-ms-shape-back>To back</button>
                     <button type="button" class="ms-btn is-danger" data-ms-shape-delete title="Delete">Delete</button>
                 </div>
-            </div>`;
+            </div>
+            ${transformPanel(list)}`;
+    }
+    function selectionSummary(list) {
+        let area = 0; let length = 0;
+        list.forEach(({ feature }) => {
+            const g = feature.geometry;
+            if (g.type === 'Polygon') area += Math.abs(signedArea(openRing(g)));
+            if (g.type === 'LineString') { const pts = g.coordinates.map(xy); for (let i = 1; i < pts.length; i++) length += dist(pts[i - 1], pts[i]); }
+        });
+        const b = boundsXY(list);
+        return `${area ? `Areas ${fmtArea(area)} · ` : ''}${length ? `Lines ${fmtLength(length)} · ` : ''}Spans ${fmtLength(b[2] - b[0])} × ${fmtLength(b[3] - b[1])}`;
     }
 
     const shapePane = q('[data-ms-pane="shape"]');
     shapePane.addEventListener('change', (e) => {
         const key = e.target.dataset.msSf;
-        const found = selectedId && findFeature(selectedId);
+        const found = selection.length === 1 && findFeature(selection[0]);
         if (!key || !found) return;
         const { feature, layer } = found;
         const value = e.target.value;
@@ -666,56 +1341,43 @@
         }
         if (layer.locked) { toast(`"${layer.name}" is locked.`); renderShape(); return; }
         change(() => {
-            if (key === 'type') { feature.type = value; lastType[layer.kind] && (lastType[layer.kind][types[value].geom] = value); }
+            if (key === 'type') { feature.type = value; if (lastType[layer.kind]) lastType[layer.kind][types[value].geom] = value; }
             if (key === 'name') feature.name = value.trim().slice(0, 80);
             if (key === 'fill' || key === 'stroke') feature.style = { ...(feature.style || {}), [key]: value };
             if (key === 'opacity') feature.style = { ...(feature.style || {}), opacity: Math.max(0.05, Math.min(1, parseFloat(value) || 1)) };
+            if ((key === 'lat' || key === 'lng') && num(value) !== null) feature.geometry.coordinates[key === 'lat' ? 1 : 0] = round(num(value));
         }, { keepPanels: key !== 'type' });
     });
     shapePane.addEventListener('input', (e) => {
         if (e.target.dataset.msSf === 'opacity') { const out = e.target.closest('label').querySelector('output'); if (out) out.textContent = `${Math.round(e.target.value * 100)}%`; }
     });
     shapePane.addEventListener('click', (e) => {
-        const found = selectedId && findFeature(selectedId);
+        const x = (name) => num((shapePane.querySelector(`[data-ms-x="${name}"]`) || {}).value);
+        const action = e.target.closest('[data-ms-xdo]');
+        if (action) {
+            const what = action.dataset.msXdo;
+            if (what === 'rotate' && x('angle') !== null) rotateBy(x('angle'));
+            if (what === 'rot-left') rotateBy(90);
+            if (what === 'rot-right') rotateBy(-90);
+            if (what === 'scale' && x('factor') !== null) scaleBy(x('factor'));
+            if (what === 'mirror-v') mirror('v');
+            if (what === 'mirror-h') mirror('h');
+            if (what === 'offset' && x('offset') !== null) offsetBy(x('offset'));
+            if (what === 'square') squareUp();
+            if (what === 'array') arrayCopies(x('rows') || 1, x('cols') || 1, x('rowGap') || 0, x('colGap') || 0, x('arrayAngle') || 0);
+            if (what === 'base-reset') { basePoint = null; applySelection(); renderShape(); }
+            return;
+        }
+        if (e.target.closest('[data-ms-shape-delete]')) { deleteSelected(); return; }
+        if (e.target.closest('[data-ms-shape-copy]')) { duplicateSelected(); return; }
+        if (e.target.closest('[data-ms-shape-clear]')) { select(null); return; }
+        const found = selection.length === 1 && findFeature(selection[0]);
         if (!found) return;
         const { feature, layer } = found;
-        if (e.target.closest('[data-ms-shape-delete]')) deleteSelected();
-        if (e.target.closest('[data-ms-shape-copy]')) duplicateSelected();
         if (e.target.closest('[data-ms-shape-reset]')) change(() => { delete feature.style; });
         if (e.target.closest('[data-ms-shape-front]')) change(() => { layer.features = layer.features.filter((f) => f !== feature).concat(feature); }, { keepPanels: true });
         if (e.target.closest('[data-ms-shape-back]')) change(() => { layer.features = [feature].concat(layer.features.filter((f) => f !== feature)); }, { keepPanels: true });
     });
-
-    function deleteSelected() {
-        const found = selectedId && findFeature(selectedId);
-        if (!found) return;
-        if (found.layer.locked) { toast(`"${found.layer.name}" is locked.`); return; }
-        change(() => { found.layer.features = found.layer.features.filter((f) => f.id !== selectedId); });
-        selectedId = null;
-        renderShape();
-    }
-    function offsetBy(px) {
-        const center = map.getCenter();
-        const moved = map.containerPointToLatLng(map.latLngToContainerPoint(center).add(L.point(px[0], px[1])));
-        return [moved.lat - center.lat, moved.lng - center.lng];
-    }
-    function duplicateSelected() {
-        const found = selectedId && findFeature(selectedId);
-        if (!found) return;
-        const [dLat, dLng] = offsetBy([16, 16]);
-        const copy = { ...JSON.parse(JSON.stringify(found.feature)), id: uid('f') };
-        copy.geometry = shift(copy.geometry, dLat, dLng);
-        change(() => { found.layer.features.push(copy); });
-        selectedId = copy.id;
-        applySelection();
-        renderShape();
-    }
-    function nudge(dx, dy) {
-        const found = selectedId && findFeature(selectedId);
-        if (!found || found.layer.locked) return;
-        const [dLat, dLng] = offsetBy([dx, dy]);
-        change(() => { found.feature.geometry = shift(found.feature.geometry, dLat, dLng); }, { keepPanels: true });
-    }
 
     // ---------- "Start from": fence, Occupancy buildings, OpenStreetMap ----------
     function renderStart() {
@@ -738,12 +1400,12 @@
         const target = activeLayer();
         const ring = (coords) => { const r = coords.map(([lng, lat]) => [round(lng), round(lat)]); if (r.length && (r[0][0] !== r[r.length - 1][0] || r[0][1] !== r[r.length - 1][1])) r.push(r[0].slice()); return r; };
         if (what === 'floor') {
-            const found = selectedId && findFeature(selectedId);
+            const found = primary();
             if (!found || found.feature.geometry.type !== 'Polygon') { toast('Select a building (or any area) first.'); return; }
             const name = found.feature.name || 'Building';
             const layer = { id: uid('l'), name: `${name} · Floor 1`, kind: 'interior', building: name, floor: 1, minZoom: 19, maxZoom: cfg.zoom.max, visible: true, locked: false, opacity: 1,
-                features: [{ id: uid('f'), type: 'hallway', name: '', geometry: JSON.parse(JSON.stringify(found.feature.geometry)) }, { id: uid('f'), type: 'wall', name: '', geometry: { type: 'LineString', coordinates: found.feature.geometry.coordinates[0].slice() } }] };
-            change(() => { doc.layers.push(layer); activeId = layer.id; selectedId = null; floor = 1; });
+                features: [{ id: uid('f'), type: 'hallway', name: '', geometry: clone(found.feature.geometry) }, { id: uid('f'), type: 'wall', name: '', geometry: { type: 'LineString', coordinates: found.feature.geometry.coordinates[0].slice() } }] };
+            change(() => { doc.layers.push(layer); activeId = layer.id; selection = []; floor = 1; });
             map.fitBounds(L.polygon(found.feature.geometry.coordinates[0].map(([lng, lat]) => [lat, lng])).getBounds(), { padding: [60, 60], maxZoom: 21 });
             toast(`Made "${layer.name}". Draw rooms inside it.`);
             return;
@@ -776,17 +1438,20 @@
         q('[data-ms-preview]').setAttribute('aria-pressed', String(on));
         if (on) {
             cancelDrawer();
+            clearMeasure();
             tool = 'select';
             qa('[data-ms-tool]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.msTool === 'select')));
-            selectedId = null;
+            selection = [];
+            stopEditing();
             drawn.clearLayers();
             index.clear();
-            previewView = CM.render(map, JSON.parse(JSON.stringify(doc)), types, { floorControl: true, floorPosition: 'topleft' });
+            previewView = CM.render(map, clone(doc), types, { floorControl: true, floorPosition: 'topleft' });
             q('[data-ms-floorbar]').hidden = true;
         } else {
             if (previewView) { previewView.remove(); previewView = null; }
             render();
         }
+        drawGrid();
         renderShape();
         updateHint();
     }
@@ -817,7 +1482,7 @@
         try { data = JSON.parse(await file.text()); } catch (_) { toast('That file is not valid JSON / GeoJSON.'); return; }
         if (data && data.mapStudio && Array.isArray(data.mapStudio.layers)) {
             if (!confirm('This is a Map Studio export. Replace the whole map with it? You can undo this.')) return;
-            change(() => { doc = JSON.parse(JSON.stringify(data.mapStudio)); activeId = doc.layers.length ? doc.layers[doc.layers.length - 1].id : null; selectedId = null; });
+            change(() => { doc = clone(data.mapStudio); activeId = doc.layers.length ? doc.layers[doc.layers.length - 1].id : null; selection = []; });
             toast('Map imported. Save to keep it.');
             return;
         }
@@ -868,6 +1533,7 @@
             setDirty(false);
             q('[data-ms-status]').textContent = `Saved ${result.savedAt}`;
             toast('Map saved.');
+            log('Saved.');
         } catch (error) {
             q('[data-ms-status]').textContent = 'Not saved';
             toast(error.message);
@@ -882,8 +1548,12 @@
     q('.ms-tools').addEventListener('click', (e) => {
         const button = e.target.closest('button');
         if (!button) return;
-        if (button.dataset.msTool) setTool(button.dataset.msTool);
-        if (button.hasAttribute('data-ms-snap')) { snapOn = !snapOn; button.setAttribute('aria-pressed', String(snapOn)); toast(snapOn ? 'Snap on: new corners stick to the fence and other shapes.' : 'Snap off.'); }
+        if (button.dataset.msTool) {
+            // Rotate and Scale go through their commands, so they also ask for a typed angle / factor.
+            if (button.dataset.msTool === 'rotate' || button.dataset.msTool === 'scale') execute(button.dataset.msTool.toUpperCase());
+            else setTool(button.dataset.msTool);
+            return;
+        }
         if (button.hasAttribute('data-ms-fill-fence')) q('[data-ms-start="fence"]').click();
         if (button.hasAttribute('data-ms-fit') && fenceLatLngs) map.fitBounds(L.polygon(fenceLatLngs).getBounds(), { padding: [30, 30] });
     });
@@ -893,28 +1563,40 @@
     q('[data-ms-base-fade]').addEventListener('input', (e) => { baseFade = parseFloat(e.target.value); if (bases[base]) bases[base].setOpacity(baseFade); });
     q('[data-ms-mask]').addEventListener('change', (e) => { if (mask) { if (e.target.checked) mask.addTo(map); else mask.remove(); } });
 
+    window.addEventListener('keyup', (e) => { if (e.key === 'Shift') shiftDown = false; });
+    window.addEventListener('blur', () => { shiftDown = false; });
     document.addEventListener('keydown', (e) => {
+        if (e.key === 'Shift') shiftDown = true;
+        if (e.target === cmdInput) return;
         const typing = e.target.closest && e.target.closest('input, select, textarea, [contenteditable]');
         const ctrl = e.ctrlKey || e.metaKey;
-        if (ctrl && e.key.toLowerCase() === 's') { e.preventDefault(); save(); return; }
+        const key = e.key.toLowerCase();
+        if (ctrl && key === 's') { e.preventDefault(); save(); return; }
         if (typing) return;
-        if (ctrl && e.key.toLowerCase() === 'z' && !e.shiftKey) { e.preventDefault(); undo(); return; }
-        if (ctrl && (e.key.toLowerCase() === 'y' || (e.key.toLowerCase() === 'z' && e.shiftKey))) { e.preventDefault(); redo(); return; }
-        if (ctrl && e.key.toLowerCase() === 'd') { e.preventDefault(); duplicateSelected(); return; }
+        if (e.key === 'F3' || e.key === 'F7' || e.key === 'F8') { e.preventDefault(); setToggle({ F3: 'snap', F7: 'grid', F8: 'ortho' }[e.key], !{ F3: snapOn, F7: gridOn, F8: orthoOn }[e.key]); return; }
+        if (ctrl && key === 'z' && !e.shiftKey) { e.preventDefault(); undo(); return; }
+        if (ctrl && (key === 'y' || (key === 'z' && e.shiftKey))) { e.preventDefault(); redo(); return; }
+        if (ctrl && key === 'd') { e.preventDefault(); duplicateSelected(); return; }
+        if (ctrl && key === 'c') { if (selection.length) { e.preventDefault(); copyToClipboard(); } return; }
+        if (ctrl && key === 'v') { if (clipboard.length) { e.preventDefault(); paste(); } return; }
+        if (ctrl && key === 'a') { e.preventDefault(); selectAll(); return; }
         if (ctrl || e.altKey) return;
-        if (e.key === 'Escape') { if (GEOM_TOOL[tool]) setTool('select'); else select(null); return; }
-        if (e.key === 'Enter' && drawer && drawer.completeShape) { e.preventDefault(); drawer.completeShape(); return; }
-        if ((e.key === 'Delete' || e.key === 'Backspace') && selectedId) { e.preventDefault(); deleteSelected(); return; }
-        if (e.key.startsWith('Arrow') && selectedId) {
+        if (e.key === 'Escape') { escape(); return; }
+        if ((e.key === 'Enter' || e.key === ' ') && !e.target.closest('button, a, summary, label')) { e.preventDefault(); execute(''); return; }
+        if ((e.key === 'Delete' || e.key === 'Backspace') && selection.length) { e.preventDefault(); deleteSelected(); return; }
+        if (e.key.startsWith('Arrow') && selection.length) {
             e.preventDefault();
             const step = e.shiftKey ? 10 : 1;
             nudge(e.key === 'ArrowLeft' ? -step : e.key === 'ArrowRight' ? step : 0, e.key === 'ArrowUp' ? -step : e.key === 'ArrowDown' ? step : 0);
             return;
         }
-        const keys = { v: 'select', m: 'move', p: 'area', r: 'rect', l: 'line', k: 'point', t: 'label', e: 'erase' };
-        const key = e.key.toLowerCase();
-        if (keys[key]) { setTool(keys[key]); return; }
-        if (key === 's') q('[data-ms-snap]').click();
+        // Anything else typed goes to the command line, AutoCAD style.
+        if (e.key.length === 1 && /[\w@<.,\-?]/.test(e.key)) {
+            e.preventDefault();
+            cmdInput.focus();
+            cmdInput.value += e.key;
+            showSuggestions();
+        }
     });
 
     // ---------- start ----------
@@ -928,6 +1610,7 @@
     renderPanels();
     updateUndo();
     setTool('select');
+    log('Type a command (e.g. REC, L, RO, SC, AR, O, DI) or ? for the list.');
 
     // An unsaved draft from this browser, newer than the saved map: offer it back.
     try {
