@@ -7637,6 +7637,12 @@ body.is-app .concern-icon-btn, body.is-app button.concern-icon-btn { width: 36px
 .ms-keys dt em { color: var(--accent); font: 600 10.5px/1 ui-monospace, SFMono-Regular, Consolas, monospace; font-style: normal; }
 .ms-pane h4 + .ms-keys { margin-bottom: 12px; }
 @media (max-width: 640px) { .ms-cmd-log { display: none; } .ms-readouts { margin-left: 0; } }
+/* ===== Map Manager: drag a place type onto the map ===== */
+button.safety-type[data-place-type] { cursor: grab; touch-action: none; user-select: none; }
+body.is-place-dragging, body.is-place-dragging * { cursor: grabbing !important; user-select: none; }
+.place-drag-ghost { opacity: .95; filter: drop-shadow(0 8px 10px rgba(0, 0, 0, .35)); transition: opacity .12s ease; }
+.place-drag-ghost.is-off-map { opacity: .55; }
+.leaflet-container.is-drop-target { box-shadow: inset 0 0 0 3px var(--accent); }
 /* ---------- Anti-flash guard: keep at the very end of the file ---------- */
 :root { --cp-icon: auto; }
 body { opacity: 1; animation: none; }
