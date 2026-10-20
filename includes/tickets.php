@@ -147,3 +147,34 @@ function ticket_waiting_count(mysqli $conn): int
     $stmt->close();
     return $count;
 }
+
+/** Icons for the offices (line icons, 24×24). */
+const TICKET_TEAM_ICONS = [
+    'admin' => '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M15 9h3M15 13h3M6 16a3 3 0 0 1 6 0"/>',
+    'security' => '<path d="M12 22s8-4 8-11V5l-8-3-8 3v6c0 7 8 11 8 11Z"/>',
+    'drrm' => '<path d="M12 4 21 20H3L12 4Zm0 6v4.5m0 2.5v.5"/>',
+];
+
+/** "45 min", "3 h", "2 d" for a number of minutes (null → "—"). */
+function ticket_duration_text(?float $minutes): string
+{
+    if ($minutes === null) return '—';
+    if ($minutes < 60) return max(1, (int) round($minutes)) . ' min';
+    if ($minutes < 48 * 60) return round($minutes / 60, $minutes < 600 ? 1 : 0) . ' h';
+    return round($minutes / 1440) . ' d';
+}
+
+/** Numbers for an office's inbox header: resolved this week, average first reply (30 days), longest wait. */
+function ticket_office_stats(mysqli $conn, string $team): array
+{
+    $stmt = $conn->prepare("SELECT
+        (SELECT COUNT(*) FROM support_tickets WHERE team = ? AND status = 'resolved' AND resolved_at > NOW() - INTERVAL 7 DAY) AS resolved_week,
+        (SELECT AVG(TIMESTAMPDIFF(MINUTE, t.created_at, (SELECT MIN(r.created_at) FROM support_ticket_replies r WHERE r.ticket_id = t.id AND r.author_type = 'staff')))
+            FROM support_tickets t WHERE t.team = ? AND t.created_at > NOW() - INTERVAL 30 DAY) AS first_reply,
+        (SELECT TIMESTAMPDIFF(MINUTE, MIN(created_at), NOW()) FROM support_tickets WHERE team = ? AND status = 'open') AS longest_wait");
+    $stmt->bind_param('sss', $team, $team, $team);
+    $stmt->execute();
+    $row = $stmt->get_result()->fetch_assoc();
+    $stmt->close();
+    return ['resolvedWeek' => (int) $row['resolved_week'], 'firstReply' => $row['first_reply'] !== null ? (float) $row['first_reply'] : null, 'longestWait' => $row['longest_wait'] !== null ? (float) $row['longest_wait'] : null];
+}

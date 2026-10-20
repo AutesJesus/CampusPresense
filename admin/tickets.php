@@ -102,38 +102,60 @@ require __DIR__ . '/../includes/admin_layout_start.php';
 <?php if ($error): ?><div class="alert alert-error" role="alert"><?php echo e($error); ?></div><?php endif; ?>
 <?php if ($ok): ?><div class="alert alert-ok" role="status"><?php echo e($ok); ?></div><?php endif; ?>
 
+<?php $officeStats = ticket_office_stats($conn, $team); $teamInfo = TICKET_TEAMS[$team]; ?>
 <?php if (count($teams) > 1): ?>
-<nav class="ticket-teams" aria-label="Office">
-    <?php foreach ($teams as $key): ?>
-    <a href="<?php echo e($link(['team' => $key, 'id' => null])); ?>" class="ticket-team-tab<?php echo $key === $team ? ' is-active' : ''; ?>" style="--team:<?php echo e(TICKET_TEAMS[$key]['color']); ?>" data-ajax-link><?php echo e(TICKET_TEAMS[$key]['label']); ?><?php if ($teamWaiting[$key]): ?><b><?php echo $teamWaiting[$key]; ?></b><?php endif; ?></a>
+<nav class="ticket-offices" aria-label="Office">
+    <?php foreach ($teams as $key): $info = TICKET_TEAMS[$key]; ?>
+    <a href="<?php echo e($link(['team' => $key, 'id' => null, 'status' => null, 'q' => null])); ?>" class="ticket-office<?php echo $key === $team ? ' is-active' : ''; ?>" style="--team:<?php echo e($info['color']); ?>"<?php echo $key === $team ? ' aria-current="page"' : ''; ?> data-ajax-link>
+        <span class="ticket-office-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><?php echo TICKET_TEAM_ICONS[$key]; ?></svg></span>
+        <span class="ticket-office-text"><strong><?php echo e($info['label']); ?></strong><small><?php echo $teamWaiting[$key] ? $teamWaiting[$key] . ' waiting' : 'All caught up'; ?></small></span>
+        <?php if ($teamWaiting[$key]): ?><b class="ticket-office-count"><?php echo $teamWaiting[$key]; ?></b><?php endif; ?>
+    </a>
     <?php endforeach; ?>
 </nav>
 <?php endif; ?>
 
+<section class="ticket-stats" aria-label="<?php echo e($teamInfo['label']); ?> inbox at a glance" style="--team:<?php echo e($teamInfo['color']); ?>">
+    <div class="ticket-stat"><span class="ticket-stat-dot tone-warn" aria-hidden="true"></span><small>Open</small><strong><?php echo $counts['open']; ?></strong></div>
+    <div class="ticket-stat"><span class="ticket-stat-dot tone-info" aria-hidden="true"></span><small>In progress</small><strong><?php echo $counts['in_progress']; ?></strong></div>
+    <div class="ticket-stat"><span class="ticket-stat-dot tone-ok" aria-hidden="true"></span><small>Resolved this week</small><strong><?php echo $officeStats['resolvedWeek']; ?></strong></div>
+    <div class="ticket-stat" title="Average time from a concern being sent to the first staff reply, last 30 days"><small>Avg. first reply</small><strong><?php echo e(ticket_duration_text($officeStats['firstReply'])); ?></strong></div>
+    <div class="ticket-stat<?php echo ($officeStats['longestWait'] ?? 0) > 1440 ? ' is-late' : ''; ?>" title="How long the oldest unanswered concern has been waiting"><small>Longest waiting</small><strong><?php echo e(ticket_duration_text($officeStats['longestWait'])); ?></strong></div>
+</section>
+
 <div class="ticket-layout<?php echo $selected ? ' has-selection' : ''; ?>" data-ajax-region>
     <section class="card ticket-inbox" aria-label="Tickets">
-        <div class="ticket-inbox-head">
-            <nav class="ticket-filters" aria-label="Status">
-                <?php foreach (['active' => 'Active', 'open' => 'Open', 'in_progress' => 'In progress', 'resolved' => 'Resolved', 'all' => 'All'] as $key => $label): ?>
-                <a href="<?php echo e($link(['status' => $key === 'active' ? null : $key, 'id' => null])); ?>" class="ticket-filter<?php echo $statusFilter === $key ? ' is-active' : ''; ?>" data-ajax-link><?php echo e($label); ?> <span><?php echo $counts[$key]; ?></span></a>
-                <?php endforeach; ?>
-            </nav>
-            <form class="history-search ticket-search" method="get" action="tickets.php" role="search">
-                <input type="hidden" name="team" value="<?php echo e($team); ?>"><?php if ($statusFilter !== 'active'): ?><input type="hidden" name="status" value="<?php echo e($statusFilter); ?>"><?php endif; ?>
+        <form class="ticket-inbox-head" method="get" action="tickets.php" role="search">
+            <input type="hidden" name="team" value="<?php echo e($team); ?>">
+            <div class="history-search ticket-search">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 5 5"/></svg>
                 <label class="visually-hidden" for="ticket-q">Search tickets</label><input id="ticket-q" type="search" name="q" value="<?php echo e($search); ?>" placeholder="Search subject, name, ID or #">
-            </form>
-        </div>
+            </div>
+            <label class="visually-hidden" for="ticket-status">Status</label>
+            <select id="ticket-status" name="status" class="ticket-status-select" onchange="this.form.requestSubmit()">
+                <?php foreach (['active' => 'Active', 'open' => 'Open', 'in_progress' => 'In progress', 'resolved' => 'Resolved', 'all' => 'All'] as $key => $label): ?>
+                <option value="<?php echo $key === 'active' ? '' : e($key); ?>"<?php echo $statusFilter === $key ? ' selected' : ''; ?>><?php echo e($label); ?> (<?php echo $counts[$key]; ?>)</option>
+                <?php endforeach; ?>
+            </select>
+        </form>
         <?php if (!$tickets): ?>
-        <div class="ticket-none"><strong><?php echo $search !== '' ? 'No tickets match your search' : 'No tickets here'; ?></strong><span><?php echo $statusFilter === 'active' ? 'New concerns sent to ' . e(TICKET_TEAMS[$team]['label']) . ' will appear here.' : 'Try another status.'; ?></span></div>
+        <div class="ticket-none">
+            <span class="ticket-none-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/></svg></span>
+            <strong><?php echo $search !== '' ? 'No tickets match your search' : ($statusFilter === 'active' ? 'Inbox zero' : 'Nothing here'); ?></strong>
+            <span><?php echo $search !== '' ? 'Try a name, student number or ticket #.' : ($statusFilter === 'active' ? 'No concerns are waiting for ' . e($teamInfo['label']) . '. New ones appear here and in your notification bell.' : 'Try another status.'); ?></span>
+        </div>
         <?php else: ?>
         <ul class="ticket-rows">
-            <?php foreach ($tickets as $row): $status = TICKET_STATUSES[$row['status']] ?? TICKET_STATUSES['open']; $name = trim($row['first_name'] . ' ' . $row['last_name']) ?: $row['username']; ?>
+            <?php foreach ($tickets as $row): $status = TICKET_STATUSES[$row['status']] ?? TICKET_STATUSES['open']; $name = trim($row['first_name'] . ' ' . $row['last_name']) ?: $row['username'];
+                $initials = strtoupper(mb_substr((string) $row['first_name'], 0, 1) . mb_substr((string) $row['last_name'], 0, 1)) ?: '?'; ?>
             <li><a class="ticket-row<?php echo $selected && (int) $selected['id'] === (int) $row['id'] ? ' is-selected' : ''; ?><?php echo $row['status'] === 'open' || $row['staff_unread'] ? ' is-unread' : ''; ?>" href="<?php echo e($link(['id' => (int) $row['id']])); ?>" data-ajax-link>
-                <span class="ticket-row-top"><strong><?php echo e($row['subject']); ?></strong><time datetime="<?php echo e(date('c', strtotime($row['updated_at']))); ?>"><?php echo e(time_ago($row['updated_at'])); ?></time></span>
-                <span class="ticket-row-meta"><?php echo e($name); ?> · <?php echo e(TICKET_CATEGORIES[$row['team']][$row['category']] ?? 'Concern'); ?> · #<?php echo (int) $row['id']; ?></span>
-                <span class="ticket-row-snippet"><?php echo e(mb_strimwidth(preg_replace('/\s+/u', ' ', (string) $row['message']), 0, 110, '…')); ?></span>
-                <span class="ticket-row-bottom"><span class="pill tone-<?php echo e($status['tone']); ?>"><?php echo e($status['label']); ?></span><?php if ($row['staff_unread']): ?><span class="ticket-new">New reply</span><?php endif; ?></span>
+                <span class="ticket-row-avatar" aria-hidden="true"><?php echo e($initials); ?></span>
+                <span class="ticket-row-body">
+                    <span class="ticket-row-top"><strong><?php echo e($name); ?></strong><time datetime="<?php echo e(date('c', strtotime($row['updated_at']))); ?>"><?php echo e(time_ago($row['updated_at'])); ?></time></span>
+                    <span class="ticket-row-subject"><?php echo e($row['subject']); ?></span>
+                    <span class="ticket-row-snippet"><?php echo e(mb_strimwidth(preg_replace('/\s+/u', ' ', (string) $row['message']), 0, 90, '…')); ?></span>
+                    <span class="ticket-row-bottom"><span class="pill tone-<?php echo e($status['tone']); ?>"><?php echo e($status['label']); ?></span><span class="ticket-row-cat"><?php echo e(TICKET_CATEGORIES[$row['team']][$row['category']] ?? 'Concern'); ?> · #<?php echo (int) $row['id']; ?></span><?php if ($row['staff_unread']): ?><span class="ticket-new">New reply</span><?php endif; ?></span>
+                </span>
             </a></li>
             <?php endforeach; ?>
         </ul>
