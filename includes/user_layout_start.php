@@ -75,9 +75,6 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'GET' && empty($_SERVER['HTTP_X_RE
             <h1><?php echo e($pageHeading ?? 'Home'); ?></h1>
             <form class="topbar-search" method="get" action="history.php" role="search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 5 5"/></svg><input type="search" name="q" aria-label="Search my scans" placeholder="Search my scans, locations…"></form>
             <span class="topbar-date"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/></svg><?php echo e(date('D, M j, Y')); ?></span>
-            <?php if (is_user_app() && ($activeNav ?? '') === 'profile'): // the app has no side menu: sign out from Profile ?>
-            <form method="post" action="/CampusPresense_2.0/logout.php"><button class="sidebar-logout app-top-logout" type="submit" aria-label="Log out"><svg class="nav-icon" aria-hidden="true"><use href="#icon-logout"/></svg><span>Log out</span></button></form>
-            <?php endif; ?>
             <?php echo render_bell('user', $userBellUnread); ?>
         </header>
         <main class="app-content">

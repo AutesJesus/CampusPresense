@@ -131,10 +131,9 @@ $myOpenTickets = (int) $conn->query('SELECT COUNT(*) FROM support_tickets WHERE 
 <?php endif; ?>
 
 <?php if ($byCategory): ?>
-<section class="card hotline-directory" aria-labelledby="hotline-all-title">
+<section class="card hotline-directory" aria-label="All hotlines">
     <header class="hotline-directory-head">
-        <h3 class="hotline-section-title" id="hotline-all-title">All hotlines <span><?php echo array_sum(array_map('count', $byCategory)); ?></span></h3>
-        <?php if (is_user_app()): // the phone app has no page header here, so "Copy all" sits by this heading ?><button type="button" class="hotline-copy-all" data-copy="<?php echo e(hotlines_plain_text($hotlines)); ?>" data-copy-done="Copied"><?php echo hotline_svg(HOTLINE_COPY_ICON); ?><span data-copy-label>Copy all</span></button><?php endif; ?>
+        <?php if (!is_user_app()): // the app shows just the search and the category tabs ?><h3 class="hotline-section-title" id="hotline-all-title">All hotlines <span><?php echo array_sum(array_map('count', $byCategory)); ?></span></h3><?php endif; ?>
         <div class="history-search">
             <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 5 5"/></svg>
             <label for="hotline-search" class="visually-hidden">Search hotlines</label>
