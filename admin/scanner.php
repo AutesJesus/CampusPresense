@@ -80,6 +80,7 @@ $recentScans = $conn->query("SELECT s.rfid_number, s.client_uuid, s.result, s.di
     COALESCE(u.profile_picture, (SELECT mu.profile_picture FROM security_reports mr JOIN users mu ON mu.id = mr.user_id WHERE mr.rfid_number = s.rfid_number AND mr.report_type = 'lost_id' ORDER BY mr.id DESC LIMIT 1)) AS profile_picture,
     a.username AS scanned_by
     FROM rfid_scans s LEFT JOIN users u ON u.id = s.user_id LEFT JOIN admins a ON a.id = s.scanned_by_admin_id
+    WHERE s.source = 'card'
     ORDER BY s.scanned_at DESC, s.id DESC LIMIT 6");
 require_once __DIR__ . '/../includes/campus_alerts.php';
 $todayStats = $conn->query("SELECT
@@ -87,7 +88,7 @@ $todayStats = $conn->query("SELECT
     COALESCE(SUM(result = 'recognized' AND direction = 'exit'), 0) AS exits,
     COALESCE(SUM(result = 'flagged'), 0) AS flagged,
     COALESCE(SUM(result = 'unrecognized'), 0) AS unknown
-    FROM rfid_scans WHERE scanned_at >= CURDATE()")->fetch_assoc();
+    FROM rfid_scans WHERE source = 'card' AND scanned_at >= CURDATE()")->fetch_assoc();
 $onCampusNow = (int) $conn->query('SELECT COUNT(*) AS total FROM users u WHERE u.deleted_at IS NULL AND ' . alert_on_campus_sql())->fetch_assoc()['total'];
 $activeNav = 'scanner';
 $pageTitle = 'RFID Scanner | Campus Presense';

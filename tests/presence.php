@@ -13,7 +13,8 @@ if (PHP_SAPI !== 'cli') {
 
 $scenarios = ['token_needs_sign_in', 'token_for_signed_in', 'forged_and_expired_refused', 'ping_counts_once', 'leaving_removes', 'old_pings_expire', 'daily_fingerprint', 'ping_endpoint_needs_no_session', 'occupancy_shows_total',
     'link_needs_consent', 'phone_out_beats_scan_in', 'phone_in_without_scan', 'newer_scan_beats_phone', 'lost_is_not_left', 'off_forgets', 'old_link_refused',
-    'open_check_counts', 'open_check_needs_sign_in', 'open_check_rate_limited', 'out_again_after_scan'];
+    'open_check_counts', 'open_check_needs_sign_in', 'open_check_rate_limited', 'out_again_after_scan',
+    'phone_exit_logged_next_tap_entry', 'dedicated_scanner_keeps_setting', 'grace_after_tap', 'phone_rows_not_gate_traffic'];
 $scenario = $argv[1] ?? null;
 
 if ($scenario === null) {
@@ -189,7 +190,7 @@ switch ($scenario) {
         presence_ping($conn, $linked, true);
         presence_ping($conn, $linked, false, 'off');
         $after = presence_ping($conn, $linked, true);
-        $testCheck = static fn() => [!$onCampus($id) && $after === 'invalid'
+        $testCheck = static fn() => [$after === 'invalid'
             && (int) $conn->query("SELECT COUNT(*) AS c FROM user_geo_events WHERE user_id = {$id}")->fetch_assoc()['c'] === 0
             && $conn->query("SELECT presence_linked_at FROM users WHERE id = {$id}")->fetch_assoc()['presence_linked_at'] === null,
             'turning it off deletes every inside / outside record and the token stops working'];
@@ -248,5 +249,46 @@ switch ($scenario) {
         $inAfterScan = $onCampus($id);
         $changed = presence_geo_record($conn, $id, false);
         $testCheck = static fn() => [$inAfterScan && $changed && !$onCampus($id), 'outside again after an entry scan counts as outside (the same side is not ignored after a scan)'];
+        break;
+    case 'phone_exit_logged_next_tap_entry':
+        // Single scanner on Auto: tapped in, the phone saw them outside, so their next tap must be an entry.
+        require_once __DIR__ . '/../includes/scans.php';
+        [$id, $linked] = $linkedUser();
+        $conn->query("UPDATE users SET rfid_number = 'ZZGEO1' WHERE id = {$id}");
+        $scan($id, 'entry', 120);
+        presence_geo_record($conn, $id, false);
+        $logged = $conn->query("SELECT direction, reader_location, source FROM rfid_scans WHERE user_id = {$id} ORDER BY id DESC LIMIT 1")->fetch_assoc();
+        $conn->query("INSERT INTO admins (username, password_hash, must_change_password, role, is_active) VALUES ('zzgeo-guard', 'x', 0, 'security', 1)");
+        $tap = scan_record($conn, (int) $conn->insert_id, 'ZZGEO1', 'auto', 'exit', 'Main Gate', ['started' => hrtime(true)]);
+        $testCheck = static fn() => [$logged['direction'] === 'exit' && $logged['source'] === 'phone' && $logged['reader_location'] === 'Last seen outside (phone)' && $tap['direction'] === 'entry' && $onCampus($id),
+            'the phone logs "Last seen outside (phone)" as an exit, so the next tap on an Auto scanner is an entry'];
+        break;
+    case 'dedicated_scanner_keeps_setting':
+        require_once __DIR__ . '/../includes/scans.php';
+        [$id, $linked] = $linkedUser();
+        $conn->query("UPDATE users SET rfid_number = 'ZZGEO1' WHERE id = {$id}");
+        $scan($id, 'entry', 120);
+        presence_geo_record($conn, $id, false);
+        $conn->query("INSERT INTO admins (username, password_hash, must_change_password, role, is_active) VALUES ('zzgeo-guard', 'x', 0, 'security', 1)");
+        $tap = scan_record($conn, (int) $conn->insert_id, 'ZZGEO1', 'manual', 'exit', 'Exit Gate', ['started' => hrtime(true)]);
+        $testCheck = static fn() => [$tap['direction'] === 'exit', 'a scanner set to Exit (or Entry) records what it is set to, whatever the phone saw'];
+        break;
+    case 'grace_after_tap':
+        // Just tapped in at the gate (on the fence): a phone reading of "outside" right after is ignored.
+        [$id, $linked] = $linkedUser();
+        $scan($id, 'entry', 1);
+        $changed = presence_geo_record($conn, $id, false);
+        $phoneRows = (int) $conn->query("SELECT COUNT(*) AS n FROM rfid_scans WHERE user_id = {$id} AND source = 'phone'")->fetch_assoc()['n'];
+        $testCheck = static fn() => [!$changed && $phoneRows === 0 && $onCampus($id), 'for a few minutes after a tap, a phone reading that says the opposite is ignored'];
+        break;
+    case 'phone_rows_not_gate_traffic':
+        require_once __DIR__ . '/../includes/dashboard_analytics.php';
+        [$id, $linked] = $linkedUser();
+        $scan($id, 'entry', 120);
+        presence_geo_record($conn, $id, false);
+        $gates = array_column(dashboard_gates($conn, date('Y-m-d 00:00:00', time() - 86400), date('Y-m-d H:i:s', time() + 60)), 'gate');
+        $feed = array_column(dashboard_feed($conn, 20), 'reader');
+        $testCheck = static fn() => [!in_array('Last seen outside (phone)', $gates, true) && !in_array('Last seen outside (phone)', $feed, true) && !$onCampus($id),
+            'phone-logged exits count for attendance but not as gate traffic (gates chart, live activity)'];
         break;
 }

@@ -17,6 +17,7 @@ function dashboard_feed(mysqli $conn, int $limit = 6): array
     $result = $conn->query("SELECT s.rfid_number, s.result, s.direction, s.scanned_at, s.reader_location, u.id AS user_id, u.first_name, u.last_name, u.profile_picture,
             a.username AS scanned_by, TIMESTAMPDIFF(SECOND, s.scanned_at, NOW()) AS seconds_ago
         FROM rfid_scans s LEFT JOIN users u ON u.id = s.user_id LEFT JOIN admins a ON a.id = s.scanned_by_admin_id
+        WHERE s.source = 'card'
         ORDER BY s.scanned_at DESC, s.id DESC LIMIT " . max(1, $limit * 8));
     $rows = [];
     while ($scan = $result->fetch_assoc()) {
@@ -143,7 +144,7 @@ function dashboard_gates(mysqli $conn, string $from, string $to, int $limit = 6)
     $stmt = $conn->prepare("SELECT COALESCE(NULLIF(reader_location, ''), 'Main Gate') AS gate, COUNT(*) AS total,
             COALESCE(SUM(result = 'recognized' AND direction = 'entry'), 0) AS entries, COALESCE(SUM(result = 'recognized' AND direction = 'exit'), 0) AS exits,
             COALESCE(SUM(result <> 'recognized'), 0) AS alerts
-        FROM rfid_scans WHERE scanned_at >= ? AND scanned_at < ? GROUP BY gate ORDER BY total DESC, gate LIMIT ?");
+        FROM rfid_scans WHERE source = 'card' AND scanned_at >= ? AND scanned_at < ? GROUP BY gate ORDER BY total DESC, gate LIMIT ?");
     $stmt->bind_param('ssi', $from, $to, $limit);
     $stmt->execute();
     $rows = array_map(static fn($row) => ['gate' => $row['gate'], 'total' => (int) $row['total'], 'entries' => (int) $row['entries'], 'exits' => (int) $row['exits'], 'alerts' => (int) $row['alerts']],

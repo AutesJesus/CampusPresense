@@ -14,6 +14,7 @@
  * The campus_presence and user_geo_events tables are created in db.php.
  */
 const PRESENCE_GEO_KEEP_DAYS = 2;
+const PRESENCE_TAP_GRACE_SECONDS = 300; // after a card tap, ignore a phone reading that says the opposite for this long
 const PRESENCE_WINDOW_MINUTES = 3;
 const PRESENCE_TOKEN_DAYS = 30;
 const PRESENCE_MIN_SECONDS = 40; // pings closer together than this are ignored
@@ -64,9 +65,19 @@ function presence_token_device(string $token): ?string
 /** Keeps which side of the fence a linked account's phone is on: a new row only when the side changes (then returns true). */
 function presence_geo_record(mysqli $conn, int $userId, bool $inside): bool
 {
-    // scan_newer: a gate scan since this stretch began. Then the phone's reading starts a new stretch, so it is newer
-    // than the scan (scanned in, then the phone says outside again = outside).
-    $stmt = $conn->prepare("SELECT g.id, g.inside, COALESCE((SELECT MAX(s.scanned_at) FROM rfid_scans s WHERE s.user_id = g.user_id AND s.result = 'recognized') > g.started_at, 0) AS scan_newer
+    // Right after a card tap the person is still passing the gate, which sits on the fence: a phone reading that
+    // says the opposite of the tap is ignored for a few minutes.
+    $stmt = $conn->prepare("SELECT direction, TIMESTAMPDIFF(SECOND, scanned_at, NOW()) AS age FROM rfid_scans
+        WHERE user_id = ? AND source = 'card' AND result = 'recognized' AND direction IN ('entry', 'exit') ORDER BY scanned_at DESC, id DESC LIMIT 1");
+    $stmt->bind_param('i', $userId);
+    $stmt->execute();
+    $tap = $stmt->get_result()->fetch_assoc();
+    $stmt->close();
+    if ($tap && (int) $tap['age'] < PRESENCE_TAP_GRACE_SECONDS && ($tap['direction'] === 'entry') !== $inside) return false;
+
+    // scan_newer: a card tap since this stretch began. Then the phone's reading starts a new stretch, so it is newer
+    // than the tap (scanned in, then the phone says outside again = outside). Phone-logged rows don't count here.
+    $stmt = $conn->prepare("SELECT g.id, g.inside, COALESCE((SELECT MAX(s.scanned_at) FROM rfid_scans s WHERE s.user_id = g.user_id AND s.result = 'recognized' AND s.source = 'card') > g.started_at, 0) AS scan_newer
         FROM user_geo_events g WHERE g.user_id = ? ORDER BY g.started_at DESC, g.id DESC LIMIT 1");
     $stmt->bind_param('i', $userId);
     $stmt->execute();
@@ -83,8 +94,32 @@ function presence_geo_record(mysqli $conn, int $userId, bool $inside): bool
     }
     $stmt->execute();
     $stmt->close();
+    if (!$same) presence_log_side($conn, $userId, $inside);
     if (random_int(1, 50) === 1) $conn->query('DELETE FROM user_geo_events WHERE last_seen_at < NOW() - INTERVAL ' . PRESENCE_GEO_KEEP_DAYS . ' DAY');
     return !$same;
+}
+
+/**
+ * Writes what the phone saw into the scan log when it differs from the last recorded direction: an exit
+ * "Last seen outside (phone)" after an entry tap with no exit tap, or an entry "Last seen inside (phone)" after an exit
+ * (or for someone who never tapped). So a scanner on Auto reads the next tap the right way round (single scanner),
+ * attendance has the time they left, and admins see why. Marked source = 'phone': not counted as gate traffic.
+ */
+function presence_log_side(mysqli $conn, int $userId, bool $inside): void
+{
+    $stmt = $conn->prepare("SELECT direction FROM rfid_scans WHERE user_id = ? AND result = 'recognized' AND direction IN ('entry', 'exit') ORDER BY scanned_at DESC, id DESC LIMIT 1");
+    $stmt->bind_param('i', $userId);
+    $stmt->execute();
+    $last = $stmt->get_result()->fetch_assoc()['direction'] ?? null;
+    $stmt->close();
+    $direction = $inside ? 'entry' : 'exit';
+    if ($last === $direction || (!$inside && $last === null)) return; // already that way (or outside with nothing to close)
+    $reader = $inside ? 'Last seen inside (phone)' : 'Last seen outside (phone)';
+    $stmt = $conn->prepare("INSERT INTO rfid_scans (user_id, rfid_number, result, direction, reader_location, scanned_at, source)
+        SELECT u.id, COALESCE(u.rfid_number, ''), 'recognized', ?, ?, NOW(), 'phone' FROM users u WHERE u.id = ?");
+    $stmt->bind_param('ssi', $direction, $reader, $userId);
+    $stmt->execute();
+    $stmt->close();
 }
 
 /** Turns the account link off and forgets every inside / outside record for that person. */

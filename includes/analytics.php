@@ -133,7 +133,7 @@ function analytics_summary(mysqli $conn, string $from, string $to): array
     $scan = analytics_rows($conn, "SELECT COUNT(*) AS taps, COALESCE(SUM(result = 'recognized'), 0) AS recognized,
             COALESCE(SUM(result = 'unrecognized'), 0) AS unrecognized, COALESCE(SUM(result = 'flagged'), 0) AS flagged,
             COUNT(DISTINCT CASE WHEN result = 'recognized' THEN user_id END) AS people
-        FROM rfid_scans WHERE scanned_at >= ? AND scanned_at < ?", 'ss', [$from, $to])[0];
+        FROM rfid_scans WHERE source = 'card' AND scanned_at >= ? AND scanned_at < ?", 'ss', [$from, $to])[0];
     $timings = array_map('floatval', array_column(analytics_rows($conn, 'SELECT processing_duration_ms AS ms FROM rfid_scans WHERE scanned_at >= ? AND scanned_at < ? AND processing_duration_ms IS NOT NULL', 'ss', [$from, $to]), 'ms'));
     $count = static fn(string $sql) => (int) (analytics_rows($conn, $sql, 'ss', [$from, $to])[0]['n'] ?? 0);
     return [
@@ -174,7 +174,7 @@ function analytics_timeline(mysqli $conn, array $range): array
     $merge(analytics_rows($conn, 'SELECT ' . $bucket('scanned_at') . " AS bucket, COUNT(*) AS taps,
             COUNT(DISTINCT CASE WHEN result = 'recognized' THEN user_id END) AS people,
             COALESCE(SUM(result = 'recognized' AND direction = 'entry'), 0) AS entries, COALESCE(SUM(result = 'recognized' AND direction = 'exit'), 0) AS exits
-        FROM rfid_scans WHERE scanned_at >= ? AND scanned_at < ? GROUP BY bucket", 'ss', [$from, $to]));
+        FROM rfid_scans WHERE source = 'card' AND scanned_at >= ? AND scanned_at < ? GROUP BY bucket", 'ss', [$from, $to]));
     $merge(analytics_rows($conn, 'SELECT ' . $bucket('created_at') . ' AS bucket, COUNT(*) AS signups FROM users WHERE deleted_at IS NULL AND created_at >= ? AND created_at < ? GROUP BY bucket', 'ss', [$from, $to]));
     $merge(analytics_rows($conn, 'SELECT ' . $bucket('created_at') . ' AS bucket, COUNT(DISTINCT user_id) AS portal FROM usage_events WHERE user_id IS NOT NULL AND created_at >= ? AND created_at < ? GROUP BY bucket', 'ss', [$from, $to]));
     return array_values($series);
@@ -185,7 +185,7 @@ function analytics_heatmap(mysqli $conn, string $from, string $to): array
 {
     $grid = array_fill(0, 7, array_fill(0, 24, 0));
     foreach (analytics_rows($conn, "SELECT WEEKDAY(scanned_at) AS wd, HOUR(scanned_at) AS hr, COUNT(*) AS n FROM rfid_scans
-        WHERE result = 'recognized' AND direction = 'entry' AND scanned_at >= ? AND scanned_at < ? GROUP BY wd, hr", 'ss', [$from, $to]) as $row) {
+        WHERE source = 'card' AND result = 'recognized' AND direction = 'entry' AND scanned_at >= ? AND scanned_at < ? GROUP BY wd, hr", 'ss', [$from, $to]) as $row) {
         $grid[(int) $row['wd']][(int) $row['hr']] = (int) $row['n'];
     }
     return $grid;
@@ -292,7 +292,7 @@ function analytics_adoption(mysqli $conn, string $from, string $to): array
     $row = analytics_rows($conn, "SELECT COUNT(*) AS registered, COALESCE(SUM(email_verified_at IS NOT NULL), 0) AS verified,
             COALESCE(SUM(rfid_number IS NOT NULL AND rfid_number <> ''), 0) AS card_linked,
             COALESCE(SUM(account_role = 'employee'), 0) AS employees, COALESCE(SUM(role_request_status = 'pending'), 0) AS pending_roles,
-            COALESCE(SUM(EXISTS (SELECT 1 FROM rfid_scans s WHERE s.user_id = u.id AND s.result = 'recognized' AND s.scanned_at < ?)), 0) AS tapped,
+            COALESCE(SUM(EXISTS (SELECT 1 FROM rfid_scans s WHERE s.source = 'card' AND s.user_id = u.id AND s.result = 'recognized' AND s.scanned_at < ?)), 0) AS tapped,
             COALESCE(SUM(created_at < ?), 0) AS before_period
         FROM users u WHERE deleted_at IS NULL AND created_at < ?", 'sss', [$to, $from, $to])[0];
     $activeIds = analytics_rows($conn, "SELECT COUNT(*) AS n FROM users u WHERE u.deleted_at IS NULL AND u.created_at < ? AND (
@@ -318,7 +318,7 @@ function analytics_readers(mysqli $conn, string $from, string $to): array
 {
     $rows = analytics_rows($conn, "SELECT COALESCE(NULLIF(TRIM(reader_location), ''), 'Unnamed reader') AS reader, result, processing_duration_ms AS ms,
             TIMESTAMPDIFF(SECOND, LAG(scanned_at) OVER (PARTITION BY rfid_number, reader_location, COALESCE(direction, '') ORDER BY scanned_at, id), scanned_at) AS since_previous
-        FROM rfid_scans WHERE scanned_at >= ? AND scanned_at < ?", 'ss', [$from, $to]);
+        FROM rfid_scans WHERE source = 'card' AND scanned_at >= ? AND scanned_at < ?", 'ss', [$from, $to]);
     $readers = [];
     foreach ($rows as $row) {
         $reader = &$readers[$row['reader']];
