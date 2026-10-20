@@ -582,6 +582,16 @@ try {
         updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
         CONSTRAINT fk_campus_buildings_admin FOREIGN KEY (updated_by_admin_id) REFERENCES admins(id) ON DELETE SET NULL
     ) ENGINE=InnoDB");
+    // The custom campus map drawn in Map Studio (includes/custom_map.php): one JSON document, saved with a version
+    // so two editors can't overwrite each other.
+    $conn->query("CREATE TABLE IF NOT EXISTS custom_map (
+        id TINYINT UNSIGNED NOT NULL PRIMARY KEY,
+        doc_json LONGTEXT NOT NULL,
+        version INT UNSIGNED NOT NULL DEFAULT 1,
+        updated_by_admin_id INT UNSIGNED NULL,
+        updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        CONSTRAINT fk_custom_map_admin FOREIGN KEY (updated_by_admin_id) REFERENCES admins(id) ON DELETE SET NULL
+    ) ENGINE=InnoDB");
     // Emergency hotlines kept by admins and shown to users (call, text, copy).
     $conn->query("CREATE TABLE IF NOT EXISTS emergency_hotlines (
         id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,

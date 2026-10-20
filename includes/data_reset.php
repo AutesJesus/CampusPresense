@@ -25,7 +25,7 @@ const DATA_RESET_GROUPS = [
     'accounts' => ['label' => 'Student & employee accounts', 'hint' => 'Every user account with its photos, codes and requests. Their scans and reports go too.', 'tables' => ['user_email_challenges', 'password_reset_tokens', 'users'], 'requires' => ['scans', 'reports', 'usage']],
     'signins' => ['label' => 'Sign-in records', 'hint' => 'Failed and successful sign-in attempts. Also lifts every sign-in pause.', 'tables' => ['authentication_attempts']],
     'audit' => ['label' => 'Admin audit log', 'hint' => 'The history of staff actions. The reset itself is still recorded afterwards.', 'tables' => ['admin_audit_logs']],
-    'map' => ['label' => 'Campus map & emergency setup', 'hint' => 'Campus fence, walkways, safety places, danger areas and saved emergency setups. Ends emergency mode.', 'tables' => ['campus_hazard_zones', 'campus_map_markers', 'campus_emergency_presets', 'campus_emergency_state', 'campus_geofences']],
+    'map' => ['label' => 'Campus map & emergency setup', 'hint' => 'Campus fence, walkways, safety places, danger areas, saved emergency setups and the Map Studio map. Ends emergency mode.', 'tables' => ['campus_hazard_zones', 'campus_map_markers', 'campus_emergency_presets', 'campus_emergency_state', 'campus_geofences', 'custom_map']],
     'buildings' => ['label' => 'Occupancy buildings', 'hint' => 'Buildings set up for occupancy, with their readers and capacity.', 'tables' => ['campus_buildings']],
     'hotlines' => ['label' => 'Emergency hotlines', 'hint' => 'Every hotline number shown to users.', 'tables' => ['emergency_hotlines']],
     'roles' => ['label' => 'Role permissions', 'hint' => 'Security, DRRM, student and employee permissions go back to their defaults.', 'tables' => ['role_permissions']],
@@ -33,7 +33,7 @@ const DATA_RESET_GROUPS = [
 /** Delete order: rows that point at other rows go first. */
 const DATA_RESET_ORDER = ['usage_events', 'user_notifications', 'admin_notification_dismissals', 'security_reports', 'support_ticket_replies', 'support_tickets', 'rfid_scans', 'user_geo_events', 'campus_announcements',
     'user_email_challenges', 'password_reset_tokens', 'users', 'authentication_attempts', 'admin_audit_logs', 'campus_hazard_zones', 'campus_map_markers',
-    'campus_emergency_presets', 'campus_emergency_state', 'campus_geofences', 'campus_buildings', 'emergency_hotlines', 'role_permissions'];
+    'campus_emergency_presets', 'campus_emergency_state', 'campus_geofences', 'custom_map', 'campus_buildings', 'emergency_hotlines', 'role_permissions'];
 
 /** Rows in each group right now. */
 function data_reset_counts(mysqli $conn): array
