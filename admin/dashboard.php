@@ -128,6 +128,35 @@ require __DIR__ . '/../includes/admin_layout_start.php';
 $hourNow = (int) date('G');
 $greeting = $hourNow < 12 ? 'Good morning' : ($hourNow < 17 ? 'Good afternoon' : 'Good evening');
 $icon = static fn(string $path): string => '<svg viewBox="0 0 24 24" aria-hidden="true">' . $path . '</svg>';
+// Hourly bar chart with a y-axis on round numbers. $bars: [hour => value|null], null = later today.
+$hourChart = static function (array $bars, string $tone, string $label, string $unit, ?int $peakHour, ?int $nowHour = null): string {
+    $values = array_filter($bars, static fn($v) => $v !== null);
+    $max = $values ? (int) max($values) : 0;
+    $raw = max(1, $max / 4);
+    $magnitude = 10 ** floor(log10($raw));
+    $fraction = $raw / $magnitude;
+    $step = (int) max(1, ($fraction <= 1 ? 1 : ($fraction <= 2 ? 2 : ($fraction <= 5 ? 5 : 10))) * $magnitude);
+    $top = $step * max(2, (int) ceil($max / $step));
+    $html = '<div class="dchart dchart-' . $tone . '" role="img" aria-label="' . e($label) . '"><div class="dchart-y" aria-hidden="true">';
+    for ($tick = $top; $tick >= 0; $tick -= $step) {
+        $html .= '<span style="bottom:' . round($tick / $top * 100, 2) . '%">' . number_format($tick) . '</span>';
+    }
+    $html .= '</div><div class="dchart-plot"><div class="dchart-grid" aria-hidden="true">';
+    for ($tick = $top; $tick >= 0; $tick -= $step) {
+        $html .= '<i style="bottom:' . round($tick / $top * 100, 2) . '%"></i>';
+    }
+    $html .= '</div><div class="dchart-bars" style="--cols:' . count($bars) . '">';
+    foreach ($bars as $hour => $value) {
+        $classes = 'dchart-col' . ($value === null ? ' is-future' : '') . ($value && $hour === $peakHour ? ' is-peak' : '') . ($hour === $nowHour ? ' is-now' : '');
+        $title = date('g A', mktime($hour, 0)) . ($value === null ? ' · later today' : ' · ' . number_format($value) . ' ' . $unit);
+        $html .= '<span class="' . $classes . '" title="' . e($title) . '">';
+        if ($value) {
+            $html .= '<i style="height:' . round($value / $top * 100, 2) . '%">' . ($hour === $peakHour ? '<b>' . number_format($value) . '</b>' : '') . '</i>';
+        }
+        $html .= '<small>' . ($hour % 3 === 0 ? e(date('ga', mktime($hour, 0))) : '') . '</small></span>';
+    }
+    return $html . '</div></div></div>';
+};
 $icons = [
     'people' => '<path d="M16 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2m6-10a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm12 10v-2a4 4 0 0 0-3-3.9m-1-12a4 4 0 0 1 0 7.8"/>',
     'scan' => '<path d="M4 7V4h3M17 4h3v3M20 17v3h-3M7 20H4v-3M7 12h10"/>',
@@ -306,18 +335,19 @@ $chartTotalExits = array_sum(array_column($chartDays, 'exit'));
         </ul>
     </section>
 
-    <section class="card dash-card" aria-labelledby="occupancy-title">
-        <header class="dash-card-head"><div><h3 id="occupancy-title">On campus today</h3><p><?php echo $occupancy['peak'] ? 'Peak ' . number_format($occupancy['peak']) . ' people at ' . e(date('g A', mktime((int) $occupancy['peakHour'], 0))) : 'Nobody has scanned in yet today'; ?></p></div><span class="dash-chip"><span class="live-dot" aria-hidden="true"></span><b data-live-metric="inside"><?php echo $insideCampusCount; ?></b> now</span></header>
-        <?php $occupancyMax = max(1, $occupancy['peak']); ?>
-        <div class="dash-occupancy" role="img" aria-label="People on campus at the end of each hour today">
-            <?php for ($hour = 6; $hour <= 22; $hour++): $value = $occupancy['series'][$hour] ?? null; ?>
-            <span class="dash-occupancy-bar<?php echo $value === null ? ' is-future' : ''; ?><?php echo $value !== null && $hour === $occupancy['peakHour'] && $value > 0 ? ' is-peak' : ''; ?><?php echo $hour === (int) date('G') ? ' is-now' : ''; ?>" title="<?php echo e(date('g A', mktime($hour, 0)) . ($value === null ? ' · later today' : ' · ' . $value . ' on campus')); ?>">
-                <i style="height:<?php echo $value === null ? 0 : max(3, (int) round($value / $occupancyMax * 100)); ?>%"></i>
-                <?php if ($hour % 3 === 0): ?><small><?php echo e(date('ga', mktime($hour, 0))); ?></small><?php endif; ?>
-            </span>
-            <?php endfor; ?>
-        </div>
-        <p class="dash-footnote">People inside at the end of each hour, using the same rule as “On campus now”.</p>
+    <section class="card dash-card" aria-labelledby="new-title">
+        <header class="dash-card-head"><div><h3 id="new-title">New accounts</h3><p><?php echo number_format($userCount); ?> registered people</p></div><a class="btn btn-outline btn-sm" href="users.php?sort=newest">Manage users</a></header>
+        <?php if (!$newUsers): ?><p class="dash-empty">No users registered yet.</p><?php else: ?>
+        <ul class="dash-people">
+            <?php foreach ($newUsers as $person): ?>
+            <li><a href="users.php?id=<?php echo (int) $person['id']; ?>">
+                <?php echo user_avatar($person, 'dash-feed-avatar'); ?>
+                <span class="dash-feed-copy"><strong><?php echo e(trim($person['first_name'] . ' ' . $person['last_name']) ?: $person['username']); ?></strong><small><?php echo e(ucfirst((string) $person['account_role']) . ($person['department_course'] ? ' · ' . $person['department_course'] : '')); ?></small></span>
+                <time datetime="<?php echo e(date('c', strtotime($person['created_at']))); ?>"><?php echo e(friendly_time($person['created_at'])); ?></time>
+            </a></li>
+            <?php endforeach; ?>
+        </ul>
+        <?php endif; ?>
     </section>
 </div>
 
@@ -330,11 +360,7 @@ $chartTotalExits = array_sum(array_column($chartDays, 'exit'));
             </div>
         </header>
         <div class="dash-pattern" data-pattern-panel="hour">
-            <div class="dash-hours" role="img" aria-label="Recognized scans by hour of day">
-                <?php for ($hour = 5; $hour <= 22; $hour++): $total = $hourTotals[$hour]; ?>
-                <span class="dash-hour<?php echo $hour === $busiestHour ? ' is-peak' : ''; ?>" title="<?php echo e(date('g A', mktime($hour, 0)) . ' · ' . $total . ' scans'); ?>"><i style="height:<?php echo max(2, (int) round($total / $maxHourScans * 100)); ?>%"></i><?php if ($hour % 3 === 0): ?><small><?php echo e(date('ga', mktime($hour, 0))); ?></small><?php endif; ?></span>
-                <?php endfor; ?>
-            </div>
+            <?php echo $hourChart(array_slice($hourTotals, 5, 18, true), 'accent', 'Recognized scans by hour of day', 'scans', $busiestHour !== null ? (int) $busiestHour : null); ?>
         </div>
         <div class="dash-pattern" data-pattern-panel="weekday" hidden>
             <?php foreach ([1, 2, 3, 4, 5, 6, 0] as $index): ?>
@@ -362,19 +388,12 @@ $chartTotalExits = array_sum(array_column($chartDays, 'exit'));
         </div>
     </section>
 
-    <section class="card dash-card" aria-labelledby="new-title">
-        <header class="dash-card-head"><div><h3 id="new-title">New accounts</h3><p><?php echo number_format($userCount); ?> registered people</p></div><a class="btn btn-outline btn-sm" href="users.php?sort=newest">Manage users</a></header>
-        <?php if (!$newUsers): ?><p class="dash-empty">No users registered yet.</p><?php else: ?>
-        <ul class="dash-people">
-            <?php foreach ($newUsers as $person): ?>
-            <li><a href="users.php?id=<?php echo (int) $person['id']; ?>">
-                <?php echo user_avatar($person, 'dash-feed-avatar'); ?>
-                <span class="dash-feed-copy"><strong><?php echo e(trim($person['first_name'] . ' ' . $person['last_name']) ?: $person['username']); ?></strong><small><?php echo e(ucfirst((string) $person['account_role']) . ($person['department_course'] ? ' · ' . $person['department_course'] : '')); ?></small></span>
-                <time datetime="<?php echo e(date('c', strtotime($person['created_at']))); ?>"><?php echo e(friendly_time($person['created_at'])); ?></time>
-            </a></li>
-            <?php endforeach; ?>
-        </ul>
-        <?php endif; ?>
+    <section class="card dash-card" aria-labelledby="occupancy-title">
+        <header class="dash-card-head"><div><h3 id="occupancy-title">On campus today</h3><p><?php echo $occupancy['peak'] ? 'Peak ' . number_format($occupancy['peak']) . ($occupancy['peak'] === 1 ? ' person' : ' people') . ' at ' . e(date('g A', mktime((int) $occupancy['peakHour'], 0))) : 'Nobody has scanned in yet today'; ?></p></div><span class="dash-chip"><span class="live-dot" aria-hidden="true"></span><b data-live-metric="inside"><?php echo $insideCampusCount; ?></b> now</span></header>
+        <?php $occupancyBars = [];
+        for ($hour = 6; $hour <= 22; $hour++) { $occupancyBars[$hour] = isset($occupancy['series'][$hour]) ? (int) $occupancy['series'][$hour] : null; }
+        echo $hourChart($occupancyBars, 'ok', 'People on campus at the end of each hour today', 'on campus', $occupancy['peak'] ? (int) $occupancy['peakHour'] : null, (int) date('G')); ?>
+        <p class="dash-footnote">People inside at the end of each hour, using the same rule as “On campus now”.</p>
     </section>
 </div>
 <script>
