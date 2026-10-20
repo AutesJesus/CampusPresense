@@ -7,8 +7,13 @@
  *   (presence_ping). The server keeps only a daily-changing fingerprint of the device and when it was last
  *   heard; a phone counts as on campus for PRESENCE_WINDOW_MINUTES after its last ping.
  * - No location, name or account is ever sent or stored. Staff see totals only.
- * The campus_presence table is created in db.php.
+ * Linked to the account (opt-in, users.presence_linked_at): when someone turns the switch on in app 1.7+, the token
+ * also names their account, and each ping keeps whether they are inside or outside the fence and since when
+ * (user_geo_events, never a location). That counts as a gate scan for "on campus now": the newer of the last scan
+ * and the phone's side wins, so a missed exit scan, or walking in without scanning, is still counted right.
+ * The campus_presence and user_geo_events tables are created in db.php.
  */
+const PRESENCE_GEO_KEEP_DAYS = 2;
 const PRESENCE_WINDOW_MINUTES = 3;
 const PRESENCE_TOKEN_DAYS = 30;
 const PRESENCE_MIN_SECONDS = 40; // pings closer together than this are ignored
@@ -28,22 +33,64 @@ function presence_key(): string
     return $key;
 }
 
-/** A token for one device: "<device id>.<expires>.<signature>". Pass the old device ID to renew it. */
-function presence_issue_token(?string $deviceId = null): array
+/**
+ * A token for one device: "<device id>.<expires>.<signature>", or "<device id>.u<user id>.<expires>.<signature>"
+ * when it is linked to an account. Pass the old device ID to renew it.
+ */
+function presence_issue_token(?string $deviceId = null, ?int $userId = null): array
 {
     $deviceId = $deviceId !== null && preg_match('/^[a-f0-9]{32}$/', $deviceId) ? $deviceId : bin2hex(random_bytes(16));
     $expires = time() + PRESENCE_TOKEN_DAYS * 86400;
-    $payload = $deviceId . '.' . $expires;
+    $payload = $deviceId . ($userId ? '.u' . $userId : '') . '.' . $expires;
     return ['token' => $payload . '.' . hash_hmac('sha256', $payload, presence_key()), 'expires' => $expires, 'device' => $deviceId];
+}
+
+/** ['device' => id, 'user' => account id or null] from a valid, unexpired token, or null. */
+function presence_token_parse(string $token): ?array
+{
+    if (!preg_match('/^([a-f0-9]{32})(?:\.u(\d{1,10}))?\.(\d{9,11})\.([a-f0-9]{64})$/', $token, $m)) return null;
+    $payload = substr($token, 0, -65);
+    if (!hash_equals(hash_hmac('sha256', $payload, presence_key()), $m[4])) return null;
+    if ((int) $m[3] < time()) return null;
+    return ['device' => $m[1], 'user' => $m[2] !== '' ? (int) $m[2] : null, 'expires' => (int) $m[3]];
 }
 
 /** The device ID inside a valid, unexpired token, or null. */
 function presence_token_device(string $token): ?string
 {
-    if (!preg_match('/^([a-f0-9]{32})\.(\d{9,11})\.([a-f0-9]{64})$/', $token, $m)) return null;
-    if (!hash_equals(hash_hmac('sha256', $m[1] . '.' . $m[2], presence_key()), $m[3])) return null;
-    if ((int) $m[2] < time()) return null;
-    return $m[1];
+    return presence_token_parse($token)['device'] ?? null;
+}
+
+/** Keeps which side of the fence a linked account's phone is on: a new row only when the side changes. */
+function presence_geo_record(mysqli $conn, int $userId, bool $inside): void
+{
+    $stmt = $conn->prepare('SELECT id, inside FROM user_geo_events WHERE user_id = ? ORDER BY started_at DESC, id DESC LIMIT 1');
+    $stmt->bind_param('i', $userId);
+    $stmt->execute();
+    $latest = $stmt->get_result()->fetch_assoc();
+    $stmt->close();
+    if ($latest && (bool) $latest['inside'] === $inside) {
+        $stmt = $conn->prepare('UPDATE user_geo_events SET last_seen_at = NOW() WHERE id = ?');
+        $stmt->bind_param('i', $latest['id']);
+    } else {
+        $flag = (int) $inside;
+        $stmt = $conn->prepare('INSERT INTO user_geo_events (user_id, inside, started_at, last_seen_at) VALUES (?, ?, NOW(), NOW())');
+        $stmt->bind_param('ii', $userId, $flag);
+    }
+    $stmt->execute();
+    $stmt->close();
+    if (random_int(1, 50) === 1) $conn->query('DELETE FROM user_geo_events WHERE last_seen_at < NOW() - INTERVAL ' . PRESENCE_GEO_KEEP_DAYS . ' DAY');
+}
+
+/** Turns the account link off and forgets every inside / outside record for that person. */
+function presence_unlink(mysqli $conn, int $userId): void
+{
+    foreach (['DELETE FROM user_geo_events WHERE user_id = ?', 'UPDATE users SET presence_linked_at = NULL WHERE id = ?'] as $sql) {
+        $stmt = $conn->prepare($sql);
+        $stmt->bind_param('i', $userId);
+        $stmt->execute();
+        $stmt->close();
+    }
 }
 
 /** Today's fingerprint for a device: changes every day, so days can't be linked together. */
@@ -53,13 +100,31 @@ function presence_device_day(string $deviceId, ?string $day = null): string
 }
 
 /**
- * Records a ping. $inside false means the phone left campus (it stops counting at once).
+ * Records a ping. $inside false means the phone stopped counting. $why says why (app 1.7+): 'left' (it is outside
+ * the fence), 'lost' (no fresh location, e.g. deep inside a building) or 'off' (the switch was turned off).
+ * Only 'left' marks a linked account as outside; 'off' forgets the link.
  * Returns 'ok', 'left', 'ignored' (too soon after the last one) or 'invalid'.
  */
-function presence_ping(mysqli $conn, string $token, bool $inside): string
+function presence_ping(mysqli $conn, string $token, bool $inside, string $why = ''): string
 {
-    $deviceId = presence_token_device($token);
-    if ($deviceId === null) return 'invalid';
+    $parsed = presence_token_parse($token);
+    if ($parsed === null) return 'invalid';
+    $deviceId = $parsed['device'];
+    if ($parsed['user'] !== null) {
+        // A linked token works only for the link it was made for: not after signing out of the app or a newer link.
+        $issuedAt = date('Y-m-d H:i:s', $parsed['expires'] - PRESENCE_TOKEN_DAYS * 86400 + 60);
+        $stmt = $conn->prepare('SELECT 1 FROM users WHERE id = ? AND deleted_at IS NULL AND presence_linked_at IS NOT NULL AND presence_linked_at <= ?');
+        $stmt->bind_param('is', $parsed['user'], $issuedAt);
+        $stmt->execute();
+        $linked = (bool) $stmt->get_result()->fetch_row();
+        $stmt->close();
+        if (!$linked) return 'invalid';
+        if ($why === 'off') {
+            presence_unlink($conn, $parsed['user']);
+        } elseif ($inside || $why === 'left') {
+            presence_geo_record($conn, $parsed['user'], $inside);
+        }
+    }
     $key = presence_device_day($deviceId);
     if (!$inside) {
         $stmt = $conn->prepare('DELETE FROM campus_presence WHERE device_day = ?');

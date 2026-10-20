@@ -84,6 +84,13 @@ $isInside = (bool) $presenceQuery->get_result()->fetch_assoc()['inside'];
 $presenceQuery->close();
 $lastRecognized = null;
 for ($i = count($scans) - 1; $i >= 0; $i--) { if ($scans[$i]['result'] === 'recognized') { $lastRecognized = $scans[$i]; break; } }
+// Their linked phone's latest side of the fence, when it is newer than the last scan (it then decides, see alert_on_campus_sql).
+$phoneQuery = $conn->prepare('SELECT inside, started_at FROM user_geo_events WHERE user_id = ? ORDER BY started_at DESC, id DESC LIMIT 1');
+$phoneQuery->bind_param('i', $userId);
+$phoneQuery->execute();
+$phoneSide = $phoneQuery->get_result()->fetch_assoc();
+$phoneQuery->close();
+if ($phoneSide && $lastRecognized && strtotime($phoneSide['started_at']) < strtotime($lastRecognized['scanned_at'])) $phoneSide = null;
 $todayInfo = $days[$todayKey] ?? null;
 
 // The last seven days, oldest first, for the "My week" bars (06:00 to 22:00).
@@ -153,6 +160,10 @@ $kindOf = static fn(array $s): string => $s['result'] === 'recognized' ? (($s['d
             <span class="me-presence-dot" aria-hidden="true"></span>
             <?php if ($isInside && $todayInfo && $todayInfo['firstIn']): ?>
                 <p><strong>You're on campus</strong> since <?php echo e(date('g:i A', $todayInfo['firstIn'])); ?> · <?php echo e($formatMinutes($todayInfo['minutes'])); ?> so far</p>
+            <?php elseif ($isInside && $phoneSide && $phoneSide['inside']): ?>
+                <p><strong>You're on campus</strong> since <?php echo e(friendly_time($phoneSide['started_at'])); ?> · by your phone</p>
+            <?php elseif (!$isInside && $phoneSide && !$phoneSide['inside']): ?>
+                <p><strong>Off campus</strong> · left around <?php echo e(strtolower(friendly_time($phoneSide['started_at']))); ?> · by your phone</p>
             <?php elseif ($isInside && $lastRecognized): ?>
                 <p><strong>You're on campus</strong> since <?php echo e(friendly_time($lastRecognized['scanned_at'])); ?></p>
             <?php elseif ($lastRecognized): ?>

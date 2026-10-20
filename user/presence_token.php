@@ -1,8 +1,9 @@
 <?php
 /**
- * For the phone app when someone turns on "Count me on campus": a signed token for this device (not linked to
- * the account on the server), the campus fence the app checks against, and how often to ping. JSON.
- * ?device=<id> renews the token of a device that already has one.
+ * For the phone app when someone turns on "Count me on campus": a signed token for this device, the campus fence the
+ * app checks against, and how often to ping. JSON. ?device=<id> renews the token of a device that already has one.
+ * &consent=1 (app 1.7+, after the person agreed) links the token to their account, so the phone's inside / outside
+ * counts like a gate scan (includes/presence.php); older apps get an anonymous token as before.
  */
 require_once __DIR__ . '/../includes/init.php';
 header('Content-Type: application/json');
@@ -12,11 +13,24 @@ if (!current_user()) {
     echo json_encode(['ok' => false, 'message' => 'Sign in first.']);
     exit;
 }
-$issued = presence_issue_token(isset($_GET['device']) ? (string) $_GET['device'] : null);
+$userId = (int) current_user()['id'];
+// Agreeing again starts a new link: tokens from before it (another phone, or before a sign-out) stop working.
+$stmt = $conn->prepare('UPDATE users SET presence_linked_at = NOW() WHERE id = ? AND ? = 1');
+$consent = (int) (($_GET['consent'] ?? '') === '1');
+$stmt->bind_param('ii', $userId, $consent);
+$stmt->execute();
+$stmt->close();
+$stmt = $conn->prepare('SELECT presence_linked_at IS NOT NULL AS linked FROM users WHERE id = ?');
+$stmt->bind_param('i', $userId);
+$stmt->execute();
+$linked = (bool) ($stmt->get_result()->fetch_assoc()['linked'] ?? false);
+$stmt->close();
+$issued = presence_issue_token(isset($_GET['device']) ? (string) $_GET['device'] : null, $linked ? $userId : null);
 $firstName = trim((string) (user_profile($conn)['first_name'] ?? ''));
 echo json_encode([
     'ok' => true,
     'token' => $issued['token'],
+    'linked' => $linked,
     'device' => $issued['device'],
     'expires' => $issued['expires'],
     'fence' => presence_fence($conn),

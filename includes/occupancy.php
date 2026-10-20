@@ -79,13 +79,27 @@ function occupancy_snapshot(mysqli $conn, array $buildings, ?int $at = null): ar
     $stmt->execute();
     $scans = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
     $stmt->close();
+    // Linked phones going in or out of the fence count like gate scans (includes/presence.php); the newest sign wins.
+    $stmt = $conn->prepare("SELECT user_id, IF(inside = 1, 'entry', 'exit') AS direction, started_at AS scanned_at, NULL AS reader, last_seen_at
+        FROM user_geo_events WHERE started_at <= ? AND last_seen_at >= ?");
+    $stmt->bind_param('ss', $until, $from);
+    $stmt->execute();
+    $phoneEvents = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+    $stmt->close();
+    if ($phoneEvents) {
+        $scans = array_merge($scans, $phoneEvents);
+        usort($scans, static fn($a, $b) => strcmp($a['scanned_at'], $b['scanned_at']));
+    }
 
     $state = [];
     $hourly = array_fill(0, (int) date('G', $at) + 1, 0);
     $nextHour = $dayStart + 3600;
-    $countOnCampus = static function (array $state, int $moment): int {
+    // Still counted: seen within the window (a linked phone that keeps pinging from inside stays fresh).
+    $fresh = static fn(array $person, int $moment): bool => $person['onCampus']
+        && $moment - max($person['seenAt'], min($person['aliveAt'] ?? 0, $moment)) <= OCCUPANCY_WINDOW_HOURS * 3600;
+    $countOnCampus = static function (array $state, int $moment) use ($fresh): int {
         $count = 0;
-        foreach ($state as $person) if ($person['onCampus'] && $moment - $person['seenAt'] <= OCCUPANCY_WINDOW_HOURS * 3600) $count++;
+        foreach ($state as $person) if ($fresh($person, $moment)) $count++;
         return $count;
     };
     foreach ($scans as $scan) {
@@ -98,8 +112,17 @@ function occupancy_snapshot(mysqli $conn, array $buildings, ?int $at = null): ar
         }
         $id = (int) $scan['user_id'];
         $isEntry = ($scan['direction'] ?? 'entry') !== 'exit';
-        $buildingId = $readerMap[mb_strtolower($scan['reader'])] ?? null;
         $person = $state[$id] ?? ['onCampus' => false, 'buildingId' => null];
+        if ($scan['reader'] === null) {
+            // Phone: inside the fence keeps the building they were last scanned into; outside means off campus.
+            $person = ['onCampus' => $isEntry, 'buildingId' => $isEntry && $person['onCampus'] ? $person['buildingId'] : null];
+            $person['seenAt'] = $time;
+            $person['aliveAt'] = strtotime($scan['last_seen_at']);
+            $person['reader'] = $isEntry ? 'Phone · inside the fence' : 'Phone · outside the fence';
+            $state[$id] = $person;
+            continue;
+        }
+        $buildingId = $readerMap[mb_strtolower($scan['reader'])] ?? null;
         if ($buildingId !== null) {
             // Going into a building means being on campus; leaving it means being back on the grounds.
             $person = ['onCampus' => $isEntry || $person['onCampus'], 'buildingId' => $isEntry ? $buildingId : null];
@@ -116,7 +139,7 @@ function occupancy_snapshot(mysqli $conn, array $buildings, ?int $at = null): ar
     }
     $hourly[(int) date('G', $at)] = $countOnCampus($state, $at);
 
-    $present = array_filter($state, static fn($p) => $p['onCampus'] && $at - $p['seenAt'] <= OCCUPANCY_WINDOW_HOURS * 3600);
+    $present = array_filter($state, static fn($p) => $fresh($p, $at));
     $people = [];
     if ($present) {
         $ids = implode(',', array_map('intval', array_keys($present)));

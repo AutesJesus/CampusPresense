@@ -14,6 +14,9 @@ if (current_user() && !current_admin()) {
 remember_forget_current($conn);
 // This phone stops getting the account's push notifications.
 if (!empty($_SESSION['push_token'])) campus_push_unregister($conn, (string) $_SESSION['push_token']);
+// Signing out of the app also stops "Count me on campus" for this account, so the phone never reports for whoever
+// signs in next (the app's linked token is refused from now on). Signing out on a computer leaves the phone alone.
+if (current_user() && is_user_app()) presence_unlink($conn, (int) current_user()['id']);
 $_SESSION = [];
 if (ini_get('session.use_cookies')) {
     $params = session_get_cookie_params();

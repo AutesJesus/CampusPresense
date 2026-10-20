@@ -133,6 +133,10 @@ try {
     if (!isset($existingColumns['email_2fa_enabled'])) {
         $conn->query('ALTER TABLE users ADD COLUMN email_2fa_enabled TINYINT(1) NOT NULL DEFAULT 0');
     }
+    // When this person turned on "Count me on campus" with their account linked (null = off, or anonymous only).
+    if (!isset($existingColumns['presence_linked_at'])) {
+        $conn->query('ALTER TABLE users ADD COLUMN presence_linked_at DATETIME NULL');
+    }
     if (!isset($existingColumns['email_verified_at'])) {
         $conn->query('ALTER TABLE users ADD COLUMN email_verified_at TIMESTAMP NULL');
     }
@@ -639,6 +643,18 @@ try {
         device_day CHAR(64) NOT NULL PRIMARY KEY,
         last_seen DATETIME NOT NULL,
         INDEX idx_campus_presence_seen (last_seen)
+    ) ENGINE=InnoDB');
+    // Inside / outside the campus fence by phone, for people who linked "Count me on campus" to their account.
+    // One row per stretch (a new row only when the side changes); never a location. Kept two days.
+    $conn->query('CREATE TABLE IF NOT EXISTS user_geo_events (
+        id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+        user_id INT UNSIGNED NOT NULL,
+        inside TINYINT(1) NOT NULL,
+        started_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        last_seen_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        INDEX idx_user_geo_events_user (user_id, started_at),
+        INDEX idx_user_geo_events_started (started_at),
+        CONSTRAINT fk_user_geo_events_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
     ) ENGINE=InnoDB');
 
     // Departments and programs for the Department / Course dropdown (includes/programs.php). Filled with the
