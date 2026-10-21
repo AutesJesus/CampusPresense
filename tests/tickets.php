@@ -10,7 +10,8 @@ if (PHP_SAPI !== 'cli') {
 }
 
 $scenarios = ['user_sends_concern', 'bad_category_refused', 'hourly_limit', 'security_sees_only_security', 'admin_sees_every_office',
-    'other_office_cannot_reply', 'staff_reply_notifies_user', 'resolving_notifies_user', 'user_cannot_reply_to_others', 'user_cannot_reply_when_resolved', 'bell_counts_own_office'];
+    'other_office_cannot_reply', 'staff_reply_notifies_user', 'resolving_notifies_user', 'user_cannot_reply_to_others', 'user_cannot_reply_when_resolved', 'bell_counts_own_office',
+    'cooldown_between_concerns', 'duplicate_concern_saved_once', 'duplicate_reply_saved_once', 'user_deletes_own_concern', 'user_cannot_delete_others', 'staff_deletes_own_office', 'staff_cannot_delete_other_office'];
 $scenario = $argv[1] ?? null;
 
 if ($scenario === null) {
@@ -64,7 +65,9 @@ $makeStaff = static function (string $role) use ($conn, $prefix): int {
 };
 $signInStaff = static function (int $id, string $role) use ($prefix): void { $_SESSION['admin'] = ['id' => $id, 'username' => "{$prefix}-{$role}", 'role' => $role]; };
 $ticketFor = static function (int $userId, string $team) use ($conn): int {
-    [$id] = ticket_create($conn, $userId, $team, array_key_first(TICKET_CATEGORIES[$team]), 'Test subject', 'A test concern with enough words.');
+    // Each test concern is different and a minute old, so the cooldown and the duplicate check don't apply to setup.
+    [$id] = ticket_create($conn, $userId, $team, array_key_first(TICKET_CATEGORIES[$team]), 'Test subject', 'A test concern with enough words ' . uniqid('', true));
+    $conn->query('UPDATE support_tickets SET created_at = NOW() - INTERVAL 1 MINUTE WHERE id = ' . (int) $id);
     return (int) $id;
 };
 $repliesOf = static fn(int $ticketId): int => (int) $conn->query("SELECT COUNT(*) FROM support_ticket_replies WHERE ticket_id = {$ticketId}")->fetch_row()[0];
@@ -155,6 +158,64 @@ switch ($scenario) {
             $items = array_values(array_filter(admin_notification_items($conn, $staffId), static fn($i) => $i['type'] === 'support_ticket'));
             return [$counts['tickets'] === 1 && count($items) === 1 && $items[0]['id'] === $mine && ticket_waiting_count($conn) === 1, 'the bell and sidebar count only new concerns for the staff member\'s own office'];
         };
+        break;
+    case 'cooldown_between_concerns':
+        $uid = $makeUser();
+        [$first] = ticket_create($conn, $uid, 'admin', 'other', 'First concern', 'The first concern has enough words.');
+        [$second, $problem] = ticket_create($conn, $uid, 'admin', 'other', 'Second concern', 'A different concern sent right after.');
+        $testCheck = static fn() => [$first && $second === null && str_contains((string) $problem, 'wait'), 'a second concern right after the first has to wait (cooldown)'];
+        break;
+    case 'duplicate_concern_saved_once':
+        $uid = $makeUser();
+        [$first] = ticket_create($conn, $uid, 'drrm', 'hazard', 'Flooded walkway', 'The walkway near the gym is flooded.');
+        [$again, $problem] = ticket_create($conn, $uid, 'drrm', 'hazard', 'Flooded walkway', 'The walkway near the gym is flooded.');
+        $count = (int) $conn->query("SELECT COUNT(*) FROM support_tickets WHERE user_id = {$uid}")->fetch_row()[0];
+        $testCheck = static fn() => [$first && $again === $first && $problem === null && $count === 1, 'the same concern arriving twice (slow connection) is saved once'];
+        break;
+    case 'duplicate_reply_saved_once':
+        $uid = $makeUser();
+        $id = $ticketFor($uid, 'admin');
+        $ticket = ticket_find($conn, $id);
+        $a = ticket_reply($conn, $ticket, 'user', $uid, 'Any update on this?');
+        $b = ticket_reply($conn, $ticket, 'user', $uid, 'Any update on this?');
+        $testCheck = static fn() => [$a === null && $b === null && $repliesOf($id) === 1, 'the same message sent twice is saved once'];
+        break;
+    case 'user_deletes_own_concern':
+        $uid = $makeUser();
+        $id = $ticketFor($uid, 'security');
+        ticket_reply($conn, ticket_find($conn, $id), 'user', $uid, 'Adding a detail.');
+        $_SESSION['user'] = ['id' => $uid, 'username' => $prefix . 'u'];
+        $_POST = ['_csrf' => csrf_token(), 'action' => 'delete', 'ticket_id' => (string) $id];
+        $testCheck = static fn() => [ticket_find($conn, $id) === null && $repliesOf($id) === 0 && str_contains($_SESSION['flash']['ok'] ?? '', 'deleted'), 'the sender can delete their concern and its messages'];
+        $page = 'user/tickets.php';
+        break;
+    case 'user_cannot_delete_others':
+        $owner = $makeUser('owner');
+        $id = $ticketFor($owner, 'security');
+        $other = $makeUser('other');
+        $_SESSION['user'] = ['id' => $other, 'username' => $prefix . 'other'];
+        $_POST = ['_csrf' => csrf_token(), 'action' => 'delete', 'ticket_id' => (string) $id];
+        $testCheck = static fn() => [ticket_find($conn, $id) !== null, 'nobody can delete someone else\'s concern'];
+        $page = 'user/tickets.php';
+        break;
+    case 'staff_deletes_own_office':
+        $uid = $makeUser();
+        $id = $ticketFor($uid, 'security');
+        $staffId = $makeStaff('security');
+        $signInStaff($staffId, 'security');
+        $_POST = ['_csrf' => csrf_token(), 'action' => 'delete', 'ticket_id' => (string) $id];
+        $testCheck = static fn() => [ticket_find($conn, $id) === null
+            && (int) $conn->query("SELECT COUNT(*) FROM admin_audit_logs WHERE admin_id = {$staffId} AND action = 'ticket_deleted'")->fetch_row()[0] === 1,
+            'Security staff can delete a concern in their inbox, and it is in the audit log'];
+        $page = 'admin/tickets.php';
+        break;
+    case 'staff_cannot_delete_other_office':
+        $uid = $makeUser();
+        $id = $ticketFor($uid, 'admin');
+        $signInStaff($makeStaff('security'), 'security');
+        $_POST = ['_csrf' => csrf_token(), 'action' => 'delete', 'ticket_id' => (string) $id];
+        $testCheck = static fn() => [ticket_find($conn, $id) !== null, 'staff can\'t delete concerns sent to another office'];
+        $page = 'admin/tickets.php';
         break;
 }
 if ($page !== null) {

@@ -332,7 +332,7 @@ switch ($scenario) {
             $conn->query("INSERT INTO campus_emergency_state (id, is_active, message, started_at) VALUES (1, 1, 'Typhoon signal 3. Stay indoors.', NOW())");
             $testCheck = static function (): array {
                 $html = $GLOBALS['testHtml'];
-                return [str_contains($html, 'class="emergency-banner"') && str_contains($html, 'Typhoon signal 3. Stay indoors.') && str_contains($html, 'href="campus_map.php">Open safety map'), 'every user page shows the emergency banner with a link to the map'];
+                return [str_contains($html, 'class="emergency-banner"') && str_contains($html, 'Typhoon signal 3. Stay indoors.') && str_contains($html, 'href="campus_map.php?route=1">Route to safety') && !str_contains($html, 'data-my-location'), 'every user page shows the emergency banner with Route to safety (the map, not an outside maps app)'];
             };
         }
         break;

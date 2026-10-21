@@ -67,7 +67,7 @@ $myOpenTickets = (int) $conn->query('SELECT COUNT(*) FROM support_tickets WHERE 
 </section>
 
 <dialog class="report-sheet concern-sheet" id="concern-dialog" aria-labelledby="concern-title">
-    <form method="post" action="tickets.php" data-native>
+    <form method="post" action="tickets.php" data-native data-send-once>
         <input type="hidden" name="_csrf" value="<?php echo e(csrf_token()); ?>">
         <input type="hidden" name="action" value="create">
         <header class="report-sheet-head">

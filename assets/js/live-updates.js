@@ -3,36 +3,8 @@
 // for a few small "versions". The bell, the sidebar count and the emergency banner are updated in
 // place; when the data shown on the current page changed, the page content is quietly refreshed.
 
-// "My location" on the emergency banner: an alternative to the campus map that also works offline. The phone's
-// GPS finds where the person is, and the phone's maps app opens there (in the app through a geo: link).
-(() => {
-    if (window.campusMyLocation) return;
-    window.campusMyLocation = true;
-    const inApp = document.body.classList.contains('is-app');
-    const open = (lat, lng) => {
-        const here = lat === null ? '' : `${lat.toFixed(6)},${lng.toFixed(6)}`;
-        location.href = inApp ? (here ? `geo:${here}?q=${here}(You are here)` : 'geo:0,0?q=my+location')
-            : (here ? `https://www.google.com/maps/search/?api=1&query=${here}` : 'https://www.google.com/maps');
-    };
-    document.addEventListener('click', (event) => {
-        const button = event.target.closest('[data-my-location]');
-        if (!button) return;
-        if (!navigator.geolocation) { open(null, null); return; }
-        const label = button.textContent;
-        button.disabled = true;
-        button.textContent = 'Finding you…';
-        const done = () => { button.disabled = false; button.textContent = label; };
-        navigator.geolocation.getCurrentPosition(
-            (position) => { done(); open(position.coords.latitude, position.coords.longitude); },
-            (error) => {
-                done();
-                if (error.code === error.PERMISSION_DENIED) alert('Location is off for Campus Presense. Turn it on in your phone settings, or open your maps app directly.');
-                else open(null, null); // no GPS fix yet: the maps app finds the location itself
-            },
-            { enableHighAccuracy: true, timeout: 15000, maximumAge: 10000 }
-        );
-    });
-})();
+// The emergency banner's "Route to safety" opens the campus map, which finds the person and draws their walking
+// route to the nearest open safe place (on the map page itself it starts the route right there).
 
 (() => {
     if (window.campusLiveUpdates) return;
@@ -69,9 +41,8 @@
             banner.className = 'emergency-banner is-new';
             banner.setAttribute('role', 'alert');
             banner.dataset.emergencyBanner = '';
-            banner.innerHTML = '<span class="emergency-banner-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 4 21 20H3L12 4Zm0 6v4.5m0 2.5v.5"/></svg></span><div><strong>Emergency in effect</strong><p></p></div>'
-                + '<div class="emergency-banner-actions">' + (page === 'campus_map.php' ? '' : '<a class="emergency-banner-link" href="campus_map.php">Open safety map</a>')
-                + '<button type="button" class="emergency-banner-link is-alt" data-my-location>My location</button></div>';
+            banner.innerHTML = '<span class="emergency-banner-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 4 21 20H3L12 4Zm0 6v4.5m0 2.5v.5"/></svg></span><div><strong>Emergency</strong><p></p></div>'
+                + (page === 'campus_map.php' ? '<button type="button" class="emergency-banner-link" data-route-to-safety>Route to safety</button>' : '<a class="emergency-banner-link" href="campus_map.php?route=1">Route to safety</a>');
             main.prepend(banner);
             if (navigator.vibrate) navigator.vibrate([200, 100, 200]);
         }
