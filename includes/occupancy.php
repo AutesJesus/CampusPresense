@@ -141,11 +141,28 @@ function occupancy_snapshot(mysqli $conn, array $buildings, ?int $at = null): ar
 
     $present = array_filter($state, static fn($p) => $fresh($p, $at));
     $people = [];
+    $cells = [];
+    $areaCells = []; // [lat, lng, people] per ~25 m square, from phones: counts only
     if ($present) {
         $ids = implode(',', array_map('intval', array_keys($present)));
-        $users = $conn->query("SELECT id, username, id_number, first_name, last_name, account_role, department_course, profile_picture FROM users WHERE id IN ({$ids}) AND deleted_at IS NULL")->fetch_all(MYSQLI_ASSOC);
+        // fresh_area: the phone said where on campus it is (building / ~25 m square) recently (includes/presence.php).
+        $freshMinutes = (int) PRESENCE_AREA_MINUTES;
+        $users = $conn->query("SELECT id, username, id_number, first_name, last_name, account_role, department_course, profile_picture,
+                presence_building_id, presence_cell, presence_area_at >= NOW() - INTERVAL {$freshMinutes} MINUTE AS fresh_area
+            FROM users WHERE id IN ({$ids}) AND deleted_at IS NULL")->fetch_all(MYSQLI_ASSOC);
+        $knownBuildings = array_flip(array_column($buildings, 'id'));
+        $grid = presence_grid($conn);
         foreach ($users as $user) {
             $person = $present[(int) $user['id']];
+            // No building door scan: the phone's building (if it reported one recently) places them.
+            if ($person['buildingId'] === null && $user['fresh_area'] && $user['presence_building_id'] && isset($knownBuildings[(int) $user['presence_building_id']])) {
+                $person['buildingId'] = (int) $user['presence_building_id'];
+                $person['reader'] .= ' · building from phone';
+            }
+            if ($user['fresh_area'] && $user['presence_cell'] && ($centre = presence_cell_centre($grid, $user['presence_cell']))) {
+                $key = implode(',', $centre);
+                $cells[$key] = ($cells[$key] ?? 0) + 1;
+            }
             $people[] = [
                 'id' => (int) $user['id'],
                 'name' => trim($user['first_name'] . ' ' . $user['last_name']) ?: $user['username'],
@@ -157,6 +174,10 @@ function occupancy_snapshot(mysqli $conn, array $buildings, ?int $at = null): ar
                 'seenAt' => date('c', $person['seenAt']),
                 'reader' => $person['reader'],
             ];
+        }
+        foreach ($cells as $key => $count) {
+            [$lat, $lng] = array_map('floatval', explode(',', $key));
+            $areaCells[] = [$lat, $lng, $count];
         }
         usort($people, static fn($a, $b) => strcmp($b['seenAt'], $a['seenAt']));
     }
@@ -188,6 +209,9 @@ function occupancy_snapshot(mysqli $conn, array $buildings, ?int $at = null): ar
         'offByRole' => $offByRole,
         // Opt-in phone app users heard on campus in the last few minutes (anonymous total).
         'phones' => presence_count($conn),
+        // Area heat: people per ~25 m square (from phones), and how many on campus have no recent phone area.
+        'areaCells' => $areaCells,
+        'areaMissing' => max(0, count($people) - array_sum(array_column($areaCells, 2))),
         'byBuilding' => $byBuilding,
         'byRole' => $byRole,
         'hourly' => $hourly,

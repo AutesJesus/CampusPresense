@@ -3,6 +3,8 @@
  * this phone is inside or outside the campus fence and tell the server only "inside" or "outside" (user/presence_here.php).
  * The location is checked here on the phone and never sent. A reading too close to the fence to be sure (closer than
  * its own accuracy) is skipped, so a rough fix can't mark someone outside. The fence comes from the page (window.campusFence).
+ * Inside, it also sends which mapped building it is in and its ~25 m square of the campus grid (worked out here, never
+ * coordinates), for Occupancy's heat maps (window.campusBuildings, window.campusGrid). Re-checked every 5 minutes while open.
  */
 (function () {
     'use strict';
@@ -17,6 +19,14 @@
     const mark = () => { try { sessionStorage.setItem(KEY, String(Date.now())); } catch (_) { /* storage blocked */ } };
 
     /** Rings are [[lat, lng], …]. */
+    function insideRing(ring, lat, lng) {
+        let hit = false;
+        for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+            const [yi, xi] = ring[i]; const [yj, xj] = ring[j];
+            if ((xi > lng) !== (xj > lng) && lat < (yj - yi) * (lng - xi) / (xj - xi) + yi) hit = !hit;
+        }
+        return hit;
+    }
     function inside(lat, lng) {
         return fence.some((ring) => {
             let hit = false;
@@ -59,7 +69,14 @@
             if (accuracy && metresToFence(latitude, longitude) <= accuracy) { skipped('near', accuracy); return; } // too close to the fence to be sure
             const body = new FormData();
             body.set('_csrf', meta.content);
-            body.set('inside', inside(latitude, longitude) ? '1' : '0');
+            const isInside = inside(latitude, longitude);
+            body.set('inside', isInside ? '1' : '0');
+            if (isInside) {
+                const building = (window.campusBuildings || []).find((b) => insideRing(b.ring, latitude, longitude));
+                if (building) body.set('building', String(building.id));
+                const grid = window.campusGrid;
+                if (Array.isArray(grid)) body.set('cell', `${Math.floor((latitude - grid[0]) / grid[2])}:${Math.floor((longitude - grid[1]) / grid[3])}`);
+            }
             if (accuracy) body.set('accuracy', String(Math.round(accuracy)));
             fetch(url, { method: 'POST', body, credentials: 'same-origin', headers: { Accept: 'application/json' } })
                 .then((response) => response.json())
@@ -79,4 +96,5 @@
 
     check();
     document.addEventListener('visibilitychange', () => { if (!document.hidden) check(); });
+    setInterval(check, 5 * 60 * 1000);
 })();

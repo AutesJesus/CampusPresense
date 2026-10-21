@@ -14,7 +14,8 @@ if (PHP_SAPI !== 'cli') {
 $scenarios = ['token_needs_sign_in', 'token_for_signed_in', 'forged_and_expired_refused', 'ping_counts_once', 'leaving_removes', 'old_pings_expire', 'daily_fingerprint', 'ping_endpoint_needs_no_session', 'occupancy_shows_total',
     'link_needs_consent', 'phone_out_beats_scan_in', 'phone_in_without_scan', 'newer_scan_beats_phone', 'lost_is_not_left', 'off_forgets', 'old_link_refused',
     'open_check_counts', 'open_check_needs_sign_in', 'open_check_rate_limited', 'out_again_after_scan',
-    'phone_exit_logged_next_tap_entry', 'dedicated_scanner_keeps_setting', 'grace_after_tap', 'phone_rows_not_gate_traffic', 'open_check_skip_reason'];
+    'phone_exit_logged_next_tap_entry', 'dedicated_scanner_keeps_setting', 'grace_after_tap', 'phone_rows_not_gate_traffic', 'open_check_skip_reason',
+    'area_from_phone', 'area_bad_values_ignored', 'outside_clears_area', 'stale_area_not_shown'];
 $scenario = $argv[1] ?? null;
 
 if ($scenario === null) {
@@ -306,5 +307,58 @@ switch ($scenario) {
         };
         ob_start();
         require __DIR__ . '/../user/presence_here.php';
+        break;
+    case 'area_from_phone':
+        // A known fence and building, so the grid and the building are predictable.
+        $conn->query("INSERT INTO campus_geofences (id, boundary_geojson) VALUES (1, '{\"type\":\"Polygon\",\"coordinates\":[[[124.6040,11.0090],[124.6070,11.0090],[124.6070,11.0120],[124.6040,11.0120],[124.6040,11.0090]]]}') ON DUPLICATE KEY UPDATE boundary_geojson = VALUES(boundary_geojson)");
+        $conn->query("INSERT INTO campus_buildings (name, capacity, readers_json, polygon_geojson) VALUES ('Zz Hall', 50, '[]', '{\"type\":\"Polygon\",\"coordinates\":[[[124.6050,11.0100],[124.6055,11.0100],[124.6055,11.0105],[124.6050,11.0105],[124.6050,11.0100]]]}')");
+        $bid = (int) $conn->insert_id;
+        $conn->query("INSERT INTO users (username, password_hash, first_name, last_name, email, phone, department_course) VALUES ('zzarea', 'x', 'Zz', 'Area', 'zzarea@example.test', '0', 'BSIT')");
+        $id = (int) $conn->insert_id;
+        $_SESSION['user'] = ['id' => $id, 'username' => 'zzarea'];
+        $_SERVER['REQUEST_METHOD'] = 'POST';
+        $_POST = ['inside' => '1', 'building' => (string) $bid, 'cell' => '5:7', 'accuracy' => '12'];
+        $testCheck = static function () use ($conn, $id, $bid): array {
+            $row = $conn->query("SELECT presence_building_id, presence_cell, presence_area_at FROM users WHERE id = {$id}")->fetch_assoc();
+            $snap = occupancy_snapshot($conn, occupancy_buildings($conn));
+            $me = array_values(array_filter($snap['people'], static fn($p) => $p['id'] === $id))[0] ?? null;
+            $columns = array_column($conn->query('SHOW COLUMNS FROM users')->fetch_all(MYSQLI_ASSOC), 'Field');
+            $noCoordinates = !array_intersect(['latitude', 'longitude', 'lat', 'lng'], $columns);
+            return [(int) $row['presence_building_id'] === $bid && $row['presence_cell'] === '5:7' && $me && $me['buildingId'] === $bid
+                && $snap['byBuilding'][$bid] === 1 && count($snap['areaCells']) === 1 && $snap['areaCells'][0][2] === 1 && $noCoordinates,
+                'the phone places the person in a building and a ~25 m square; Occupancy counts them there (no coordinates stored)'];
+        };
+        ob_start();
+        require __DIR__ . '/../user/presence_here.php';
+        break;
+    case 'area_bad_values_ignored':
+        $conn->query("INSERT INTO users (username, password_hash, first_name, last_name, email, phone, department_course) VALUES ('zzarea2', 'x', 'Zz', 'Area', 'zzarea2@example.test', '0', 'BSIT')");
+        $id = (int) $conn->insert_id;
+        $_SESSION['user'] = ['id' => $id, 'username' => 'zzarea2'];
+        $_SERVER['REQUEST_METHOD'] = 'POST';
+        $_POST = ['inside' => '1', 'building' => '99999999', 'cell' => '12.5,124.6'];
+        $testCheck = static function () use ($conn, $id): array {
+            $row = $conn->query("SELECT presence_building_id, presence_cell FROM users WHERE id = {$id}")->fetch_assoc();
+            return [$row['presence_building_id'] === null && $row['presence_cell'] === null, 'an unknown building or anything that is not a grid square (like coordinates) is not kept'];
+        };
+        ob_start();
+        require __DIR__ . '/../user/presence_here.php';
+        break;
+    case 'outside_clears_area':
+        $conn->query("INSERT INTO users (username, password_hash, first_name, last_name, email, phone, department_course, presence_cell, presence_area_at) VALUES ('zzarea3', 'x', 'Zz', 'Area', 'zzarea3@example.test', '0', 'BSIT', '1:1', NOW())");
+        $id = (int) $conn->insert_id;
+        $_SESSION['user'] = ['id' => $id, 'username' => 'zzarea3'];
+        $_SERVER['REQUEST_METHOD'] = 'POST';
+        $_POST = ['inside' => '0'];
+        $testCheck = static fn() => [$conn->query("SELECT presence_cell, presence_area_at FROM users WHERE id = {$id}")->fetch_assoc() === ['presence_cell' => null, 'presence_area_at' => null], 'leaving campus clears the area'];
+        ob_start();
+        require __DIR__ . '/../user/presence_here.php';
+        break;
+    case 'stale_area_not_shown':
+        [$id, $linked] = $linkedUser();
+        presence_geo_record($conn, $id, true);
+        $conn->query("UPDATE users SET presence_cell = '2:2', presence_area_at = NOW() - INTERVAL 45 MINUTE WHERE id = {$id}");
+        $snap = occupancy_snapshot($conn, []);
+        $testCheck = static fn() => [$snap['areaCells'] === [] && $snap['areaMissing'] >= 1, 'an area older than 30 minutes is not shown on the heat map'];
         break;
 }

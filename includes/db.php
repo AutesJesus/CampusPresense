@@ -138,6 +138,11 @@ try {
     if (!isset($existingColumns['presence_check_at'])) {
         $conn->query('ALTER TABLE users ADD COLUMN presence_check_at DATETIME NULL, ADD COLUMN presence_check_note VARCHAR(80) NULL');
     }
+    // Where on campus the phone last was, for Occupancy: which mapped building and which ~25 m square (never
+    // coordinates). Only the latest, only while inside the fence; cleared when outside (includes/presence.php).
+    if (!isset($existingColumns['presence_area_at'])) {
+        $conn->query('ALTER TABLE users ADD COLUMN presence_building_id INT UNSIGNED NULL, ADD COLUMN presence_cell VARCHAR(16) NULL, ADD COLUMN presence_area_at DATETIME NULL');
+    }
     // When this person turned on "Count me on campus" with their account linked (null = off, or anonymous only).
     if (!isset($existingColumns['presence_linked_at'])) {
         $conn->query('ALTER TABLE users ADD COLUMN presence_linked_at DATETIME NULL');
