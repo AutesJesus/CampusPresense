@@ -142,6 +142,32 @@ function safety_emergency(mysqli $conn): array
     ];
 }
 
+/** Emergency mode never ends by itself; staff who run emergencies are reminded every this many minutes while it is on. */
+const EMERGENCY_REMINDER_MINUTES = 60;
+
+/** "45 min", "2 h", "1 h 20 min". */
+function emergency_duration_text(int $minutes): string
+{
+    if ($minutes < 60) return max(1, $minutes) . ' min';
+    $hours = intdiv($minutes, 60);
+    return $hours . ' h' . ($minutes % 60 ? ' ' . ($minutes % 60) . ' min' : '');
+}
+
+/**
+ * The reminder due now while emergency mode is on, or null: ['id' => one per emergency and hour, 'minutes' => how
+ * long it has been on, 'due' => when this reminder became due]. Dismissing it ("Keep it on") hides it until the next hour.
+ */
+function emergency_reminder(mysqli $conn): ?array
+{
+    $emergency = safety_emergency($conn);
+    if (!$emergency['active'] || !$emergency['startedAt']) return null;
+    $started = strtotime($emergency['startedAt']);
+    $minutes = intdiv(max(0, time() - $started), 60);
+    $round = intdiv($minutes, EMERGENCY_REMINDER_MINUTES);
+    if ($round < 1) return null;
+    return ['id' => $started * 100 + min($round, 99), 'minutes' => $minutes, 'due' => date('Y-m-d H:i:s', $started + $round * EMERGENCY_REMINDER_MINUTES * 60)];
+}
+
 /**
  * Turns emergency mode on or off. Starting saves the map as it is now (or $before, when a setup
  * was applied first) so ending can put it back. Returns how many users got an in-app alert.

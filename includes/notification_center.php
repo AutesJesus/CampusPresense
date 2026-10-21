@@ -39,7 +39,9 @@ function admin_notification_counts(mysqli $conn, int $adminId): array
         $counts['tickets'] = (int) $tickets->get_result()->fetch_row()[0];
         $tickets->close();
     }
-    $counts['total'] = $counts['roles'] + $counts['scans'] + $counts['reports'] + $counts['tickets'];
+    // Emergency mode still on after an hour (and every hour after): "still needed?" for staff who can end it.
+    $counts['emergency'] = admin_emergency_reminder($conn, $adminId) ? 1 : 0;
+    $counts['total'] = $counts['roles'] + $counts['scans'] + $counts['reports'] + $counts['tickets'] + $counts['emergency'];
     return $counts;
 }
 
@@ -109,7 +111,28 @@ function admin_notification_items(mysqli $conn, int $adminId, int $limit = 20): 
     }
 
     usort($items, static fn($a, $b) => strtotime($b['created_at']) <=> strtotime($a['created_at']));
+    // The emergency reminder always comes first.
+    if ($reminder = admin_emergency_reminder($conn, $adminId)) {
+        array_unshift($items, ['group' => 'emergency', 'type' => 'emergency_reminder', 'id' => $reminder['id'], 'icon' => 'security', 'tone' => 'danger',
+            'title' => 'Emergency mode has been on for ' . emergency_duration_text($reminder['minutes']),
+            'detail' => 'Is it still needed? Keep it on, or end it when it is over (everyone gets the all-clear).',
+            'created_at' => $reminder['due'], 'href' => 'map_manager.php?tab=safety', 'unread' => true]);
+    }
     return array_slice($items, 0, $limit);
+}
+
+/** The emergency reminder for this staff member (they can run emergencies and haven't pressed Keep it on this hour), or null. */
+function admin_emergency_reminder(mysqli $conn, int $adminId): ?array
+{
+    if (!admin_can('emergency.control')) return null;
+    $reminder = emergency_reminder($conn);
+    if (!$reminder) return null;
+    $stmt = $conn->prepare("SELECT 1 FROM admin_notification_dismissals WHERE admin_id = ? AND notification_type = 'emergency_reminder' AND entity_id = ?");
+    $stmt->bind_param('ii', $adminId, $reminder['id']);
+    $stmt->execute();
+    $kept = (bool) $stmt->get_result()->fetch_row();
+    $stmt->close();
+    return $kept ? null : $reminder;
 }
 
 /** The newest notifications for a portal user, in the same item shape. */
@@ -151,7 +174,11 @@ function render_notification_items(array $items, string $portal): string
             . '<time datetime="' . e(date('c', strtotime($item['created_at']))) . '">' . e(time_ago($item['created_at'])) . '</time></span></a>';
         $close = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>';
         $html .= '<div class="bell-item-actions">';
-        if ($portal === 'admin') {
+        if ($portal === 'admin' && $item['type'] === 'emergency_reminder') {
+            // Keep it on = dismiss until the next hour; End = Map Manager's emergency controls.
+            $html .= '<button type="button" class="bell-item-action bell-keep" data-bell-dismiss title="Keep emergency mode on (reminds you again in an hour)">Keep it on</button>'
+                . '<a class="bell-item-action bell-end" href="map_manager.php?tab=safety" title="End emergency mode">End</a>';
+        } elseif ($portal === 'admin') {
             $html .= '<button type="button" class="bell-item-action" data-bell-dismiss aria-label="Dismiss" title="Dismiss">' . $close . '</button>';
         } else {
             if ($item['unread']) {

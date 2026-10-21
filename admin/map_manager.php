@@ -366,7 +366,7 @@ $trashIcon = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11
                 <section class="safety-emergency<?php echo $emergency['active'] ? ' is-active' : ''; ?>" id="emergency-card">
                     <div class="safety-emergency-head">
                         <span class="safety-emergency-dot" aria-hidden="true"></span>
-                        <div><h3>Emergency mode</h3><p id="emergency-status"><?php echo $emergency['active'] ? 'On · users see the emergency banner' : 'Off · the campus map looks normal'; ?></p></div>
+                        <div><h3>Emergency mode</h3><p id="emergency-status"><?php echo $emergency['active'] ? 'On' . ($emergency['startedAt'] ? ' for ' . e(emergency_duration_text(intdiv(max(0, time() - strtotime($emergency['startedAt'])), 60))) : '') . ' · users see the emergency banner · it stays on until someone ends it' : 'Off · the campus map looks normal'; ?></p></div>
                     </div>
                     <div id="emergency-off" <?php echo $emergency['active'] ? 'hidden' : ''; ?>>
                         <button type="button" class="safety-quick-start" id="emergency-quick" <?php echo $defaultPreset ? '' : 'hidden'; ?>>

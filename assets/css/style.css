@@ -7716,6 +7716,12 @@ button.emergency-banner-link { border: 0; box-shadow: none; cursor: pointer; }
 .ticket-delete-button svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .ticket-sender-card .ticket-delete { margin: 0; }
 .ticket-sender-card .ticket-delete-button { border-color: color-mix(in srgb, var(--danger) 35%, var(--line)); }
+/* ===== Staff bell: emergency reminder (Keep it on / End) ===== */
+.bell-item[data-type="emergency_reminder"] .bell-item-actions { position: static; display: flex; gap: 6px; padding: 0 12px 10px 54px; }
+.bell-item[data-type="emergency_reminder"] .bell-item-action, .bell-item[data-type="emergency_reminder"] button.bell-item-action { display: inline-flex; width: auto; height: 28px; padding: 0 10px; border-radius: 8px; opacity: 1; font-size: 12px; font-weight: 700; text-decoration: none; }
+.bell-item-action.bell-keep { border-color: var(--line-strong); background: var(--surface); color: var(--text); }
+.bell-item-action.bell-end { border-color: var(--danger); background: var(--danger); color: #fff; align-items: center; }
+.bell-item-action.bell-end:hover { background: color-mix(in srgb, var(--danger) 86%, #000); color: #fff; }
 /* ---------- Anti-flash guard: keep at the very end of the file ---------- */
 :root { --cp-icon: auto; }
 body { opacity: 1; animation: none; }
