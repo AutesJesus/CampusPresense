@@ -122,10 +122,47 @@ function presence_log_side(mysqli $conn, int $userId, bool $inside): void
     $stmt->close();
 }
 
+// ---------- where on campus (Occupancy): building and ~25 m square, worked out on the phone ----------
+const PRESENCE_CELL_METRES = 25;
+const PRESENCE_AREA_MINUTES = 30; // an area older than this isn't shown
+
+/** The campus grid the phone uses for its ~25 m square: [lat0, lng0, dLat, dLng] from the fence's south-west corner, or null. */
+function presence_grid(mysqli $conn): ?array
+{
+    $rings = presence_fence($conn);
+    if (!$rings) return null;
+    $lats = array_merge(...array_map(static fn($ring) => array_column($ring, 0), $rings));
+    $lngs = array_merge(...array_map(static fn($ring) => array_column($ring, 1), $rings));
+    $lat0 = min($lats);
+    return [round($lat0, 7), round(min($lngs), 7), PRESENCE_CELL_METRES / 110574, PRESENCE_CELL_METRES / (111320 * cos(deg2rad($lat0)))];
+}
+
+/** The middle of a grid square "i:j" as [lat, lng], or null for a bad id. */
+function presence_cell_centre(?array $grid, string $cell): ?array
+{
+    if (!$grid || !preg_match('/^(-?\d{1,4}):(-?\d{1,4})$/', $cell, $m)) return null;
+    return [round($grid[0] + ((int) $m[1] + 0.5) * $grid[2], 7), round($grid[1] + ((int) $m[2] + 0.5) * $grid[3], 7)];
+}
+
+/** Keeps where on campus the phone is (latest only), or clears it (null building and cell). */
+function presence_area_record(mysqli $conn, int $userId, ?int $buildingId, ?string $cell): void
+{
+    if ($cell === null && $buildingId === null) {
+        $stmt = $conn->prepare('UPDATE users SET presence_building_id = NULL, presence_cell = NULL, presence_area_at = NULL WHERE id = ?');
+        $stmt->bind_param('i', $userId);
+    } else {
+        $stmt = $conn->prepare('UPDATE users SET presence_building_id = ?, presence_cell = ?, presence_area_at = NOW() WHERE id = ?');
+        $stmt->bind_param('isi', $buildingId, $cell, $userId);
+    }
+    $stmt->execute();
+    $stmt->close();
+    if (random_int(1, 50) === 1) $conn->query('UPDATE users SET presence_building_id = NULL, presence_cell = NULL, presence_area_at = NULL WHERE presence_area_at < NOW() - INTERVAL 2 HOUR');
+}
+
 /** Turns the account link off and forgets every inside / outside record for that person. */
 function presence_unlink(mysqli $conn, int $userId): void
 {
-    foreach (['DELETE FROM user_geo_events WHERE user_id = ?', 'UPDATE users SET presence_linked_at = NULL WHERE id = ?'] as $sql) {
+    foreach (['DELETE FROM user_geo_events WHERE user_id = ?', 'UPDATE users SET presence_linked_at = NULL, presence_building_id = NULL, presence_cell = NULL, presence_area_at = NULL WHERE id = ?'] as $sql) {
         $stmt = $conn->prepare($sql);
         $stmt->bind_param('i', $userId);
         $stmt->execute();

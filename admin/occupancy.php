@@ -417,6 +417,13 @@ $svg = static fn(string $paths): string => '<svg viewBox="0 0 24 24" aria-hidden
                 if (!weight || weight * 100 < heatPrefs.threshold) return;
                 (heatPrefs.spread ? spreadPoints(b.polygon, radius * 0.8) : [buildingSpot(b)]).forEach(([lat, lng]) => points.push([lat, lng, weight]));
             });
+            // People on campus but not placed in a building (gate scans only): a soft glow over the campus grounds,
+            // so the map shows that people are here even without building readers or phone areas.
+            if (snapshot.grounds > 0 && fence) {
+                const groundsWeight = 0.45 * Math.min(1, snapshot.grounds / Math.max(5, busiest));
+                const polygons = fence.type === 'MultiPolygon' ? fence.coordinates.map((rings) => ({ coordinates: rings })) : [{ coordinates: fence.coordinates }];
+                polygons.forEach((polygon) => spreadPoints(polygon, radius * 1.1).forEach(([lat, lng]) => points.push([lat, lng, groundsWeight])));
+            }
             // maxZoom = the current zoom: full strength at every zoom (the layer is redrawn on zoom anyway).
             heatLayer = L.heatLayer(points, { radius, blur: Math.round(radius * 0.62), max: 1, minOpacity: 0.3, maxZoom: zoom, gradient: HEAT_STYLES[heatPrefs.style].stops }).addTo(map);
             if (heatLayer._canvas) heatLayer._canvas.style.opacity = heatPrefs.opacity / 100;
@@ -671,8 +678,14 @@ $svg = static fn(string $paths): string => '<svg viewBox="0 0 24 24" aria-hidden
 
     // ---------- map view: capacity colours or heat map ----------
     const statusText = () => view === 'area'
-        ? (areaPoints.length ? `Area heat (Beta): ${areaPoints.length} simulated people. Redder means more people close together; the dashed circle is the most crowded spot.` : 'Area heat (Beta) shows which areas are crowded, not which buildings. Live positions aren\'t collected, so open Simulate and use Area crowd to try it.')
+        ? (areaPoints.length ? `Area heat (Beta): ${areaPoints.length} simulated people. Redder means more people close together; the dashed circle is the most crowded spot.` : areaLiveText())
         : view === 'heat' ? 'Heat map: brighter and redder where more people are. Click a building for details.' : 'Buildings are coloured by how full they are. Click one for details.';
+    function areaLiveText() {
+        const placed = (snapshot.areaCells || []).reduce((sum, cell) => sum + cell[2], 0);
+        const missing = snapshot.areaMissing || 0;
+        if (!placed) return `Area heat (Beta): no phone areas yet. ${snapshot.total ? `${snapshot.total} on campus, but their phones haven't reported an area (they appear once they open the app on campus).` : 'Nobody is on campus right now.'} Simulate > Area crowd tries it out.`;
+        return `Area heat (Beta): ${placed} ${placed === 1 ? 'person' : 'people'} placed by their phones (~25 m areas, last 30 min)${missing ? `; ${missing} more on campus without a phone area` : ''}. Redder means more people close together.`;
+    }
     function setView(next) {
         view = next;
         try { localStorage.setItem('occ-map-view', view); } catch (_) { /* storage blocked */ }
@@ -797,7 +810,7 @@ $svg = static fn(string $paths): string => '<svg viewBox="0 0 24 24" aria-hidden
     }
     function drawArea() {
         areaLayer = L.layerGroup().addTo(map);
-        if (!areaPoints.length) return;
+        if (!areaPoints.length) { drawRealArea(); return; }
         const radius = heatRadius();
         // Density, relative to the most crowded spot: it is full red, and everywhere else is shaded against it
         // (so a big crowd doesn't turn the whole campus red). At least 3 people close together are needed for red.
@@ -811,6 +824,21 @@ $svg = static fn(string $paths): string => '<svg viewBox="0 0 24 24" aria-hidden
         if (spot) {
             L.circle(spot.at, { radius: 20, color: '#b3261e', weight: 2, dashArray: '5 5', fill: false, interactive: false }).addTo(areaLayer)
                 .bindTooltip(`Most crowded: about ${spot.count} people within 20 m`, { permanent: true, direction: 'top', className: 'occ-area-tip', offset: [0, -6] });
+        }
+    }
+    /** Live Area heat: people per ~25 m square, from phones that opened the app on campus (counts only, no names). */
+    function drawRealArea() {
+        const cells = (snapshot.areaCells || []).filter((cell) => cell[2] > 0);
+        if (!cells.length) return;
+        const radius = heatRadius();
+        const most = Math.max(...cells.map((cell) => cell[2]));
+        const glow = L.heatLayer(cells, { radius, blur: Math.round(radius * 0.75), max: Math.max(2, most), minOpacity: 0.15, maxZoom: map.getZoom(), gradient: HEAT_STYLES[heatPrefs.style].stops }).addTo(areaLayer);
+        if (glow._canvas) glow._canvas.style.opacity = heatPrefs.opacity / 100;
+        if (areaDots) cells.forEach(([lat, lng, count]) => L.circleMarker([lat, lng], { radius: Math.min(9, 3 + count), stroke: false, fillColor: '#1d1c21', fillOpacity: 0.5 }).bindTooltip(`${count} ${count === 1 ? 'person' : 'people'} in this area`).addTo(areaLayer));
+        const top = cells.find((cell) => cell[2] === most);
+        if (most >= 2) {
+            L.circle([top[0], top[1]], { radius: 20, color: '#b3261e', weight: 2, dashArray: '5 5', fill: false, interactive: false }).addTo(areaLayer)
+                .bindTooltip(`Most crowded: about ${most} people here`, { permanent: true, direction: 'top', className: 'occ-area-tip', offset: [0, -6] });
         }
     }
     const areaCount = $('[data-area-count]');

@@ -12,7 +12,9 @@
     <?php endforeach; ?>
 </nav>
 <?php // Opening the app checks once (on the phone) whether it is inside or outside the fence: assets/js/presence-here.js ?>
-<script>window.campusFence = <?php echo json_encode(presence_fence($conn)); ?>;</script>
+<script>window.campusFence = <?php echo json_encode(presence_fence($conn)); ?>;
+window.campusGrid = <?php echo json_encode(presence_grid($conn)); ?>;
+window.campusBuildings = <?php echo json_encode(array_values(array_filter(array_map(static fn($b) => isset($b['polygon']['coordinates'][0]) ? ['id' => $b['id'], 'ring' => array_map(static fn($p) => [round((float) $p[1], 7), round((float) $p[0], 7)], $b['polygon']['coordinates'][0])] : null, occupancy_buildings($conn))))); ?>;</script>
 <script src="../assets/js/presence-here.js?v=<?php echo (int) filemtime(__DIR__ . '/../assets/js/presence-here.js'); ?>" defer></script>
 <script>
     (() => {
