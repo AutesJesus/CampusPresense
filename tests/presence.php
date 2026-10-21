@@ -15,7 +15,8 @@ $scenarios = ['token_needs_sign_in', 'token_for_signed_in', 'forged_and_expired_
     'link_needs_consent', 'phone_out_beats_scan_in', 'phone_in_without_scan', 'newer_scan_beats_phone', 'lost_is_not_left', 'off_forgets', 'old_link_refused',
     'open_check_counts', 'open_check_needs_sign_in', 'open_check_rate_limited', 'out_again_after_scan',
     'phone_exit_logged_next_tap_entry', 'dedicated_scanner_keeps_setting', 'grace_after_tap', 'phone_rows_not_gate_traffic', 'open_check_skip_reason',
-    'area_from_phone', 'area_bad_values_ignored', 'outside_clears_area', 'stale_area_not_shown', 'last_scan_is_a_card_tap'];
+    'area_from_phone', 'area_bad_values_ignored', 'outside_clears_area', 'stale_area_not_shown', 'last_scan_is_a_card_tap',
+    'background_ping_sends_area', 'config_needs_sign_in', 'config_has_fence_buildings_grid'];
 $scenario = $argv[1] ?? null;
 
 if ($scenario === null) {
@@ -377,5 +378,43 @@ switch ($scenario) {
         };
         ob_start();
         require __DIR__ . '/../user/dashboard.php';
+        break;
+    case 'background_ping_sends_area':
+        // App 1.10's background "still here" carries the building and ~25 m square; "left" clears them.
+        $conn->query("INSERT INTO campus_buildings (name, capacity, readers_json, polygon_geojson) VALUES ('Zz Lab', 30, '[]', '{\"type\":\"Polygon\",\"coordinates\":[[[124.6050,11.0100],[124.6055,11.0100],[124.6055,11.0105],[124.6050,11.0105],[124.6050,11.0100]]]}')");
+        $bid = (int) $conn->insert_id;
+        [$id, $linked] = $linkedUser();
+        presence_ping($conn, $linked, true, '', $bid, '4:9');
+        $after = $conn->query("SELECT presence_building_id, presence_cell FROM users WHERE id = {$id}")->fetch_assoc();
+        $conn->query("UPDATE user_geo_events SET started_at = NOW() - INTERVAL 5 MINUTE WHERE user_id = {$id}");
+        presence_ping($conn, $linked, false, 'left');
+        $cleared = $conn->query("SELECT presence_building_id, presence_cell FROM users WHERE id = {$id}")->fetch_assoc();
+        presence_ping($conn, $linked, true, '', 99999999, '51.5,-0.1');
+        $bad = $conn->query("SELECT presence_building_id, presence_cell FROM users WHERE id = {$id}")->fetch_assoc();
+        $testCheck = static fn() => [(int) $after['presence_building_id'] === $bid && $after['presence_cell'] === '4:9' && $cleared === ['presence_building_id' => null, 'presence_cell' => null]
+            && $bad === ['presence_building_id' => null, 'presence_cell' => null],
+            'the background count keeps the building and square, leaving clears them, and bad values (coordinates) are refused'];
+        break;
+    case 'config_needs_sign_in':
+        unset($_SESSION['user']);
+        $_SERVER['REQUEST_METHOD'] = 'GET';
+        $testCheck = static fn() => [http_response_code() === 401 && ($json()['ok'] ?? true) === false, 'the map settings for the app need a sign-in'];
+        ob_start();
+        require __DIR__ . '/../user/presence_config.php';
+        break;
+    case 'config_has_fence_buildings_grid':
+        $conn->query("INSERT INTO campus_geofences (id, boundary_geojson) VALUES (1, '{\"type\":\"Polygon\",\"coordinates\":[[[124.6040,11.0090],[124.6070,11.0090],[124.6070,11.0120],[124.6040,11.0120],[124.6040,11.0090]]]}') ON DUPLICATE KEY UPDATE boundary_geojson = VALUES(boundary_geojson)");
+        $conn->query("INSERT INTO campus_buildings (name, capacity, readers_json, polygon_geojson) VALUES ('Zz Hall', 50, '[]', '{\"type\":\"Polygon\",\"coordinates\":[[[124.6050,11.0100],[124.6055,11.0100],[124.6055,11.0105],[124.6050,11.0105],[124.6050,11.0100]]]}')");
+        $conn->query("INSERT INTO users (username, password_hash, first_name, last_name, email, phone, department_course) VALUES ('zzcfg', 'x', 'Zz', 'Cfg', 'zzcfg@example.test', '0', 'BSIT')");
+        $_SESSION['user'] = ['id' => (int) $conn->insert_id, 'username' => 'zzcfg'];
+        $_SERVER['REQUEST_METHOD'] = 'GET';
+        $testCheck = static function () use ($json): array {
+            $data = $json();
+            $hall = array_values(array_filter($data['buildings'] ?? [], static fn($b) => count($b['ring']) === 5 && abs($b['ring'][0][0] - 11.0100) < 1e-6 && abs($b['ring'][0][1] - 124.6050) < 1e-6));
+            return [($data['ok'] ?? false) && count($data['fence'][0] ?? []) === 5 && count($data['grid'] ?? []) === 4 && $hall,
+                'signed in, the app gets the fence, the buildings (as [lat, lng] rings) and the area grid'];
+        };
+        ob_start();
+        require __DIR__ . '/../user/presence_config.php';
         break;
 }

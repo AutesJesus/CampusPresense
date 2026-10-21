@@ -137,11 +137,41 @@ function presence_grid(mysqli $conn): ?array
     return [round($lat0, 7), round(min($lngs), 7), PRESENCE_CELL_METRES / 110574, PRESENCE_CELL_METRES / (111320 * cos(deg2rad($lat0)))];
 }
 
+/** The mapped Occupancy buildings as [{id, ring: [[lat, lng], …]}], for the phone to tell which one it is in. */
+function presence_buildings_for_phone(mysqli $conn): array
+{
+    $out = [];
+    foreach (occupancy_buildings($conn) as $building) {
+        $ring = $building['polygon']['coordinates'][0] ?? null;
+        if (is_array($ring)) $out[] = ['id' => $building['id'], 'ring' => array_map(static fn($p) => [round((float) $p[1], 7), round((float) $p[0], 7)], $ring)];
+    }
+    return $out;
+}
+
 /** The middle of a grid square "i:j" as [lat, lng], or null for a bad id. */
 function presence_cell_centre(?array $grid, string $cell): ?array
 {
     if (!$grid || !preg_match('/^(-?\d{1,4}):(-?\d{1,4})$/', $cell, $m)) return null;
     return [round($grid[0] + ((int) $m[1] + 0.5) * $grid[2], 7), round($grid[1] + ((int) $m[2] + 0.5) * $grid[3], 7)];
+}
+
+/** A building id that exists, or null. */
+function presence_valid_building(mysqli $conn, ?int $building): ?int
+{
+    if (!$building || $building < 1) return null;
+    $stmt = $conn->prepare('SELECT id FROM campus_buildings WHERE id = ?');
+    $stmt->bind_param('i', $building);
+    $stmt->execute();
+    $found = (bool) $stmt->get_result()->fetch_row();
+    $stmt->close();
+    return $found ? $building : null;
+}
+
+/** A grid square "i:j" near campus, or null (anything else, like coordinates, is refused). */
+function presence_valid_cell(?string $cell): ?string
+{
+    if ($cell === null || !preg_match('/^(-?\d{1,3}):(-?\d{1,3})$/', $cell, $m) || abs((int) $m[1]) > 400 || abs((int) $m[2]) > 400) return null;
+    return (int) $m[1] . ':' . (int) $m[2];
 }
 
 /** Keeps where on campus the phone is (latest only), or clears it (null building and cell). */
@@ -182,7 +212,7 @@ function presence_device_day(string $deviceId, ?string $day = null): string
  * Only 'left' marks a linked account as outside; 'off' forgets the link.
  * Returns 'ok', 'left', 'ignored' (too soon after the last one) or 'invalid'.
  */
-function presence_ping(mysqli $conn, string $token, bool $inside, string $why = ''): string
+function presence_ping(mysqli $conn, string $token, bool $inside, string $why = '', ?int $building = null, ?string $cell = null): string
 {
     $parsed = presence_token_parse($token);
     if ($parsed === null) return 'invalid';
@@ -200,6 +230,9 @@ function presence_ping(mysqli $conn, string $token, bool $inside, string $why = 
             presence_unlink($conn, $parsed['user']);
         } elseif ($inside || $why === 'left') {
             presence_geo_record($conn, $parsed['user'], $inside);
+            // App 1.10+: where on campus (building / ~25 m square), worked out on the phone; leaving clears it.
+            if (!$inside) presence_area_record($conn, $parsed['user'], null, null);
+            elseif ($building !== null || $cell !== null) presence_area_record($conn, $parsed['user'], presence_valid_building($conn, $building), presence_valid_cell($cell));
         }
     }
     $key = presence_device_day($deviceId);

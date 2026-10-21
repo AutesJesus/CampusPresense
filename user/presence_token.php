@@ -34,6 +34,9 @@ echo json_encode([
     'device' => $issued['device'],
     'expires' => $issued['expires'],
     'fence' => presence_fence($conn),
+    // App 1.10+: the building outlines and the area grid, so the phone can say where on campus it is (never coordinates).
+    'buildings' => presence_buildings_for_phone($conn),
+    'grid' => presence_grid($conn),
     'pingUrl' => rtrim(dirname((string) ($_SERVER['SCRIPT_NAME'] ?? '/CampusPresense_2.0/user/presence_token.php'), 2), '/') . '/presence_ping.php',
     'everySeconds' => 60,
     // Shown by the phone itself, at most once a day, when it first sees itself inside the fence (kept on the phone).

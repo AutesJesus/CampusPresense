@@ -50,16 +50,8 @@ $changed = presence_geo_record($conn, $userId, $inside === '1');
 $buildingId = null;
 $cell = null;
 if ($inside === '1') {
-    $askedBuilding = (int) ($_POST['building'] ?? 0);
-    if ($askedBuilding > 0) {
-        $stmt = $conn->prepare('SELECT id FROM campus_buildings WHERE id = ?');
-        $stmt->bind_param('i', $askedBuilding);
-        $stmt->execute();
-        $buildingId = $stmt->get_result()->fetch_row() ? $askedBuilding : null;
-        $stmt->close();
-    }
-    $askedCell = (string) ($_POST['cell'] ?? '');
-    if (preg_match('/^(-?\d{1,3}):(-?\d{1,3})$/', $askedCell, $m) && abs((int) $m[1]) <= 400 && abs((int) $m[2]) <= 400) $cell = (int) $m[1] . ':' . (int) $m[2];
+    $buildingId = presence_valid_building($conn, (int) ($_POST['building'] ?? 0));
+    $cell = presence_valid_cell(isset($_POST['cell']) ? (string) $_POST['cell'] : null);
 }
 presence_area_record($conn, $userId, $buildingId, $cell);
 // changed: the side differs from the last reading, so a page showing "on campus" should refresh.
