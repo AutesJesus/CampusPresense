@@ -90,7 +90,10 @@ $notificationTotal = $notificationCounts['total'];
 <?php $layoutEmergency = safety_emergency($conn); if ($layoutEmergency['active'] && $activeNav !== 'map-manager'): ?>
             <div class="emergency-banner emergency-banner-compact" role="status">
                 <span class="emergency-banner-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 4 21 20H3L12 4Zm0 6v4.5m0 2.5v.5"/></svg></span>
-                <div><strong>Emergency mode is on</strong><p>Users see the emergency banner and safety map.</p></div>
-                <a class="emergency-banner-link" href="map_manager.php?tab=safety">Manage</a>
+                <?php $onFor = $layoutEmergency['startedAt'] ? intdiv(max(0, time() - strtotime($layoutEmergency['startedAt'])), 60) : 0; ?>
+                <div><strong>Emergency mode is on<?php echo $onFor ? ' · ' . e(emergency_duration_text($onFor)) : ''; ?></strong><p><?php echo $onFor >= EMERGENCY_REMINDER_MINUTES && admin_can('emergency.control')
+                    ? 'Still needed? It stays on until someone ends it. End it when it is over so everyone gets the all-clear.'
+                    : 'Users see the emergency banner and safety map. It stays on until someone ends it.'; ?></p></div>
+                <a class="emergency-banner-link" href="map_manager.php?tab=safety"><?php echo admin_can('emergency.control') ? 'Keep or end' : 'Manage'; ?></a>
             </div>
 <?php endif; ?>

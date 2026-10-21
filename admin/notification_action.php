@@ -27,6 +27,7 @@ if ($action === 'clear_all') {
             SELECT {$adminId}, 'user_report', id FROM security_reports WHERE status = 'open'");
         $conn->query("INSERT IGNORE INTO admin_notification_dismissals (admin_id, notification_type, entity_id)
             SELECT {$adminId}, 'support_ticket', id FROM support_tickets WHERE status = 'open'");
+        if ($reminder = emergency_reminder($conn)) $conn->query("INSERT IGNORE INTO admin_notification_dismissals (admin_id, notification_type, entity_id) VALUES ({$adminId}, 'emergency_reminder', " . (int) $reminder['id'] . ')');
         db_commit($conn);
     } catch (Throwable $error) {
         db_rollback($conn);
@@ -43,6 +44,15 @@ if ($action === 'clear_all') {
         'user_report' => ['security_reports', "status = 'open'"],
         'support_ticket' => ['support_tickets', "status = 'open'"],
     ];
+    // "Keep it on": only this hour's reminder of the emergency that is on now.
+    $reminder = $type === 'emergency_reminder' ? emergency_reminder($conn) : null;
+    if ($reminder && $entityId === $reminder['id']) {
+        $save = $conn->prepare("INSERT IGNORE INTO admin_notification_dismissals (admin_id, notification_type, entity_id) VALUES (?, 'emergency_reminder', ?)");
+        $save->bind_param('ii', $adminId, $entityId);
+        $save->execute();
+        $save->close();
+        admin_audit_log($conn, 'campus_emergency_kept', 'campus_emergency', 1, ['on_for' => emergency_duration_text($reminder['minutes'])]);
+    }
     if ($entityId && isset($sources[$type])) {
         [$table, $condition] = $sources[$type];
         $exists = $conn->prepare("SELECT id FROM {$table} WHERE id = ? AND {$condition} LIMIT 1");
