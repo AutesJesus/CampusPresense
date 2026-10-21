@@ -7680,6 +7680,42 @@ body.is-place-dragging, body.is-place-dragging * { cursor: grabbing !important; 
 .ms-people-foot { margin: 0; padding: 9px 16px; border-top: 1px solid var(--line); color: var(--muted); font-size: 11.5px; }
 @media (max-width: 720px) { .ms-person { grid-template-columns: 64px 1fr; } .ms-person-why, .ms-person-has { grid-column: 1 / -1; } }
 .ms-person-why small { display: block; margin-top: 2px; color: var(--muted); font-size: 11px; }
+/* ===== Emergency banner: one slim row (it took a third of the phone screen) ===== */
+.emergency-banner { flex-wrap: nowrap; }
+.emergency-banner > div { min-width: 0; }
+.emergency-banner p { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.emergency-banner .emergency-banner-link { flex: none; margin-left: 0; }
+button.emergency-banner-link { border: 0; box-shadow: none; cursor: pointer; }
+@media (max-width: 600px) {
+    .emergency-banner { gap: 8px; margin-bottom: 8px; padding: 8px 10px; border-radius: 12px; }
+    .emergency-banner-icon { width: 26px; height: 26px; flex-basis: 26px; }
+    .emergency-banner-icon svg { width: 15px; height: 15px; }
+    .emergency-banner strong { font-size: 13px; line-height: 1.2; }
+    .emergency-banner p { font-size: 11.5px; line-height: 1.3; }
+    .emergency-banner .emergency-banner-link { padding: 7px 10px; border-radius: 9px; font-size: 12px; }
+}
+:root body.is-app .emergency-banner { gap: 8px; margin-bottom: 8px; padding: 8px 10px; border-radius: 12px; }
+
+/* ===== Campus map: route tools while a route is shown ===== */
+.campus-route-tools { display: flex; flex: 1; gap: 6px; }
+.campus-route-tools[hidden] { display: none; }
+.campus-map-dock [hidden] { display: none !important; }
+.campus-route-tool, button.campus-route-tool { display: inline-flex; flex: 1; align-items: center; justify-content: center; gap: 6px; min-height: 44px; padding: 0 12px; border: 1px solid var(--line-strong); border-radius: 999px; background: var(--surface); box-shadow: 0 8px 22px rgba(0, 0, 0, .28); color: var(--text); font-size: 13px; font-weight: 700; white-space: nowrap; cursor: pointer; }
+.campus-route-tool svg { width: 17px; height: 17px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.campus-route-tool[aria-pressed="true"] { border-color: var(--accent); background: var(--accent); color: #fff; }
+.campus-route-tool.is-clear { flex: none; padding: 0 14px; }
+:root body.is-app .campus-route-tool { min-height: 42px; padding: 0 10px; border-radius: 12px; font-size: 12.5px; }
+:root body.is-app .campus-route-tool.is-clear span { display: none; }
+@media (max-width: 380px) { .campus-route-tool { font-size: 12px; } .campus-route-tool.is-clear span { display: none; } }
+
+/* ===== Concerns: delete ===== */
+.ticket-delete { margin: 6px 0 0; }
+.ticket-card .ticket-delete { display: flex; justify-content: flex-end; }
+.ticket-delete-button, button.ticket-delete-button { display: inline-flex; align-items: center; gap: 6px; min-height: 30px; padding: 0 10px; border: 1px solid transparent; border-radius: 8px; background: transparent; box-shadow: none; color: var(--danger); font-size: 12.5px; font-weight: 600; cursor: pointer; }
+.ticket-delete-button:hover { border-color: color-mix(in srgb, var(--danger) 35%, var(--line)); background: color-mix(in srgb, var(--danger) 8%, transparent); color: var(--danger); }
+.ticket-delete-button svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.ticket-sender-card .ticket-delete { margin: 0; }
+.ticket-sender-card .ticket-delete-button { border-color: color-mix(in srgb, var(--danger) 35%, var(--line)); }
 /* ---------- Anti-flash guard: keep at the very end of the file ---------- */
 :root { --cp-icon: auto; }
 body { opacity: 1; animation: none; }

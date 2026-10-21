@@ -25,6 +25,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if (!$problem && isset(TICKET_STATUSES[$newStatus])) $problem = ticket_set_status($conn, ticket_find($conn, (int) $ticket['id']), $newStatus, $adminId);
         if (!$problem) admin_audit_log($conn, 'ticket_replied', 'support_ticket', (int) $ticket['id'], ['team' => $ticket['team']]);
         flash($problem ? 'error' : 'ok', $problem ?: 'Reply sent. ' . (trim($ticket['first_name']) ?: 'The sender') . ' will get a notification.');
+    } elseif ($action === 'delete') {
+        ticket_delete($conn, $ticket);
+        admin_audit_log($conn, 'ticket_deleted', 'support_ticket', (int) $ticket['id'], ['team' => $ticket['team'], 'subject' => mb_substr((string) $ticket['subject'], 0, 120)]);
+        flash('ok', 'Ticket #' . (int) $ticket['id'] . ' deleted.');
+        redirect('tickets.php?team=' . urlencode($ticket['team']));
     } elseif ($action === 'status') {
         $problem = ticket_set_status($conn, $ticket, (string) ($_POST['status'] ?? ''), $adminId);
         if (!$problem) admin_audit_log($conn, 'ticket_status_changed', 'support_ticket', (int) $ticket['id'], ['from' => $ticket['status'], 'to' => (string) $_POST['status']]);
@@ -190,6 +195,7 @@ require __DIR__ . '/../includes/admin_layout_start.php';
         <div class="ticket-sender-card">
             <span class="ticket-avatar" aria-hidden="true"><?php echo e($initials); ?></span>
             <span class="ticket-sender-info"><strong><?php echo e($name); ?></strong><small><?php echo e(ucfirst((string) $selected['account_role'])); ?><?php echo $selected['id_number'] ? ' · ' . e($selected['id_number']) : ''; ?><?php echo $selected['department_course'] ? ' · ' . e($selected['department_course']) : ''; ?></small></span>
+            <form method="post" action="tickets.php" class="ticket-delete" data-confirm="Delete ticket #<?php echo (int) $selected['id']; ?> and its whole conversation? This can't be undone."><input type="hidden" name="ticket_id" value="<?php echo (int) $selected['id']; ?>"><input type="hidden" name="action" value="delete"><button type="submit" class="btn-outline btn-sm ticket-delete-button" title="Delete this ticket"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>Delete</button></form>
             <?php if (admin_can('users.view')): ?><a class="btn btn-outline btn-sm" href="users.php?q=<?php echo urlencode((string) ($selected['id_number'] ?: $selected['username'])); ?>">View account</a><?php endif; ?>
         </div>
         <ol class="ticket-thread">

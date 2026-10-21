@@ -78,6 +78,11 @@ $jsonFlags = JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APO
             <!-- The main actions float on the map, within thumb reach on phones. -->
             <div class="campus-map-dock">
                 <button type="button" id="find-nearest" class="campus-route-button campus-dock-primary"<?php echo $safetyMarkers ? '' : ' disabled'; ?>><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="13.5" cy="4.5" r="1.8"/><path d="M8 21l2.5-6.5L14 17v4M10.5 14.5 12 9l-3.5 1.5L7 13M12 9l2.5 2.5L18 12"/></svg>Route to safety</button>
+                <div class="campus-route-tools" data-route-tools hidden>
+                    <button type="button" class="campus-route-tool" data-route-relocate title="Find my location again and re-route"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.5"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3"/><circle cx="12" cy="12" r="7"/></svg><span>Relocate me</span></button>
+                    <button type="button" class="campus-route-tool" data-route-pick aria-pressed="false" title="The blue dot is wrong: tap the map where you are"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11Z"/><path d="m9.5 7.5 5 5M14.5 7.5l-5 5"/></svg><span>Not my location</span></button>
+                    <button type="button" class="campus-route-tool is-clear" data-route-clear title="Clear the route"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg><span>Clear</span></button>
+                </div>
                 <?php if ($canTestPoint): ?><button type="button" class="campus-route-button campus-dock-secondary" id="test-point" aria-pressed="false" title="Place a pin anywhere to practise the route to safety"<?php echo $safetyMarkers ? '' : ' disabled'; ?>><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11Z"/><circle cx="12" cy="10" r="2.4"/></svg><span data-test-label>Test point</span></button><?php endif; ?>
             </div>
         </div>
@@ -90,7 +95,7 @@ $jsonFlags = JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APO
         <ul class="map-key" aria-label="Map key"><?php echo $mapKeyItems; ?></ul>
         <details class="campus-map-help">
             <summary>How routes work</summary>
-            <p><strong>Route to safety</strong> uses your location only on this device; it is never sent or saved.<?php if ($canTestPoint): ?> <strong>Test point</strong> lets you practise: drag the pin or tap the map to see the route from any spot.<?php endif; ?> Routes follow mapped walkways and avoid danger areas, but always follow staff instructions. <strong>Layers</strong> (top right of the map) changes the map style and what's shown.</p>
+            <p><strong>Route to safety</strong> uses your location only on this device; it is never sent or saved. If the blue dot is wrong, press <strong>Not my location</strong> and tap where you are; <strong>Relocate me</strong> tries your location again.<?php if ($canTestPoint): ?> <strong>Test point</strong> lets you practise: drag the pin or tap the map to see the route from any spot.<?php endif; ?> Routes follow mapped walkways and avoid danger areas, but always follow staff instructions. <strong>Layers</strong> (top right of the map) changes the map style and what's shown.</p>
             <p class="muted">Map © OpenStreetMap contributors.</p>
         </details>
     </section>
@@ -298,6 +303,24 @@ $jsonFlags = JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APO
     // The map must know its real size: in the phone app the screen can still be settling when the map starts,
     // and a map that thinks it's 0 px tall loads no pictures. Redraw whenever its box changes size.
     if (window.ResizeObserver) new ResizeObserver(() => map.invalidateSize()).observe(document.getElementById('campus-map'));
+    // Phone app: the map fills exactly the space between whatever is above it (the emergency banner, an offline note)
+    // and the tab bar, so its buttons at the bottom are always on screen. Re-fitted when the banner comes or goes.
+    function fitAppMap() {
+        if (!document.body.classList.contains('is-app')) return;
+        const box = document.getElementById('campus-map');
+        const tabbar = document.querySelector('.app-tabbar');
+        const top = box.getBoundingClientRect().top;
+        const bottom = tabbar ? tabbar.getBoundingClientRect().top : (window.visualViewport ? window.visualViewport.height : window.innerHeight);
+        const height = Math.max(300, Math.floor(bottom - top - 6));
+        if (Math.abs(box.offsetHeight - height) > 2) { box.style.height = `${height}px`; map.invalidateSize(); }
+    }
+    fitAppMap();
+    // The tab bar is added after this script, so fit again once the page is complete.
+    if (document.readyState === 'complete') requestAnimationFrame(fitAppMap); else window.addEventListener('load', fitAppMap);
+    document.addEventListener('DOMContentLoaded', fitAppMap);
+    window.addEventListener('resize', fitAppMap);
+    const contentBox = document.querySelector('main.app-content');
+    if (contentBox && window.MutationObserver) new MutationObserver(() => requestAnimationFrame(fitAppMap)).observe(contentBox, { childList: true });
     window.addEventListener('load', () => map.invalidateSize());
     map.createPane('maskPane'); map.getPane('maskPane').style.zIndex = 390; map.getPane('maskPane').style.pointerEvents = 'none';
     map.createPane('fencePane'); map.getPane('fencePane').style.zIndex = 395; map.getPane('fencePane').style.pointerEvents = 'none';
@@ -527,10 +550,20 @@ $jsonFlags = JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APO
             if (label) label.textContent = `${safety.distanceText(here.distanceTo([marker.lat, marker.lng]))} away`;
         });
     }
+    const routeTools = document.querySelector('[data-route-tools]');
+    const pickButton = document.querySelector('[data-route-pick]');
+    let picking = false; // "Not my location": the next tap on the map is where the person is
     function setRouteMode(on) {
         routeMode = on;
+        routeTools.hidden = !on || !!testPin;
+        routeButton.hidden = on && !testPin;
+        if (testButton) testButton.hidden = on && !testPin;
+        if (!on) setPicking(false);
+    }
+    function setPicking(on) {
+        picking = on;
         mapBox.classList.toggle('is-picking', on);
-        clearButton.hidden = !on;
+        pickButton.setAttribute('aria-pressed', String(on));
     }
     // live: the start is the phone's own location (the blue dot marks it). follow: a re-route as the person walks,
     // which keeps the view and the message steady.
@@ -567,8 +600,8 @@ $jsonFlags = JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APO
         const summary = EvacRoute.describe(result);
         if (test) { say(`Test point: walk ${summary.distance} (about ${summary.minutes} min) to ${name}.${result.avoided ? ' The route goes around danger areas.' : ''} Drag the pin or tap the map to try another spot.`); return; }
         const rough = live ? locator.last() : null;
-        const tail = !live ? ' Wrong start? Tap where you are.'
-            : rough && rough.accuracy > 50 ? ` Your location is rough (within about ${Math.round(rough.accuracy)} m), so tap where you are if the start looks wrong.`
+        const tail = !live ? ' Wrong start? Press Not my location and tap where you are.'
+            : rough && rough.accuracy > 50 ? ` Your location is rough (within about ${Math.round(rough.accuracy)} m): if the start looks wrong, press Not my location and tap where you are.`
             : ' The route updates as you walk.';
         say(`Walk ${summary.distance} (about ${summary.minutes} min) to ${name}.${result.avoided ? ' The route goes around danger areas.' : ''}${tail}`, { quiet: follow });
     }
@@ -645,9 +678,11 @@ $jsonFlags = JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APO
         }, (error) => { stopLocating(); say(locationProblem(error)); });
     });
 
-    routeButton.addEventListener('click', () => {
+    routeButton.addEventListener('click', () => startLiveRoute());
+    function startLiveRoute() {
         stopTest();
-        if (!locator) { setRouteMode(true); say('This browser cannot share your location. Tap the map where you are.'); return; }
+        setPicking(false);
+        if (!locator) { setRouteMode(true); setPicking(true); say('This browser cannot share your location. Tap the map where you are.'); return; }
         routeButton.disabled = true;
         setLocating(true);
         say('Finding your location…');
@@ -657,6 +692,7 @@ $jsonFlags = JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APO
             const nearest = Math.min(...markers.map((marker) => here.distanceTo([marker.lat, marker.lng])));
             if (nearest > FAR_FROM_CAMPUS) {
                 setRouteMode(true);
+                setPicking(true);
                 say(`You seem to be away from campus (${safety.distanceText(nearest)} from the nearest safe place). Tap the map where you are to see a route.`);
                 return;
             }
@@ -668,12 +704,24 @@ $jsonFlags = JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APO
             routeButton.disabled = false;
             stopLocating();
             setRouteMode(true);
+            setPicking(true);
             say(locationProblem(error));
         });
+    }
+    document.querySelector('[data-route-relocate]').addEventListener('click', () => { stopLocating(); routeRequest++; startLiveRoute(); });
+    pickButton.addEventListener('click', () => {
+        setPicking(!picking);
+        say(picking ? 'Tap the map where you are. The route will start from there.' : 'Using your location again when you press Relocate me.');
     });
+    document.querySelector('[data-route-clear]').addEventListener('click', () => clearButton.click());
+    // The emergency banner's "Route to safety" (on this page), and arriving with ?route=1 from another page.
+    document.addEventListener('click', (event) => { if (event.target.closest('[data-route-to-safety]')) { event.preventDefault(); startLiveRoute(); } });
+    // During an emergency (or when sent here to be routed) find the person and show their route straight away.
+    if (markers.length && (emergencyActive || new URLSearchParams(location.search).has('route'))) setTimeout(() => { if (!routeMode && !testPin) startLiveRoute(); }, 400);
     map.on('click', (event) => {
         if (testPin) { testPin.setLatLng(event.latlng); routeFrom(event.latlng, { test: true }); return; }
-        if (routeMode) { following = false; routeFrom(event.latlng); } // a tapped start replaces the live one
+        // "Not my location" (or no location): the tapped spot is where they are; it replaces the live start.
+        if (picking) { following = false; locator?.stop(); setLocating(false); setPicking(false); routeFrom(event.latlng); }
     });
     clearButton.addEventListener('click', () => {
         stopLocating();

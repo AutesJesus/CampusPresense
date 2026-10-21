@@ -22,6 +22,8 @@ const TICKET_STATUSES = [
     'resolved' => ['label' => 'Resolved', 'tone' => 'ok'],
 ];
 const TICKET_HOURLY_LIMIT = 5;
+const TICKET_COOLDOWN_SECONDS = 30;      // between two new concerns from one person
+const TICKET_REPLY_COOLDOWN_SECONDS = 3; // between two messages from one person
 
 /** Offices a staff member's inbox shows: Admins see every office, Security and DRRM only their own. */
 function ticket_teams_for_staff(): array
@@ -47,6 +49,19 @@ function ticket_create(mysqli $conn, int $userId, string $team, string $category
     if (!isset(TICKET_CATEGORIES[$team][$category])) return [null, 'Choose what your concern is about.'];
     if (mb_strlen($subject) < 3 || mb_strlen($subject) > 120) return [null, 'Write a short subject (3 to 120 characters).'];
     if (mb_strlen($message) < 10 || mb_strlen($message) > 3000) return [null, 'Describe your concern in 10 to 3,000 characters.'];
+    // On a slow connection the same concern can arrive twice: the copy is the one already saved, not a new one.
+    $same = $conn->prepare('SELECT id FROM support_tickets WHERE user_id = ? AND team = ? AND subject = ? AND message = ? AND created_at > NOW() - INTERVAL 10 MINUTE ORDER BY id DESC LIMIT 1');
+    $same->bind_param('isss', $userId, $team, $subject, $message);
+    $same->execute();
+    $existing = $same->get_result()->fetch_row();
+    $same->close();
+    if ($existing) return [(int) $existing[0], null];
+    $last = $conn->prepare('SELECT TIMESTAMPDIFF(SECOND, MAX(created_at), NOW()) FROM support_tickets WHERE user_id = ?');
+    $last->bind_param('i', $userId);
+    $last->execute();
+    $since = $last->get_result()->fetch_row()[0];
+    $last->close();
+    if ($since !== null && (int) $since < TICKET_COOLDOWN_SECONDS) return [null, 'You just sent a concern. Please wait ' . (TICKET_COOLDOWN_SECONDS - (int) $since) . ' seconds before sending another.'];
     $recent = $conn->prepare('SELECT COUNT(*) FROM support_tickets WHERE user_id = ? AND created_at > NOW() - INTERVAL 1 HOUR');
     $recent->bind_param('i', $userId);
     $recent->execute();
@@ -99,6 +114,15 @@ function ticket_reply(mysqli $conn, array $ticket, string $authorType, int $auth
     if (mb_strlen($body) < 1 || mb_strlen($body) > 3000) return 'Write a reply of up to 3,000 characters.';
     if ($authorType === 'user' && $ticket['status'] === 'resolved') return 'This concern is resolved. Send a new concern if you need more help.';
     $adminId = $authorType === 'staff' ? $authorId : null;
+    // The same message sent twice (slow connection, double tap) is saved once; quick repeats wait a moment.
+    $recent = $conn->prepare('SELECT body, TIMESTAMPDIFF(SECOND, created_at, NOW()) AS age FROM support_ticket_replies WHERE ticket_id = ? AND author_type = ? AND admin_id <=> ? ORDER BY id DESC LIMIT 1');
+    $ticketId = (int) $ticket['id'];
+    $recent->bind_param('isi', $ticketId, $authorType, $adminId);
+    $recent->execute();
+    $previous = $recent->get_result()->fetch_assoc();
+    $recent->close();
+    if ($previous && $previous['body'] === $body && (int) $previous['age'] < 120) return null;
+    if ($previous && (int) $previous['age'] < TICKET_REPLY_COOLDOWN_SECONDS) return 'Please wait a moment before sending another message.';
     $stmt = $conn->prepare('INSERT INTO support_ticket_replies (ticket_id, author_type, admin_id, body) VALUES (?, ?, ?, ?)');
     $id = (int) $ticket['id'];
     $stmt->bind_param('isis', $id, $authorType, $adminId, $body);
@@ -117,6 +141,18 @@ function ticket_reply(mysqli $conn, array $ticket, string $authorType, int $auth
         $update->close();
     }
     return null;
+}
+
+/** Deletes a concern and its whole conversation (the sender, or staff of its office). */
+function ticket_delete(mysqli $conn, array $ticket): void
+{
+    $id = (int) $ticket['id'];
+    foreach (['DELETE FROM support_ticket_replies WHERE ticket_id = ?', 'DELETE FROM support_tickets WHERE id = ?'] as $sql) {
+        $stmt = $conn->prepare($sql);
+        $stmt->bind_param('i', $id);
+        $stmt->execute();
+        $stmt->close();
+    }
 }
 
 /** Changes a ticket's status (staff). Resolving it tells the sender. */

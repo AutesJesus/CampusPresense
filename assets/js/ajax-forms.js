@@ -1,3 +1,29 @@
+// Forms with data-confirm ask first (before any other handler sends them). Forms with data-send-once lock their
+// button after the first press ("Sending…"), so a slow connection can't send the same thing twice.
+(() => {
+    if (window.campusFormGuards) return;
+    window.campusFormGuards = true;
+    document.addEventListener('submit', (event) => {
+        const form = event.target;
+        if (!(form instanceof HTMLFormElement)) return;
+        if (form.dataset.confirm && !window.confirm(form.dataset.confirm)) { event.preventDefault(); event.stopImmediatePropagation(); return; }
+        if (!form.hasAttribute('data-send-once')) return;
+        if (form.dataset.sending === '1') { event.preventDefault(); event.stopImmediatePropagation(); return; }
+        form.dataset.sending = '1';
+        // A moment later, so the pressed button's own name and value are still sent with the form.
+        setTimeout(() => form.querySelectorAll('button[type="submit"], button:not([type])').forEach((button) => {
+            button.dataset.label = button.innerHTML;
+            button.disabled = true;
+            if (button.textContent.trim()) button.textContent = 'Sending…';
+        }), 0);
+        // If the page doesn't change (no connection), let them try again after a while.
+        setTimeout(() => {
+            form.dataset.sending = '';
+            form.querySelectorAll('button[data-label]').forEach((button) => { button.disabled = false; button.innerHTML = button.dataset.label; });
+        }, 20000);
+    }, true);
+})();
+
 (() => {
     if (window.campusAjaxFormsReady) return;
     window.campusAjaxFormsReady = true;

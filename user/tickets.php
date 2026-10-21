@@ -24,6 +24,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         flash($problem ? 'error' : 'ok', $problem ?: 'Reply sent.');
         redirect('tickets.php#ticket-' . (int) $ticket['id']);
     }
+    if ($action === 'delete') {
+        $ticket = ticket_find($conn, (int) ($_POST['ticket_id'] ?? 0));
+        if ($ticket && (int) $ticket['user_id'] === $userId) {
+            ticket_delete($conn, $ticket);
+            flash('ok', 'Concern deleted.');
+        }
+        redirect('tickets.php');
+    }
     redirect('tickets.php');
 }
 
@@ -85,6 +93,10 @@ require __DIR__ . '/../includes/user_layout_start.php';
         <?php else: ?>
         <p class="ticket-closed">This concern is resolved. If you still need help, send a new concern.</p>
         <?php endif; ?>
+        <form class="ticket-delete" method="post" action="tickets.php" data-confirm="Delete this concern and its messages? The office won't see it anymore.">
+            <input type="hidden" name="action" value="delete"><input type="hidden" name="ticket_id" value="<?php echo (int) $ticket['id']; ?>">
+            <button type="submit" class="ticket-delete-button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>Delete concern</button>
+        </form>
     </details>
     <?php endforeach; ?>
 </div>
