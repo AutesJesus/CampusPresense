@@ -13,6 +13,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'POST') {
     echo json_encode(['ok' => false]);
     exit;
 }
-$result = presence_ping($conn, (string) ($_POST['token'] ?? ''), ($_POST['inside'] ?? '1') !== '0', (string) ($_POST['why'] ?? ''));
+$result = presence_ping($conn, (string) ($_POST['token'] ?? ''), ($_POST['inside'] ?? '1') !== '0', (string) ($_POST['why'] ?? ''),
+    isset($_POST['building']) ? (int) $_POST['building'] : null, isset($_POST['cell']) ? (string) $_POST['cell'] : null);
 if ($result === 'invalid') http_response_code(403);
 echo json_encode(['ok' => $result !== 'invalid', 'result' => $result]);
