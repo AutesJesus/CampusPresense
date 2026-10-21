@@ -70,7 +70,7 @@ $weekMinutes = array_sum(array_map(static fn($d) => $d['minutes'], array_filter(
 $arrivals = array_map(static fn($d) => (int) date('G', $d['firstIn']) * 60 + (int) date('i', $d['firstIn']), array_filter($days, static fn($d, $k) => $d['firstIn'] !== null && $k >= $windowStart->format('Y-m-d'), ARRAY_FILTER_USE_BOTH));
 $avgArrival = $arrivals ? (int) round(array_sum($arrivals) / count($arrivals)) : null;
 
-$lastScanQuery = $conn->prepare("SELECT s.result, s.direction, s.scanned_at, s.reader_location, TIMESTAMPDIFF(SECOND, s.scanned_at, NOW()) AS seconds_ago FROM rfid_scans s WHERE {$ownedScans} ORDER BY s.scanned_at DESC, s.id DESC LIMIT 1");
+$lastScanQuery = $conn->prepare("SELECT s.result, s.direction, s.scanned_at, s.reader_location, TIMESTAMPDIFF(SECOND, s.scanned_at, NOW()) AS seconds_ago FROM rfid_scans s WHERE {$ownedScans} AND s.source = 'card' ORDER BY s.scanned_at DESC, s.id DESC LIMIT 1");
 $lastScanQuery->bind_param('iii', $userId, $userId, $userId);
 $lastScanQuery->execute();
 $lastScan = $lastScanQuery->get_result()->fetch_assoc();

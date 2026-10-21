@@ -15,7 +15,7 @@ $scenarios = ['token_needs_sign_in', 'token_for_signed_in', 'forged_and_expired_
     'link_needs_consent', 'phone_out_beats_scan_in', 'phone_in_without_scan', 'newer_scan_beats_phone', 'lost_is_not_left', 'off_forgets', 'old_link_refused',
     'open_check_counts', 'open_check_needs_sign_in', 'open_check_rate_limited', 'out_again_after_scan',
     'phone_exit_logged_next_tap_entry', 'dedicated_scanner_keeps_setting', 'grace_after_tap', 'phone_rows_not_gate_traffic', 'open_check_skip_reason',
-    'area_from_phone', 'area_bad_values_ignored', 'outside_clears_area', 'stale_area_not_shown'];
+    'area_from_phone', 'area_bad_values_ignored', 'outside_clears_area', 'stale_area_not_shown', 'last_scan_is_a_card_tap'];
 $scenario = $argv[1] ?? null;
 
 if ($scenario === null) {
@@ -360,5 +360,22 @@ switch ($scenario) {
         $conn->query("UPDATE users SET presence_cell = '2:2', presence_area_at = NOW() - INTERVAL 45 MINUTE WHERE id = {$id}");
         $snap = occupancy_snapshot($conn, []);
         $testCheck = static fn() => [$snap['areaCells'] === [] && $snap['areaMissing'] >= 1, 'an area older than 30 minutes is not shown on the heat map'];
+        break;
+    case 'last_scan_is_a_card_tap':
+        // Home's "Last scan" is the last tap of a card, not an entry or exit the phone logged.
+        [$id, $linked] = $linkedUser();
+        $conn->query("UPDATE users SET rfid_number = 'ZZGEO1', email_verified_at = NOW() WHERE id = {$id}");
+        $scan($id, 'exit', 180);
+        presence_geo_record($conn, $id, true); // logs "Last seen inside (phone)" now
+        $_SESSION['user'] = ['id' => $id, 'username' => 'zzgeo'];
+        $_SERVER['REQUEST_METHOD'] = 'GET';
+        $_SERVER['SCRIPT_NAME'] = '/CampusPresense_2.0/user/dashboard.php';
+        $testCheck = static function () use ($conn, $id): array {
+            preg_match('#<small>Last scan</small><strong>(.*?)</strong>#s', $GLOBALS['page_output'], $m);
+            $phoneRows = (int) $conn->query("SELECT COUNT(*) FROM rfid_scans WHERE user_id = {$id} AND source = 'phone'")->fetch_row()[0];
+            return [$phoneRows === 1 && isset($m[1]) && str_contains($m[1], '3'), 'Home "Last scan" shows the card tap 3 h ago, not the phone-logged entry just now (got: ' . ($m[1] ?? 'none') . ')'];
+        };
+        ob_start();
+        require __DIR__ . '/../user/dashboard.php';
         break;
 }
