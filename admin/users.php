@@ -346,7 +346,7 @@ $orderSql = [
     'last_scan' => 'last_scan_at IS NULL, last_scan_at DESC, u.id DESC',
 ][$params['sort']];
 $listColumns = "u.id, u.username, u.id_number, u.first_name, u.last_name, u.email, u.phone, u.department_course, u.year_level, u.account_role, u.rfid_number, u.profile_picture, u.is_banned, u.is_flagged, u.flag_note, u.role_request_status, u.created_at,
-    (SELECT MAX(s.scanned_at) FROM rfid_scans s WHERE s.user_id = u.id) AS last_scan_at";
+    (SELECT MAX(s.scanned_at) FROM rfid_scans s WHERE s.user_id = u.id AND s.source = 'card') AS last_scan_at";
 
 if (($_GET['export'] ?? '') === 'csv') {
     $export = run_query($conn, "SELECT {$listColumns} FROM users u WHERE {$whereSql} ORDER BY {$orderSql} LIMIT 5000", $whereTypes, $whereValues);
@@ -387,7 +387,7 @@ if ($selectedId) {
     if ($selectedUser) {
         $userStats = run_query($conn, "SELECT COUNT(*) AS total, COALESCE(SUM(result = 'recognized'), 0) AS recognized, MAX(scanned_at) AS last_scan,
             (SELECT COUNT(*) FROM security_reports r WHERE r.user_id = ? AND r.status = 'open') AS open_reports
-            FROM rfid_scans WHERE user_id = ?", 'ii', [$selectedId, $selectedId])->fetch_assoc();
+            FROM rfid_scans WHERE user_id = ? AND source = 'card'", 'ii', [$selectedId, $selectedId])->fetch_assoc();
         $history = run_query($conn, 'SELECT id, rfid_number, result, direction, reader_location, scanned_at FROM rfid_scans WHERE user_id = ? ORDER BY scanned_at DESC, id DESC LIMIT 100', 'i', [$selectedId]);
     }
 }
