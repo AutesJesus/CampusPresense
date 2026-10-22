@@ -6794,10 +6794,11 @@ body.occ-simulating .occ-stats .history-stat strong { color: var(--warn); }
 .occ-label span { min-width: 30px; height: 26px; padding: 0 8px; border: 2.5px solid var(--c); background: #fff; box-shadow: 0 3px 10px rgba(0, 0, 0, .22); color: #1d1c21; font-size: 12.5px; font-weight: 800; }
 
 /* Occupancy map: a calm, low-colour base map (light), a dimmed inverted one in dark mode. */
-.occ-map.base-soft .leaflet-tile-pane { filter: saturate(.25) brightness(1.06) contrast(.92); }
-.occ-map:is(.base-soft, .base-dark) .leaflet-tile-container img.leaflet-tile { width: 256.5px !important; height: 256.5px !important; } /* hides hairline seams the filter shows between tiles */
-body[data-theme="dark"] .occ-map.base-soft .leaflet-tile-pane { filter: invert(1) hue-rotate(180deg) saturate(.2) brightness(.85) contrast(.9); }
-@media (prefers-color-scheme: dark) { body:not([data-theme="light"]) .occ-map.base-soft .leaflet-tile-pane { filter: invert(1) hue-rotate(180deg) saturate(.2) brightness(.85) contrast(.9); } }
+/* Map Manager (.mm-map) uses the same styles from its Layers menu. */
+:is(.occ-map, .mm-map).base-soft .leaflet-tile-pane { filter: saturate(.25) brightness(1.06) contrast(.92); }
+:is(.occ-map, .mm-map):is(.base-soft, .base-dark) .leaflet-tile-container img.leaflet-tile { width: 256.5px !important; height: 256.5px !important; } /* hides hairline seams the filter shows between tiles */
+body[data-theme="dark"] :is(.occ-map, .mm-map).base-soft .leaflet-tile-pane { filter: invert(1) hue-rotate(180deg) saturate(.2) brightness(.85) contrast(.9); }
+@media (prefers-color-scheme: dark) { body:not([data-theme="light"]) :is(.occ-map, .mm-map).base-soft .leaflet-tile-pane { filter: invert(1) hue-rotate(180deg) saturate(.2) brightness(.85) contrast(.9); } }
 
 /* ===== Phone app: tidier page headers ===== */
 /* Notifications: the summary and "Mark all as read" share one row. */
@@ -6920,7 +6921,10 @@ body:not(.is-app) .occ-tabs [role="tab"] { padding: 8px 10px; white-space: nowra
 .occ-label.leaflet-marker-draggable:active { cursor: grabbing; }
 
 /* Occupancy background maps (Layers): standard = plain OpenStreetMap, dark = inverted, satellite = Esri imagery. */
-.occ-map.base-dark .leaflet-tile-pane { filter: invert(1) hue-rotate(180deg) saturate(.35) brightness(.9) contrast(.9); }
+:is(.occ-map, .mm-map).base-dark .leaflet-tile-pane { filter: invert(1) hue-rotate(180deg) saturate(.35) brightness(.9) contrast(.9); }
+/* Map Manager: the map style picker in the Layers menu; "Emergency view" (grey) wins over the chosen style. */
+.geo-base-options { margin: 0 4px 4px; }
+.mm-map.is-emergency .leaflet-tile-pane { filter: grayscale(1) brightness(1.04) contrast(.9) !important; }
 .occ-base { position: absolute; top: 140px; left: 12px; z-index: 640; display: grid; justify-items: start; gap: 8px; }
 .occ-base[hidden] { display: none; }
 .occ-base-panel { display: grid; gap: 8px; width: 236px; padding: 12px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); box-shadow: 0 18px 40px rgba(20, 18, 24, .25); animation: map-panel-in .2s cubic-bezier(.2, .8, .3, 1); }
