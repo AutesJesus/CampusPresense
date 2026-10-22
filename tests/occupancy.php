@@ -202,7 +202,8 @@ switch ($scenario) {
         break;
     case 'live_data':
         $a = $makeUser('a');
-        $scan($a, 'Main Gate', 'entry', 5);
+        // Within today even just after midnight (CI runs at any hour), so it counts in "entries today".
+        $scan($a, 'Main Gate', 'entry', min(5, intdiv(time() - strtotime('today'), 60)));
         $staff('drrm');
         $page = 'admin/occupancy.php';
         $_GET = ['data' => '1'];
