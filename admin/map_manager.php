@@ -413,7 +413,7 @@ $trashIcon = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11
 
     <section class="card geo-map-card">
         <div class="geo-map-frame">
-            <div id="campus-map" class="campus-map geo-map<?php echo $emergency['active'] ? ' is-emergency' : ''; ?>" role="application" aria-label="Campus geofence and emergency map editor"></div>
+            <div id="campus-map" class="campus-map geo-map mm-map<?php echo $emergency['active'] ? ' is-emergency' : ''; ?>" role="application" aria-label="Campus geofence and emergency map editor"></div>
 
             <div class="geo-overlay geo-overlay-search">
                 <div class="geo-search-row">
@@ -433,6 +433,13 @@ $trashIcon = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11
                 <div class="geo-layers">
                     <button type="button" class="geo-tool geo-tool-wide" id="layers-toggle" aria-expanded="false" aria-controls="layers-menu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 9 5-9 5-9-5 9-5Z"/><path d="m3 13 9 5 9-5"/></svg><span>Layers</span></button>
                     <div class="geo-layers-menu" id="layers-menu" hidden>
+                        <p class="geo-layers-title">Map style</p>
+                        <div class="occ-base-options geo-base-options" role="radiogroup" aria-label="Map style">
+                            <?php foreach (['soft' => 'Soft', 'standard' => 'Standard', 'dark' => 'Dark', 'satellite' => 'Satellite'] as $key => $label): ?>
+                            <label><input type="radio" name="mm_base" value="<?php echo $key; ?>"><span class="occ-base-swatch is-<?php echo $key; ?>" aria-hidden="true"></span><span><?php echo $label; ?></span></label>
+                            <?php endforeach; ?>
+                        </div>
+                        <hr>
                         <p class="geo-layers-title">Show on map</p>
                         <button type="button" class="geo-layer" data-layer="fence" aria-pressed="true"><i style="--swatch:#b85f66"></i>Fence &amp; map area</button>
                         <button type="button" class="geo-layer" data-layer="details" aria-pressed="true"><i style="--swatch:#e98b35"></i>Buildings, roads &amp; path</button>
@@ -997,7 +1004,21 @@ $trashIcon = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11
     };
     const map = L.map('campus-map', { zoomControl: false }).setView([12.8797, 121.7740], 5);
     L.control.zoom({ position: 'bottomright' }).addTo(map);
-    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors' }).addTo(map);
+    // Map style (Layers menu): OpenStreetMap shown soft, standard or dark (CSS filters, see .mm-map.base-*), or Esri
+    // satellite imagery. Remembered in this browser.
+    const osmTiles = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors' });
+    const satelliteTiles = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, maxNativeZoom: 18, attribution: 'Imagery &copy; Esri, Maxar, Earthstar Geographics' });
+    const setBase = (name) => {
+        const base = ['soft', 'standard', 'dark', 'satellite'].includes(name) ? name : 'standard';
+        ['soft', 'standard', 'dark', 'satellite'].forEach((key) => map.getContainer().classList.toggle(`base-${key}`, key === base));
+        if (base === 'satellite') { map.removeLayer(osmTiles); satelliteTiles.addTo(map); } else { map.removeLayer(satelliteTiles); osmTiles.addTo(map); }
+        try { localStorage.setItem('mm-basemap', base); } catch (_) { /* storage blocked */ }
+        document.querySelectorAll('input[name="mm_base"]').forEach((radio) => { radio.checked = radio.value === base; });
+    };
+    let savedBase = 'standard';
+    try { savedBase = localStorage.getItem('mm-basemap') || 'standard'; } catch (_) { /* storage blocked */ }
+    setBase(savedBase);
+    document.querySelectorAll('input[name="mm_base"]').forEach((radio) => radio.addEventListener('change', () => setBase(radio.value)));
     map.createPane('osmRoutesPane'); map.getPane('osmRoutesPane').style.zIndex = 450;
     map.createPane('hazardPane'); map.getPane('hazardPane').style.zIndex = 460;
     const fenceLayer = new L.FeatureGroup().addTo(map), areaLayer = new L.FeatureGroup().addTo(map), buildingLayer = new L.FeatureGroup().addTo(map), osmPathLayer = new L.FeatureGroup().addTo(map), pathLayer = new L.FeatureGroup().addTo(map), testLayer = new L.FeatureGroup().addTo(map);
