@@ -257,9 +257,17 @@ require __DIR__ . '/../includes/admin_layout_start.php';
 $jsonFlags = JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
 $trashIcon = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6m4-6v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>';
 ?>
+<script>
+// Compact (editor) or Classic layout, chosen with the switch at the top. Set before the page draws, so it doesn't jump.
+try { if (localStorage.getItem('mm-ui') !== 'classic') document.body.classList.add('mm-pro'); } catch (_) { document.body.classList.add('mm-pro'); }
+</script>
 <div class="dashboard-head geo-head">
     <div><h2>Map Manager</h2><p class="page-subtitle">Campus geofence, safety places and emergency mode<?php echo $mapSetup ? ' · Fence saved ' . e(friendly_time($mapSetup['updated_at'])) . ($mapSetup['updated_by'] ? ' by ' . e($mapSetup['updated_by']) : '') : ''; ?></p></div>
     <div class="dashboard-head-actions">
+        <div class="mm-ui-switch" role="group" aria-label="Layout">
+            <button type="button" data-mm-ui="pro" data-tip="Compact layout" data-tip-desc="Editor style: tools on the left, details on the right, more room for the map. Hover a tool to see what it does.">Compact</button>
+            <button type="button" data-mm-ui="classic" data-tip="Classic layout" data-tip-desc="The original layout with step-by-step cards on the left.">Classic</button>
+        </div>
         <button type="button" class="geo-emergency-chip<?php echo $emergency['active'] ? ' is-active' : ''; ?>" id="emergency-chip" data-open-tab="safety">
             <span class="geo-emergency-chip-dot" aria-hidden="true"></span><span id="emergency-chip-label"><?php echo $emergency['active'] ? 'Emergency active' : 'No emergency'; ?></span>
         </button>
@@ -271,6 +279,44 @@ $trashIcon = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11
 <?php if ($flashError): ?><div class="alert alert-error" role="alert"><?php echo e($flashError); ?></div><?php endif; ?>
 
 <div class="geo-layout">
+    <?php
+    // Compact layout: a tool strip (like an image editor's). Each tool presses the matching button in the panel, so both
+    // layouts behave the same; data-tip / data-tip-desc / data-key feed the hover tooltip (see the script below).
+    $stripTools = [
+        ['Campus', [
+            ['for' => 'draw-fence', 'tab' => 'setup', 'key' => 'F', 'tip' => 'Draw campus fence', 'desc' => 'Click around the campus boundary, then click the first point to close it. This is the geofence.', 'icon' => '<path d="M5 7.5 11 4l8 3-1.5 10L9 20l-5-5.5L5 7.5Z"/><circle cx="11" cy="4" r="1.2"/><circle cx="19" cy="7" r="1.2"/><circle cx="9" cy="20" r="1.2"/>'],
+            ['for' => 'edit-fence', 'tab' => 'setup', 'key' => 'E', 'tip' => 'Edit fence points', 'desc' => 'Drag points to move them, drag a faded middle point to add one, click a point to remove it. Press again to finish.', 'icon' => '<path d="M4 20h4L19 9l-4-4L4 16v4Z"/><path d="m13 7 4 4"/>'],
+            ['for' => 'draw-user-area', 'tab' => 'setup', 'key' => 'A', 'tip' => 'Draw user map area', 'desc' => 'Drag a rectangle: the part of the map people can move around in on their campus map.', 'icon' => '<path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/>'],
+            ['for' => 'draw-path', 'tab' => 'setup', 'key' => 'P', 'tip' => 'Draw campus path', 'desc' => 'Click along a walking route, then double-click to finish. Shown highlighted on the campus map.', 'icon' => '<circle cx="6" cy="18" r="2"/><circle cx="18" cy="6" r="2"/><path d="M8 18h7a3 3 0 0 0 0-6H9a3 3 0 0 1 0-6h7"/>'],
+            ['for' => 'load-osm', 'tab' => 'setup', 'key' => 'B', 'tip' => 'Load buildings & roads', 'desc' => 'Fetches building outlines and roads inside the fence from OpenStreetMap. Save them so the map loads instantly.', 'icon' => '<path d="M3 21h18M5 21V8l7-4v17M12 21V10l7 3v8"/>'],
+        ]],
+        ['Places', [
+            ['tab' => 'places', 'key' => 'M', 'tip' => 'Safety places', 'desc' => 'Opens the places list: drag a type (assembly point, clinic, exit…) onto the map, or click a pin to edit it.', 'icon' => '<path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11Z"/><circle cx="12" cy="10" r="2.5"/>'],
+        ]],
+        ['Emergency', [
+            ['for' => 'draw-hazard', 'tab' => 'safety', 'key' => 'D', 'tip' => 'Mark danger area', 'desc' => 'Click around an area people must avoid, then click the first point. Evacuation routes go around it.', 'icon' => '<path d="M12 4 21 20H3L12 4Z"/><path d="M12 10v4.5M12 17v.5"/>', 'tone' => 'danger'],
+            ['tab' => 'safety', 'key' => 'G', 'tip' => 'Emergency mode', 'desc' => 'Start or end emergency mode, and save setups for a one-click start.', 'icon' => '<path d="M5 21V4h11l-2 4 2 4H5"/>'],
+        ]],
+        ['Test', [
+            ['for' => 'test-point', 'tab' => 'setup', 'key' => 'T', 'tip' => 'Test geofence', 'desc' => 'Click any spot on the map to see whether it counts as on campus.', 'icon' => '<path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11Z"/><path d="m9.5 10 2 2 3.5-3.5"/>'],
+            ['for' => 'test-route', 'tab' => 'setup', 'key' => 'R', 'tip' => 'Test evacuation route', 'desc' => 'Click a spot to see the walking route from there to the nearest safe place.', 'icon' => '<circle cx="13.5" cy="4.5" r="1.8"/><path d="M8 21l2.5-6.5L14 17v4M10.5 14.5 12 9l-3.5 1.5L7 13M12 9l2.5 2.5L18 12"/>'],
+            ['for' => 'sim-evac', 'tab' => 'setup', 'tip' => 'Evacuation drill', 'desc' => 'Simulates a crowd walking to the assembly points and how it shares out between them.', 'icon' => '<circle cx="7" cy="6" r="2"/><circle cx="17" cy="6" r="2"/><circle cx="12" cy="11" r="2"/><path d="M4 21v-3a3 3 0 0 1 3-3M20 21v-3a3 3 0 0 0-3-3M8 21v-2a4 4 0 0 1 8 0v2"/>'],
+        ]],
+    ];
+    ?>
+    <nav class="mm-strip" aria-label="Map tools">
+        <?php foreach ($stripTools as [$group, $tools]): ?>
+        <div class="mm-strip-group" role="group" aria-label="<?php echo e($group); ?>">
+            <?php foreach ($tools as $tool): ?>
+            <button type="button" class="mm-strip-tool<?php echo !empty($tool['tone']) ? ' is-' . e($tool['tone']) : ''; ?>"<?php echo !empty($tool['for']) ? ' data-mm-for="' . e($tool['for']) . '"' : ''; ?> data-mm-tab="<?php echo e($tool['tab']); ?>" data-tip="<?php echo e($tool['tip']); ?>" data-tip-desc="<?php echo e($tool['desc']); ?>"<?php echo !empty($tool['key']) ? ' data-key="' . e($tool['key']) . '"' : ''; ?> aria-label="<?php echo e($tool['tip']); ?>"><svg viewBox="0 0 24 24" aria-hidden="true"><?php echo $tool['icon']; ?></svg></button>
+            <?php endforeach; ?>
+        </div>
+        <?php endforeach; ?>
+        <div class="mm-strip-group mm-strip-end">
+            <button type="button" class="mm-strip-tool" data-mm-for="undo-map-change" data-tip="Undo" data-tip-desc="Undo the last change to the fence, map area or path." aria-label="Undo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg></button>
+            <button type="button" class="mm-strip-tool is-save" data-mm-for="save-fence" data-tip="Save campus changes" data-tip-desc="Saves the fence, map area and path. Lights up when there is something to save." aria-label="Save campus changes"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h11l3 3v13H5V4Z"/><path d="M8 4v5h7V4M8 20v-6h8v6"/></svg></button>
+        </div>
+    </nav>
     <aside class="card geo-panel" id="geo-panel">
         <div class="geo-tabs" role="tablist" aria-label="Map Manager sections">
             <button type="button" role="tab" id="geo-tab-setup" aria-controls="geo-panel-setup" aria-selected="<?php echo $openTab === 'setup' ? 'true' : 'false'; ?>" data-geo-tab="setup">Campus<span class="geo-tab-dot" id="geo-tab-dirty" title="Unsaved changes" hidden></span></button>
@@ -663,6 +709,128 @@ $trashIcon = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11
         const next = tabs[(tabs.indexOf(document.activeElement) + (event.key === 'ArrowRight' ? 1 : tabs.length - 1)) % tabs.length];
         next.focus(); openTab(next.dataset.geoTab);
     });
+
+    // ---------- Compact layout: layout switch, tool strip and hover tips ----------
+    const setUi = (mode) => {
+        const pro = mode !== 'classic';
+        document.body.classList.toggle('mm-pro', pro);
+        document.querySelectorAll('[data-mm-ui]').forEach((button) => button.setAttribute('aria-pressed', String((button.dataset.mmUi === 'pro') === pro)));
+        try { localStorage.setItem('mm-ui', pro ? 'pro' : 'classic'); } catch (_) { /* storage unavailable */ }
+        fitWorkspace();
+    };
+    // The Compact workspace fills the window below the page header, however tall the header is (--mm-top in style.css).
+    function fitWorkspace() {
+        document.documentElement.style.setProperty('--mm-top', `${Math.round(geoLayout.getBoundingClientRect().top + window.scrollY)}px`);
+        if (mapApi) mapApi.resize();
+    }
+    window.addEventListener('resize', fitWorkspace);
+    setUi(document.body.classList.contains('mm-pro') ? 'pro' : 'classic');
+    document.querySelectorAll('[data-mm-ui]').forEach((button) => button.addEventListener('click', () => setUi(button.dataset.mmUi)));
+
+    // Each strip tool presses its panel button (same code path as Classic) and shows the matching panel tab.
+    const stripTools = [...document.querySelectorAll('.mm-strip-tool')];
+    let armedTool = null; // a draw tool waiting for clicks on the map; cleared when the map's Cancel goes away
+    stripTools.forEach((tool) => {
+        const target = tool.dataset.mmFor ? $(tool.dataset.mmFor) : null;
+        // The panel's own buttons get the same tips, so hovering "Draw" in either layout says what it does.
+        if (target && !target.dataset.tip) { target.dataset.tip = tool.dataset.tip; target.dataset.tipDesc = tool.dataset.tipDesc; }
+        tool.addEventListener('click', () => {
+            if (tool.dataset.mmTab) {
+                const opensPanel = !target; // tab-only tools (Places, Emergency) need the panel
+                if (opensPanel) setPanelHidden(false);
+                openTab(tool.dataset.mmTab);
+            }
+            if (!target) return;
+            target.click();
+            armedTool = /^draw-/.test(target.id) ? tool : null;
+            syncStrip();
+        });
+    });
+    function syncStrip() {
+        const cancelShown = !$('cancel-mode').hidden;
+        if (!cancelShown) armedTool = null;
+        stripTools.forEach((tool) => {
+            const target = tool.dataset.mmFor ? $(tool.dataset.mmFor) : null;
+            if (!target) { tool.classList.toggle('is-active', !$(`geo-panel-${tool.dataset.mmTab}`).hidden && !geoLayout.classList.contains('is-panel-hidden')); return; }
+            tool.disabled = target.disabled;
+            const label = target.textContent.trim();
+            tool.classList.toggle('is-active', tool === armedTool || target.getAttribute('aria-pressed') === 'true' || label === 'Done' || label === 'Stop');
+        });
+    }
+    // Panel buttons change state from many places (drawing, editing, testing, saving), so watch them instead.
+    const stripWatch = new MutationObserver(syncStrip);
+    [...stripTools.map((tool) => tool.dataset.mmFor && $(tool.dataset.mmFor)), $('cancel-mode'), ...document.querySelectorAll('.geo-tab-panel'), geoLayout].filter(Boolean)
+        .forEach((node) => stripWatch.observe(node, { attributes: true, attributeFilter: ['disabled', 'aria-pressed', 'hidden', 'class'], childList: true, characterData: true, subtree: node.tagName === 'BUTTON' }));
+    syncStrip();
+
+    // Keyboard shortcuts for strip tools (Compact layout only), like an image editor: one letter, no modifier keys.
+    document.addEventListener('keydown', (event) => {
+        if (!document.body.classList.contains('mm-pro') || event.ctrlKey || event.metaKey || event.altKey || event.repeat) return;
+        if (event.target.closest('input, textarea, select, [contenteditable], dialog')) return;
+        const tool = stripTools.find((item) => item.dataset.key && item.dataset.key.toLowerCase() === event.key.toLowerCase());
+        if (tool && !tool.disabled) { event.preventDefault(); tool.click(); }
+    });
+
+    const panelTips = {
+        'edit-user-area': ['Resize map area', 'Drag the corners to resize the area, or its middle to move it. Press again to finish.'],
+        'edit-path': ['Edit path points', 'Drag points to reshape the path. Press again to finish.'],
+        'delete-fence': ['Delete fence', 'Removes the campus fence (after you save).'],
+        'delete-user-area': ['Delete map area', 'Removes the rectangle; the user map then fits the fence.'],
+        'clear-path': ['Clear path', 'Removes the highlighted walking route.'],
+        'save-map-data': ['Save buildings & roads', 'Stores the loaded outlines so the campus map loads instantly, even offline.'],
+        'print-safety': ['Print list', 'Opens a printable list of every safety place.'],
+        'preset-new': ['Save current setup', 'Saves places and danger areas as they are now, for a one-click emergency start later.'],
+        'emergency-start': ['Start emergency mode', 'Shows the emergency banner to everyone, with your message.'],
+        'emergency-end': ['End emergency mode', 'Removes the banner; the campus map goes back to normal.'],
+        'reset-view': ['Fit view', 'Zooms to show the whole campus and everything on it.'],
+        'layers-toggle': ['Layers', 'Map style (soft, standard, dark, satellite) and what to show on the map.'],
+    };
+    Object.entries(panelTips).forEach(([id, [name, desc]]) => { const el = $(id); if (el) { el.dataset.tip = name; el.dataset.tipDesc = desc; el.removeAttribute('title'); } });
+    document.querySelectorAll('[data-place-type]').forEach((button) => { button.dataset.tipDesc = 'Drag it onto the map, or click it and then click the spot.'; });
+
+    // Hover tips: a name and what it will do, shown quickly (the browser's own title tip is slow and plain).
+    // Buttons with only a title get the same tip; the title is moved so the two don't both appear.
+    const tip = document.createElement('div');
+    tip.className = 'mm-tip'; tip.setAttribute('role', 'tooltip'); tip.hidden = true;
+    document.body.append(tip);
+    let tipFor = null, tipTimer = 0, tipWarm = 0;
+    const tipScope = '.geo-layout, .geo-head';
+    function showTip(el) {
+        if (el.title) { el.dataset.tip = el.title; el.removeAttribute('title'); }
+        if (!el.dataset.tip) return;
+        tipFor = el;
+        tip.innerHTML = '';
+        const head = document.createElement('strong'); head.textContent = el.dataset.tip;
+        if (el.dataset.key) { const key = document.createElement('kbd'); key.textContent = el.dataset.key; head.append(key); }
+        tip.append(head);
+        if (el.dataset.tipDesc) { const desc = document.createElement('span'); desc.textContent = el.dataset.tipDesc; tip.append(desc); }
+        if (el.disabled) { const note = document.createElement('em'); note.textContent = 'Not available yet'; tip.append(note); }
+        tip.hidden = false;
+        const box = el.getBoundingClientRect(), size = tip.getBoundingClientRect(), gap = 8;
+        let left, top;
+        if (el.closest('.mm-strip')) { left = box.right + gap; top = box.top + box.height / 2 - size.height / 2; }
+        else { left = box.left + box.width / 2 - size.width / 2; top = box.bottom + gap; if (top + size.height > window.innerHeight - 8) top = box.top - size.height - gap; }
+        tip.style.left = `${Math.round(Math.max(8, Math.min(left, window.innerWidth - size.width - 8)))}px`;
+        tip.style.top = `${Math.round(Math.max(8, top))}px`;
+    }
+    function hideTip() { clearTimeout(tipTimer); if (tipFor) tipWarm = Date.now(); tipFor = null; tip.hidden = true; }
+    const tipTarget = (node) => {
+        const el = node instanceof Element ? node.closest('[data-tip], [title]') : null;
+        return el && el.closest(tipScope) && !el.closest('.leaflet-container') ? el : null;
+    };
+    document.addEventListener('pointerover', (event) => {
+        const el = tipTarget(event.target);
+        if (el === tipFor) return;
+        hideTip();
+        if (!el || event.pointerType === 'touch') return;
+        // Right after another tip, show at once (moving along the tool strip); otherwise after a short pause.
+        tipTimer = setTimeout(() => showTip(el), Date.now() - tipWarm < 600 ? 0 : 350);
+    });
+    document.addEventListener('focusin', (event) => { const el = tipTarget(event.target); if (el && event.target.matches(':focus-visible')) showTip(el); });
+    document.addEventListener('focusout', hideTip);
+    document.addEventListener('pointerdown', hideTip);
+    document.addEventListener('keydown', (event) => { if (event.key === 'Escape') hideTip(); });
+    window.addEventListener('scroll', hideTip, true);
 
     // Layers menu and search results close when clicking elsewhere or pressing Esc.
     const layersMenu = $('layers-menu'), layersToggle = $('layers-toggle');
