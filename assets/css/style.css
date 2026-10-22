@@ -7726,6 +7726,87 @@ button.emergency-banner-link { border: 0; box-shadow: none; cursor: pointer; }
 .bell-item-action.bell-keep { border-color: var(--line-strong); background: var(--surface); color: var(--text); }
 .bell-item-action.bell-end { border-color: var(--danger); background: var(--danger); color: #fff; align-items: center; }
 .bell-item-action.bell-end:hover { background: color-mix(in srgb, var(--danger) 86%, #000); color: #fff; }
+/* ---------- Map Manager: Compact (editor) layout, switched at the top of the page (body.mm-pro) ---------- */
+.mm-ui-switch { display: inline-flex; gap: 2px; padding: 3px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface-soft); }
+.mm-ui-switch button { min-height: 28px; padding: 0 13px; border: 0; border-radius: 999px; background: transparent; box-shadow: none; color: var(--muted); font-size: 12.5px; font-weight: 600; }
+.mm-ui-switch button:hover { background: transparent; color: var(--text); opacity: 1; }
+.mm-ui-switch button[aria-pressed="true"] { background: var(--surface); box-shadow: 0 1px 2px rgba(0, 0, 0, .08), inset 0 0 0 1px var(--line); color: var(--text); }
+.mm-strip { display: none; }
+
+/* Hover tips (both layouts): name, shortcut key and what the control will do. */
+.mm-tip { position: fixed; z-index: 4000; display: grid; max-width: 260px; gap: 3px; padding: 8px 10px; border-radius: 8px; background: #18171b; box-shadow: 0 10px 28px rgba(0, 0, 0, .35); color: #f1eff3; font-size: 12px; line-height: 1.4; pointer-events: none; animation: mm-tip-in .12s ease-out; }
+.mm-tip[hidden] { display: none; }
+.mm-tip strong { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 12.5px; }
+.mm-tip kbd { padding: 2px 6px; border: 1px solid rgba(255, 255, 255, .2); border-radius: 4px; background: rgba(255, 255, 255, .1); font: 700 10.5px/1.2 inherit; }
+.mm-tip span { color: #c9c5cd; }
+.mm-tip em { color: #e2b56a; font-size: 11px; font-style: normal; }
+@keyframes mm-tip-in { from { opacity: 0; transform: translateY(2px); } }
+@media (prefers-reduced-motion: reduce) { .mm-tip { animation: none; } }
+
+@media (min-width: 1001px) {
+    /* A dark workspace, like an image editor: tool strip | map | details panel. */
+    body.mm-pro .geo-layout {
+        color-scheme: dark;
+        --text: #ebe9ee; --muted: #a4a0a8; --line: #39373e; --line-strong: #4b4851;
+        --surface: #2a292e; --surface-soft: #222126; --page: #1b1a1e; --white: #2a292e; --cream: #1b1a1e; --navy: #ecebee; --navy-dark: #141317;
+        --accent: #e0868d; --accent-soft: #3d272b; --primary: #b9575f; --primary-hover: #c9666e; --danger: #ec8a92;
+        --ok: #7cc7a2; --ok-soft: #1e3329; --warn: #e2b56a; --warn-soft: #3a2f1c; --info: #9db4d3; --info-soft: #232c38;
+        --shadow: 0 1px 2px rgba(0, 0, 0, .3); --shadow-lg: 0 18px 48px rgba(0, 0, 0, .5);
+        grid-template-columns: 46px minmax(0, 1fr) 300px; gap: 0; height: calc(100vh - var(--mm-top, 170px) - 16px); min-height: 520px; overflow: hidden;
+        border: 1px solid #39373e; border-radius: 12px; background: var(--surface-soft); color: var(--text);
+    }
+    body.mm-pro .geo-layout.is-panel-hidden { grid-template-columns: 46px minmax(0, 1fr); }
+    /* One-line page header, so the workspace gets the height. */
+    body.mm-pro .geo-head { flex-wrap: nowrap; }
+    body.mm-pro .geo-head > div:first-child { min-width: 0; }
+    body.mm-pro .geo-head .page-subtitle { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    body.mm-pro .geo-head .dashboard-head-actions { flex-wrap: nowrap; flex-shrink: 0; }
+    body.mm-pro .geo-map-card.card { order: 2; border: 0; border-radius: 0; box-shadow: none; }
+    body.mm-pro .geo-panel.card { order: 3; border: 0; border-left: 1px solid var(--line); border-radius: 0; box-shadow: none; background: var(--surface); }
+
+    /* Tool strip */
+    body.mm-pro .mm-strip { order: 1; display: flex; min-height: 0; flex-direction: column; align-items: center; gap: 2px; padding: 6px 0; overflow-y: auto; border-right: 1px solid var(--line); background: #1e1d21; }
+    .mm-strip-group { display: grid; justify-items: center; gap: 2px; padding: 4px 0; }
+    .mm-strip-group + .mm-strip-group { border-top: 1px solid var(--line); }
+    .mm-strip-end { margin-top: auto; }
+    .mm-strip-tool, button.mm-strip-tool { position: relative; display: grid; width: 34px; height: 34px; min-height: 0; place-items: center; padding: 0; border: 0; border-radius: 8px; background: transparent; box-shadow: none; color: var(--muted); }
+    .mm-strip-tool svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+    .mm-strip-tool:hover:not(:disabled) { background: var(--surface); color: var(--text); opacity: 1; }
+    .mm-strip-tool.is-active { background: var(--accent-soft); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 55%, transparent); color: var(--accent); }
+    .mm-strip-tool.is-danger:is(:hover, .is-active) { color: var(--danger); }
+    .mm-strip-tool:disabled { cursor: default; opacity: .32; }
+    .mm-strip-tool.is-save:not(:disabled) { color: var(--ok); }
+    .mm-strip-tool.is-save:not(:disabled)::after { position: absolute; top: 5px; right: 5px; width: 7px; height: 7px; border-radius: 50%; background: var(--warn); content: ""; }
+
+    /* Details panel: dense, panel-style tabs; the long help text moves into the hover tips. */
+    body.mm-pro .geo-tabs { gap: 0; padding: 0; background: var(--surface-soft); }
+    body.mm-pro .geo-tabs button { min-height: 34px; padding: 4px 8px; border-radius: 0; font-size: 11px; letter-spacing: .05em; text-transform: uppercase; }
+    body.mm-pro .geo-tabs > .tab-glider { border-radius: 0; background: var(--surface); box-shadow: inset 0 -2px 0 var(--accent); }
+    body.mm-pro .geo-tabs button[aria-selected="true"] { box-shadow: inset 0 -2px 0 var(--accent); }
+    body.mm-pro :is(.geo-panel-intro, .geo-step-help) { display: none; }
+    body.mm-pro .geo-steps { padding: 0; }
+    body.mm-pro .geo-steps .geo-step { gap: 6px; padding: 9px 12px; }
+    body.mm-pro .geo-step-icon { width: 26px; height: 26px; flex-basis: 26px; border-radius: 7px; }
+    body.mm-pro .geo-step-icon svg { width: 15px; height: 15px; }
+    body.mm-pro .geo-step-icon b { right: -4px; bottom: -4px; width: 14px; height: 14px; font-size: 8px; }
+    body.mm-pro .geo-step-head { gap: 9px; }
+    body.mm-pro .geo-step-head h3, body.mm-pro .geo-section-head h3 { font-size: 12.5px; }
+    body.mm-pro :is(.geo-step-status, .geo-section-head p) { font-size: 11.5px; }
+    body.mm-pro .geo-steps .geo-step-actions { padding-left: 35px; gap: 4px; }
+    body.mm-pro .geo-panel :is(.btn-sm, button.btn-sm) { min-height: 26px; padding: 3px 9px; border-radius: 7px; font-size: 11.5px; }
+    body.mm-pro .geo-step-actions .btn-icon-danger { width: 26px; height: 26px; min-height: 26px; }
+    body.mm-pro .geo-testing { gap: 0; margin: 0; padding: 4px 12px 8px; border-top: 1px solid var(--line); border-radius: 0; background: transparent; box-shadow: none; }
+    body.mm-pro .geo-test-row { gap: 9px; padding: 5px 0; background: transparent; box-shadow: none; }
+    body.mm-pro .geo-test-row strong { font-size: 12px; }
+    body.mm-pro .geo-test-row .btn-outline { min-width: 0; padding-inline: 9px; }
+    body.mm-pro .geo-section { gap: 8px; padding: 10px 12px; }
+    body.mm-pro .safety-type, body.mm-pro button.safety-type { min-height: 58px; gap: 4px; padding: 6px 2px; font-size: 10.5px; }
+    body.mm-pro .safety-type .safety-icon { width: 24px; height: 24px; flex-basis: 24px; border-radius: 7px; }
+    body.mm-pro .geo-panel-foot { padding: 8px 12px; }
+    body.mm-pro .geo-panel-foot > button[type="submit"] { min-height: 30px; min-width: 70px; padding: 4px 12px; font-size: 12.5px; }
+}
+@media (max-width: 1000px) { .mm-ui-switch { display: none; } }
+
 /* ---------- Anti-flash guard: keep at the very end of the file ---------- */
 :root { --cp-icon: auto; }
 body { opacity: 1; animation: none; }
