@@ -18,7 +18,9 @@ const ALERT_LOCATIONS = [
     'all' => ['label' => 'Everyone', 'hint' => 'On and off campus'],
     'on_campus' => ['label' => 'On campus now', 'hint' => 'Scanned in (or seen inside by their phone) within the last 16 hours and not out since'],
     'off_campus' => ['label' => 'Off campus', 'hint' => 'Everyone not on campus now'],
+    'custom' => ['label' => 'Custom', 'hint' => 'Choose by course, year level, role, place or building, or pick specific people'],
 ];
+const ALERT_CUSTOM_MAX_PEOPLE = 500;
 const ALERT_ROLES = [
     'all' => 'All roles',
     'student' => 'Students',
@@ -77,10 +79,106 @@ function alert_role_group_sql(string $userAlias = 'u'): string
     return "CASE WHEN {$userAlias}.account_role = 'student' THEN 'student' WHEN {$userAlias}.account_role IN ('employee', 'instructor', 'professor') THEN 'employee' ELSE 'other' END";
 }
 
-function alert_audience_where(string $role, string $location, bool $emailOnly = false): string
+/**
+ * A "Custom" audience from the form or a saved alert, cleaned up: either filters (any mix of course, year level,
+ * role, on/off campus and the building a phone last placed them in) or a hand-picked list of people.
+ * Empty filters mean "anyone", so a filter left blank never shrinks the audience.
+ */
+function alert_custom_parse(array $input): array
+{
+    $list = static fn($value): array => array_values(array_filter(array_map('strval', is_array($value) ? $value : []), static fn($item) => trim($item) !== ''));
+    $courses = array_slice(array_values(array_unique(array_map(static fn($course) => mb_substr(trim($course), 0, 150), $list($input['courses'] ?? [])))), 0, 50);
+    $years = array_values(array_unique(array_filter(array_map('intval', $list($input['years'] ?? [])), static fn($year) => $year >= 1 && $year <= 6)));
+    sort($years);
+    $roles = array_values(array_intersect(['student', 'employee'], $list($input['roles'] ?? [])));
+    $where = in_array($input['where'] ?? '', ['on_campus', 'off_campus'], true) ? $input['where'] : 'all';
+    $people = array_slice(array_values(array_unique(array_filter(array_map('intval', $list($input['people'] ?? [])), static fn($id) => $id > 0))), 0, ALERT_CUSTOM_MAX_PEOPLE);
+    return ['mode' => ($input['mode'] ?? '') === 'people' ? 'people' : 'filters', 'courses' => $courses, 'years' => $years, 'roles' => $roles,
+        'where' => $where, 'building' => max(0, (int) ($input['building'] ?? 0)), 'people' => $people];
+}
+
+/** SQL conditions for a parsed custom audience (see alert_custom_parse). Values are numbers or hex literals, never raw text. */
+function alert_custom_where(array $custom, string $userAlias = 'u'): string
+{
+    if (($custom['mode'] ?? 'filters') === 'people') {
+        $ids = array_map('intval', $custom['people'] ?? []);
+        return $ids ? "{$userAlias}.id IN (" . implode(',', $ids) . ')' : '0 = 1';
+    }
+    $where = [];
+    if (!empty($custom['courses'])) {
+        // _utf8mb4 X'…': the text as hex (nothing to escape), taking on the column's collation when compared.
+        $where[] = "{$userAlias}.department_course IN (" . implode(',', array_map(static fn($course) => "_utf8mb4 X'" . bin2hex((string) $course) . "'", $custom['courses'])) . ')';
+    }
+    if (!empty($custom['years'])) $where[] = "{$userAlias}.year_level IN (" . implode(',', array_map('intval', $custom['years'])) . ')';
+    $roles = $custom['roles'] ?? [];
+    if ($roles === ['student']) $where[] = "{$userAlias}.account_role = 'student'";
+    if ($roles === ['employee']) $where[] = "{$userAlias}.account_role IN ('employee', 'instructor', 'professor')";
+    if (($custom['where'] ?? 'all') === 'on_campus') $where[] = alert_on_campus_sql($userAlias);
+    if (($custom['where'] ?? 'all') === 'off_campus') $where[] = 'NOT ' . alert_on_campus_sql($userAlias);
+    if (!empty($custom['building'])) {
+        // The building their phone placed them in recently (see includes/presence.php), the same data as the occupancy map.
+        $where[] = "{$userAlias}.presence_building_id = " . (int) $custom['building'] . " AND {$userAlias}.presence_area_at >= NOW() - INTERVAL " . (int) PRESENCE_AREA_MINUTES . ' MINUTE';
+    }
+    return $where ? implode(' AND ', $where) : '1 = 1';
+}
+
+/** How many people a custom audience reaches by each channel, like one cell of alert_audience_counts. */
+function alert_custom_counts(mysqli $conn, array $custom): array
+{
+    $row = $conn->query('SELECT COUNT(*) AS app, COALESCE(SUM(' . alert_email_where() . '), 0) AS email, COALESCE(SUM(' . alert_sms_where() . '), 0) AS sms, COALESCE(SUM(' . alert_sms_where('u', true) . '), 0) AS sms_all,
+        COALESCE(SUM(' . alert_push_where() . '), 0) AS push, COALESCE(SUM(' . alert_push_where('u', true) . '), 0) AS push_all
+        FROM users u WHERE ' . alert_active_where() . ' AND ' . alert_custom_where($custom))->fetch_assoc();
+    return array_map('intval', $row);
+}
+
+/** Names for hand-picked people (for the page's chips and the sent-alert label), in the order given. */
+function alert_custom_people(mysqli $conn, array $ids): array
+{
+    $ids = array_values(array_filter(array_map('intval', $ids)));
+    if (!$ids) return [];
+    $found = [];
+    $result = $conn->query('SELECT u.id, u.first_name, u.last_name, u.id_number, u.account_role, u.department_course FROM users u WHERE u.id IN (' . implode(',', $ids) . ') AND ' . alert_active_where());
+    while ($row = $result->fetch_assoc()) {
+        $found[(int) $row['id']] = ['id' => (int) $row['id'], 'name' => trim($row['first_name'] . ' ' . $row['last_name']), 'idNumber' => (string) ($row['id_number'] ?? ''),
+            'role' => $row['account_role'] === 'student' ? 'Student' : 'Employee', 'course' => (string) $row['department_course']];
+    }
+    return array_values(array_filter(array_map(static fn($id) => $found[$id] ?? null, $ids)));
+}
+
+/** A short description of a custom audience for the history list, e.g. "BSIT · 3rd year · students on campus now". */
+function alert_custom_label(mysqli $conn, array $custom): string
+{
+    if ($custom['mode'] === 'people') {
+        $names = array_column(alert_custom_people($conn, $custom['people']), 'name');
+        if (count($names) <= 2) return implode(' and ', $names) ?: 'No one';
+        return $names[0] . ', ' . $names[1] . ' and ' . (count($names) - 2) . ' more';
+    }
+    $parts = [];
+    if ($custom['courses']) $parts[] = count($custom['courses']) <= 3 ? implode(', ', $custom['courses']) : count($custom['courses']) . ' courses';
+    if ($custom['years']) $parts[] = implode(', ', array_map(static fn($year) => $year . ([1 => 'st', 2 => 'nd', 3 => 'rd'][$year] ?? 'th'), $custom['years'])) . ' year';
+    $who = $custom['roles'] === ['student'] ? 'students' : ($custom['roles'] === ['employee'] ? 'employees' : 'everyone');
+    if ($custom['where'] === 'on_campus') $who .= ' on campus now';
+    if ($custom['where'] === 'off_campus') $who .= ' off campus';
+    if ($custom['building']) {
+        $stmt = $conn->prepare('SELECT name FROM campus_buildings WHERE id = ?');
+        $stmt->bind_param('i', $custom['building']);
+        $stmt->execute();
+        $who .= ' in ' . ($stmt->get_result()->fetch_assoc()['name'] ?? 'a building');
+        $stmt->close();
+    }
+    $parts[] = $who;
+    return mb_substr('Custom: ' . implode(' · ', $parts), 0, 255);
+}
+
+function alert_audience_where(string $role, string $location, bool $emailOnly = false, array $custom = []): string
 {
     $where = [alert_active_where()];
     if ($emailOnly) $where[] = alert_email_where();
+    // Custom audiences carry their own role and place filters.
+    if ($location === 'custom') {
+        $where[] = alert_custom_where($custom ?: alert_custom_parse([]));
+        return implode(' AND ', $where);
+    }
     if ($role === 'student') $where[] = "u.account_role = 'student'";
     if ($role === 'employee') $where[] = "u.account_role IN ('employee', 'instructor', 'professor')";
     if ($location === 'on_campus') $where[] = alert_on_campus_sql();
@@ -115,25 +213,25 @@ function alert_count_for(array $cells, string $role, string $location, string $c
 }
 
 /** Email addresses for the chosen audience (opted-in users only). */
-function alert_recipients(mysqli $conn, string $role, string $location): array
+function alert_recipients(mysqli $conn, string $role, string $location, array $custom = []): array
 {
     $emails = [];
-    $result = $conn->query('SELECT DISTINCT u.email FROM users u WHERE ' . alert_audience_where($role, $location, true));
+    $result = $conn->query('SELECT DISTINCT u.email FROM users u WHERE ' . alert_audience_where($role, $location, true, $custom));
     while ($row = $result->fetch_assoc()) $emails[] = $row['email'];
     return $emails;
 }
 
 /** Phone numbers for the chosen audience (the SMS module tidies and de-duplicates them). Emergencies ignore the opt-out. */
-function alert_phone_numbers(mysqli $conn, string $role, string $location, bool $emergency = false): array
+function alert_phone_numbers(mysqli $conn, string $role, string $location, bool $emergency = false, array $custom = []): array
 {
-    $result = $conn->query('SELECT DISTINCT u.phone FROM users u WHERE ' . alert_audience_where($role, $location) . ' AND ' . alert_sms_where('u', $emergency));
+    $result = $conn->query('SELECT DISTINCT u.phone FROM users u WHERE ' . alert_audience_where($role, $location, false, $custom) . ' AND ' . alert_sms_where('u', $emergency));
     return array_column($result->fetch_all(MYSQLI_ASSOC), 'phone');
 }
 
 /** Firebase tokens (app installs) for the chosen audience. Emergencies ignore the push opt-out. */
-function alert_push_tokens(mysqli $conn, string $role, string $location, bool $emergency = false): array
+function alert_push_tokens(mysqli $conn, string $role, string $location, bool $emergency = false, array $custom = []): array
 {
-    $result = $conn->query('SELECT DISTINCT pt.token FROM users u JOIN user_push_tokens pt ON pt.user_id = u.id WHERE ' . alert_audience_where($role, $location) . ($emergency ? '' : ' AND u.receive_push_notifications = 1'));
+    $result = $conn->query('SELECT DISTINCT pt.token FROM users u JOIN user_push_tokens pt ON pt.user_id = u.id WHERE ' . alert_audience_where($role, $location, false, $custom) . ($emergency ? '' : ' AND u.receive_push_notifications = 1'));
     return array_column($result->fetch_all(MYSQLI_ASSOC), 'token');
 }
 
@@ -151,9 +249,9 @@ function alert_sms_text(string $type, string $title, string $message): string
 }
 
 /** User ids that receive the alert in the app. */
-function alert_app_user_ids(mysqli $conn, string $role, string $location): array
+function alert_app_user_ids(mysqli $conn, string $role, string $location, array $custom = []): array
 {
-    $result = $conn->query('SELECT u.id FROM users u WHERE ' . alert_audience_where($role, $location));
+    $result = $conn->query('SELECT u.id FROM users u WHERE ' . alert_audience_where($role, $location, false, $custom));
     return array_map(static fn($row) => (int) $row['id'], $result->fetch_all(MYSQLI_ASSOC));
 }
 
@@ -164,26 +262,33 @@ function alert_app_user_ids(mysqli $conn, string $role, string $location): array
  * and a push notification to phone-app installs when $sendPush is given (like campus_send_push_many).
  * Returns delivery numbers for the confirmation message.
  */
-function alert_deliver(mysqli $conn, int $adminId, string $type, string $role, string $location, string $title, string $message, ?callable $sendEmail, ?callable $sendSms = null, ?callable $sendPush = null): array
+function alert_deliver(mysqli $conn, int $adminId, string $type, string $role, string $location, string $title, string $message, ?callable $sendEmail, ?callable $sendSms = null, ?callable $sendPush = null, array $custom = []): array
 {
     $started = microtime(true);
     $elapsed = static fn(): int => (int) round((microtime(true) - $started) * 1000);
-    $userIds = alert_app_user_ids($conn, $role, $location);
-    $emails = $sendEmail ? alert_recipients($conn, $role, $location) : [];
+    // A custom audience (alert_custom_parse) is saved with the alert, so the history can describe and reuse it.
+    if ($location === 'custom') {
+        $custom = $custom ?: alert_custom_parse([]);
+        $role = 'all';
+    }
+    $customJson = $location === 'custom' ? json_encode($custom) : null;
+    $customLabel = $location === 'custom' ? alert_custom_label($conn, $custom) : null;
+    $userIds = alert_app_user_ids($conn, $role, $location, $custom);
+    $emails = $sendEmail ? alert_recipients($conn, $role, $location, $custom) : [];
     $appCount = count($userIds);
     $emailCount = count($emails);
 
     // No transaction here on purpose: callers (and tests) may already be inside one, and
     // starting another would silently commit it.
     $zero = 0;
-    $insert = $conn->prepare('INSERT INTO campus_announcements (admin_id, title, message, alert_type, recipient_role, location_scope, app_count, recipient_count, sent_count, failed_count) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
-    $insert->bind_param('isssssiiii', $adminId, $title, $message, $type, $role, $location, $appCount, $emailCount, $zero, $zero);
+    $insert = $conn->prepare('INSERT INTO campus_announcements (admin_id, title, message, alert_type, recipient_role, location_scope, audience_custom, audience_label, app_count, recipient_count, sent_count, failed_count) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
+    $insert->bind_param('isssssssiiii', $adminId, $title, $message, $type, $role, $location, $customJson, $customLabel, $appCount, $emailCount, $zero, $zero);
     $insert->execute();
     $announcementId = (int) $conn->insert_id;
     $insert->close();
     if ($userIds) {
         $tone = ALERT_TYPES[$type]['tone'];
-        $notify = $conn->prepare("INSERT INTO user_notifications (user_id, category, tone, title, body, announcement_id) SELECT u.id, 'announcement', ?, ?, ?, ? FROM users u WHERE " . alert_audience_where($role, $location));
+        $notify = $conn->prepare("INSERT INTO user_notifications (user_id, category, tone, title, body, announcement_id) SELECT u.id, 'announcement', ?, ?, ?, ? FROM users u WHERE " . alert_audience_where($role, $location, false, $custom));
         $notificationTitle = mb_substr(ALERT_TYPES[$type]['prefix'] . $title, 0, 200);
         $notify->bind_param('sssi', $tone, $notificationTitle, $message, $announcementId);
         $notify->execute();
@@ -194,7 +299,7 @@ function alert_deliver(mysqli $conn, int $adminId, string $type, string $role, s
     // Push right after the in-app save: it is the quickest way to reach a phone.
     $push = ['tokens' => 0, 'accepted' => 0, 'failed' => 0, 'gone' => []];
     if ($sendPush) {
-        $tokens = alert_push_tokens($conn, $role, $location, $type === 'emergency');
+        $tokens = alert_push_tokens($conn, $role, $location, $type === 'emergency', $custom);
         if ($tokens) {
             $push = $sendPush($tokens, ALERT_TYPES[$type]['prefix'] . $title, $message, 'notifications.php', ALERT_TYPES[$type]['tone'], campus_push_receipt_fields($announcementId));
             foreach ($push['gone'] ?? [] as $goneToken) campus_push_unregister($conn, $goneToken);
@@ -224,7 +329,7 @@ function alert_deliver(mysqli $conn, int $adminId, string $type, string $role, s
     // Text messages last: the phone gateway queues them and the phone sends them one after another.
     $sms = ['numbers' => 0, 'accepted' => 0, 'failed' => 0];
     if ($sendSms) {
-        $phones = alert_phone_numbers($conn, $role, $location, $type === 'emergency');
+        $phones = alert_phone_numbers($conn, $role, $location, $type === 'emergency', $custom);
         if ($phones) {
             $sms = $sendSms($phones, alert_sms_text($type, $title, $message));
             if ($sms['numbers'] > 0) $timing['sms_ms'] = $elapsed();

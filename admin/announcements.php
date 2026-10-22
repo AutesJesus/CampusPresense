@@ -36,6 +36,31 @@ if (isset($_GET['channel_status'])) {
     exit;
 }
 
+// ---------- Custom audience: how many people the chosen filters reach, and finding people to pick ----------
+if (isset($_GET['custom_count'])) {
+    header('Content-Type: application/json');
+    header('Cache-Control: no-store');
+    echo json_encode(alert_custom_counts($conn, alert_custom_parse((array) ($_GET['custom'] ?? []))));
+    exit;
+}
+if (isset($_GET['people_search'])) {
+    header('Content-Type: application/json');
+    header('Cache-Control: no-store');
+    $query = trim((string) $_GET['people_search']);
+    $people = [];
+    if (mb_strlen($query) >= 2) {
+        // Name, ID number or username; only people who can receive alerts. No location or online status is shown.
+        $like = '%' . addcslashes($query, '\\%_') . '%';
+        $stmt = $conn->prepare("SELECT u.id FROM users u WHERE " . alert_active_where() . " AND (CONCAT(u.first_name, ' ', u.last_name) LIKE ? OR u.id_number LIKE ? OR u.username LIKE ?) ORDER BY u.last_name, u.first_name LIMIT 20");
+        $stmt->bind_param('sss', $like, $like, $like);
+        $stmt->execute();
+        $people = alert_custom_people($conn, array_column($stmt->get_result()->fetch_all(MYSQLI_ASSOC), 'id'));
+        $stmt->close();
+    }
+    echo json_encode(['people' => $people]);
+    exit;
+}
+
 /** "09171234567" → "•••• 4567": enough to recognise a test number in the history without storing it. */
 function alert_test_mask_phone(string $phone): string
 {
@@ -132,8 +157,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $useEmail = $mailReady && in_array('email', $channels, true);
     $useSms = $smsReady && in_array('sms', $channels, true);
     $usePush = $pushReady && in_array('push', $channels, true);
+    $custom = $location === 'custom' ? alert_custom_parse((array) ($_POST['custom'] ?? [])) : [];
     // Keep the draft so a validation problem never costs the admin their message.
-    $_SESSION['alert_draft'] = compact('type', 'role', 'location', 'title', 'message', 'channels');
+    $_SESSION['alert_draft'] = compact('type', 'role', 'location', 'title', 'message', 'channels', 'custom');
     $fail = static function (string $text): void {
         flash('error', $text);
         redirect('announcements.php');
@@ -141,12 +167,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!isset(ALERT_TYPES[$type]) || !isset(ALERT_ROLES[$role]) || !isset(ALERT_LOCATIONS[$location])) $fail('Choose an alert type and audience.');
     if ($title === '' || strlen($title) > 160) $fail('Add a subject of up to 160 characters.');
     if ($message === '' || strlen($message) > 5000) $fail('Add a message of up to 5,000 characters.');
-    if (!alert_app_user_ids($conn, $role, $location)) $fail('No one matches this audience right now. Choose a wider audience and try again.');
+    if ($location === 'custom' && $custom['mode'] === 'people' && !$custom['people']) $fail('Pick at least one person to send to.');
+    if (!alert_app_user_ids($conn, $role, $location, $custom)) $fail('No one matches this audience right now. Choose a wider audience and try again.');
 
     set_time_limit(0);
     ignore_user_abort(true);
-    $result = alert_deliver($conn, (int) current_admin()['id'], $type, $role, $location, $title, $message, $useEmail ? 'campus_send_email' : null, $useSms ? 'campus_send_sms_many' : null, $usePush ? 'campus_send_push_many' : null);
-    admin_audit_log($conn, 'campus_alert_sent', 'announcement', $result['id'], ['alert_type' => $type, 'recipient_role' => $role, 'location_scope' => $location, 'app_count' => $result['app'], 'recipient_count' => $result['email'], 'sent_count' => $result['sent'], 'failed_count' => $result['failed'], 'sms_count' => $result['sms'], 'sms_sent' => $result['sms_sent'], 'sms_failed' => $result['sms_failed'], 'push_count' => $result['push'], 'push_sent' => $result['push_sent']]);
+    $result = alert_deliver($conn, (int) current_admin()['id'], $type, $role, $location, $title, $message, $useEmail ? 'campus_send_email' : null, $useSms ? 'campus_send_sms_many' : null, $usePush ? 'campus_send_push_many' : null, $custom);
+    admin_audit_log($conn, 'campus_alert_sent', 'announcement', $result['id'], ['alert_type' => $type, 'recipient_role' => $role, 'location_scope' => $location, 'custom' => $custom ?: null,'app_count' => $result['app'], 'recipient_count' => $result['email'], 'sent_count' => $result['sent'], 'failed_count' => $result['failed'], 'sms_count' => $result['sms'], 'sms_sent' => $result['sms_sent'], 'sms_failed' => $result['sms_failed'], 'push_count' => $result['push'], 'push_sent' => $result['push_sent']]);
     unset($_SESSION['alert_draft']);
     $emailPart = !$useEmail ? ''
         : ($result['email'] === 0 ? ' Nobody in this audience has email notifications turned on.'
@@ -167,16 +194,27 @@ $draftRole = isset(ALERT_ROLES[$draft['role'] ?? '']) ? $draft['role'] : 'all';
 $draftLocation = isset(ALERT_LOCATIONS[$draft['location'] ?? '']) ? $draft['location'] : 'all';
 // Email and push are ticked by default; SMS only when chosen (the page ticks it for emergencies).
 $draftChannels = $draft['channels'] ?? ['push']; // default: in the app + push; email and SMS are opt-in
+$draftCustom = alert_custom_parse((array) ($draft['custom'] ?? []));
+$draftCustom['peopleList'] = alert_custom_people($conn, $draftCustom['people']);
+// Choices for the Custom audience: courses people actually have, and the mapped buildings.
+$customCourses = array_column(run_query($conn, "SELECT DISTINCT u.department_course FROM users u WHERE " . alert_active_where() . " AND u.department_course <> '' ORDER BY u.department_course")->fetch_all(MYSQLI_ASSOC), 'department_course');
+$customBuildings = run_query($conn, 'SELECT id, name FROM campus_buildings ORDER BY name')->fetch_all(MYSQLI_ASSOC);
 $audienceCells = alert_audience_counts($conn);
-$history = run_query($conn, 'SELECT c.id, c.title, c.message, c.alert_type, c.recipient_role, c.location_scope, c.app_count, c.recipient_count, c.sent_count, c.failed_count, c.sms_count, c.sms_sent, c.sms_failed, c.push_count, c.push_sent, c.push_failed, c.created_at, a.username AS sent_by
+$history = run_query($conn, 'SELECT c.id, c.title, c.message, c.alert_type, c.recipient_role, c.location_scope, c.audience_custom, c.audience_label, c.app_count, c.recipient_count, c.sent_count, c.failed_count, c.sms_count, c.sms_sent, c.sms_failed, c.push_count, c.push_sent, c.push_failed, c.created_at, a.username AS sent_by
     FROM campus_announcements c LEFT JOIN admins a ON a.id = c.admin_id ORDER BY c.id DESC LIMIT 30')->fetch_all(MYSQLI_ASSOC);
-$historyForScript = array_map(static function (array $item): array {
+$historyForScript = array_map(static function (array $item) use ($conn): array {
     $role = in_array($item['recipient_role'], ['employee', 'instructor', 'professor'], true) ? 'employee' : (isset(ALERT_ROLES[$item['recipient_role']]) ? $item['recipient_role'] : 'all');
     $location = isset(ALERT_LOCATIONS[$item['location_scope'] ?? '']) ? $item['location_scope'] : 'all';
     $type = isset(ALERT_TYPES[$item['alert_type'] ?? '']) ? $item['alert_type'] : 'announcement';
+    // A custom audience comes back with its filters (and picked people's names), so "Reuse" can set it up again.
+    $custom = null;
+    if ($location === 'custom') {
+        $custom = alert_custom_parse((array) (json_decode((string) $item['audience_custom'], true) ?: []));
+        $custom['peopleList'] = alert_custom_people($conn, $custom['people']);
+    }
     return [
         'title' => $item['title'], 'message' => $item['message'], 'type' => $type, 'typeLabel' => ALERT_TYPES[$type]['label'],
-        'role' => $role, 'location' => $location, 'audience' => alert_audience_label($role, $location),
+        'role' => $role, 'location' => $location, 'audience' => $location === 'custom' ? ($item['audience_label'] ?: 'Custom') : alert_audience_label($role, $location), 'custom' => $custom,
         'app' => (int) $item['app_count'], 'recipients' => (int) $item['recipient_count'], 'sent' => (int) $item['sent_count'], 'failed' => (int) $item['failed_count'],
         'sms' => (int) $item['sms_count'], 'smsSent' => (int) $item['sms_sent'], 'smsFailed' => (int) $item['sms_failed'],
         'push' => (int) $item['push_count'], 'pushSent' => (int) $item['push_sent'], 'pushFailed' => (int) $item['push_failed'],
@@ -302,11 +340,14 @@ $recentShown = 6;
                 <legend>Where they are</legend>
                 <div class="ca-segment" role="radiogroup" aria-label="Location">
                     <?php foreach (ALERT_LOCATIONS as $key => $info): ?>
+                    <?php if ($key === 'custom'): ?>
+                    <label class="ca-custom-pill" title="<?php echo e($info['hint']); ?>"><input type="radio" name="location_scope" value="custom" <?php echo $draftLocation === 'custom' ? 'checked' : ''; ?>><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4"/></svg><?php echo e($info['label']); ?> <b data-location-count="custom" hidden></b></span></label>
+                    <?php continue; endif; ?>
                     <label title="<?php echo e($info['hint']); ?>"><input type="radio" name="location_scope" value="<?php echo $key; ?>" <?php echo $draftLocation === $key ? 'checked' : ''; ?>><span><?php echo e($info['label']); ?> <b data-location-count="<?php echo $key; ?>"><?php echo number_format(alert_count_for($audienceCells, $draftRole, $key)); ?></b></span></label>
                     <?php endforeach; ?>
                 </div>
             </fieldset>
-            <fieldset class="ca-field">
+            <fieldset class="ca-field" data-role-field<?php echo $draftLocation === 'custom' ? ' hidden' : ''; ?>>
                 <legend>Who they are</legend>
                 <div class="ca-segment" role="radiogroup" aria-label="Role">
                     <?php foreach (ALERT_ROLES as $key => $label): ?>
@@ -315,6 +356,75 @@ $recentShown = 6;
                 </div>
             </fieldset>
         </div>
+
+        <!-- Custom audience: filters (course, year, role, place, building) or hand-picked people, even just one person -->
+        <section class="ca-custom" data-custom-panel aria-label="Custom audience"<?php echo $draftLocation === 'custom' ? '' : ' hidden'; ?>>
+            <div class="ca-custom-head">
+                <div class="ca-segment" role="radiogroup" aria-label="Choose people">
+                    <label><input type="radio" name="custom[mode]" value="filters" checked><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4"/></svg>By filters</span></label>
+                    <label><input type="radio" name="custom[mode]" value="people"><span><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.5"/><path d="M5 20a7 7 0 0 1 14 0"/></svg>Pick people</span></label>
+                </div>
+                <p class="ca-custom-match" data-custom-match aria-live="polite"></p>
+            </div>
+            <div class="ca-custom-filters" data-custom-filters>
+                <div class="ca-custom-field ca-custom-wide">
+                    <span class="ca-custom-label">Course / department</span>
+                    <details class="ca-multi" data-multi>
+                        <summary><span data-multi-summary>Any course</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary>
+                        <div class="ca-multi-menu">
+                            <?php if (count($customCourses) > 8): ?><input type="search" class="ca-multi-find" placeholder="Find a course" data-multi-find aria-label="Find a course"><?php endif; ?>
+                            <div class="ca-multi-list">
+                                <?php foreach ($customCourses as $course): ?>
+                                <label><input type="checkbox" name="custom[courses][]" value="<?php echo e($course); ?>"><span><?php echo e($course); ?></span></label>
+                                <?php endforeach; ?>
+                                <?php if (!$customCourses): ?><p class="ca-multi-none">No courses saved on accounts yet.</p><?php endif; ?>
+                            </div>
+                        </div>
+                    </details>
+                </div>
+                <div class="ca-custom-field">
+                    <span class="ca-custom-label">Year level</span>
+                    <div class="ca-segment" role="group" aria-label="Year level">
+                        <?php foreach ([1 => '1st', 2 => '2nd', 3 => '3rd', 4 => '4th', 5 => '5th'] as $year => $label): ?>
+                        <label><input type="checkbox" name="custom[years][]" value="<?php echo $year; ?>"><span><?php echo $label; ?></span></label>
+                        <?php endforeach; ?>
+                    </div>
+                </div>
+                <div class="ca-custom-field">
+                    <span class="ca-custom-label">Role</span>
+                    <div class="ca-segment" role="group" aria-label="Role">
+                        <label><input type="checkbox" name="custom[roles][]" value="student"><span>Students</span></label>
+                        <label><input type="checkbox" name="custom[roles][]" value="employee"><span>Employees</span></label>
+                    </div>
+                </div>
+                <div class="ca-custom-field">
+                    <span class="ca-custom-label">Where</span>
+                    <div class="ca-segment" role="radiogroup" aria-label="Where they are">
+                        <label><input type="radio" name="custom[where]" value="all" checked><span>Anywhere</span></label>
+                        <label><input type="radio" name="custom[where]" value="on_campus"><span>On campus now</span></label>
+                        <label><input type="radio" name="custom[where]" value="off_campus"><span>Off campus</span></label>
+                    </div>
+                </div>
+                <div class="ca-custom-field">
+                    <label class="ca-custom-label" for="ca-custom-building">In a building now</label>
+                    <select id="ca-custom-building" name="custom[building]">
+                        <option value="0">Any building</option>
+                        <?php foreach ($customBuildings as $building): ?><option value="<?php echo (int) $building['id']; ?>"><?php echo e($building['name']); ?></option><?php endforeach; ?>
+                    </select>
+                    <small>Placed there by their phone app in the last <?php echo (int) PRESENCE_AREA_MINUTES; ?> minutes</small>
+                </div>
+                <p class="ca-custom-note">Leave a filter empty to include everyone for it. Filters combine: a course and a year level means people in both.</p>
+            </div>
+            <div class="ca-custom-people" data-custom-people hidden>
+                <div class="ca-people-find">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 5 5"/></svg>
+                    <input type="search" placeholder="Search by name or ID number" autocomplete="off" data-people-find aria-label="Search people to send to" aria-controls="ca-people-results" aria-expanded="false">
+                    <ul class="ca-people-results" id="ca-people-results" data-people-results role="listbox" hidden></ul>
+                </div>
+                <ul class="ca-people-chips" data-people-chips aria-label="People who will get this"></ul>
+                <p class="ca-custom-note" data-people-empty>No one picked yet. Search above and pick one person or several.</p>
+            </div>
+        </section>
 
         <div class="ca-field">
             <div class="ca-field-head"><label for="alert-title">Subject</label><span class="char-count" data-count-for="alert-title">0 / 160</span></div>
@@ -452,6 +562,7 @@ $deliveryIcons = [
             <option value="">Anywhere</option>
             <option value="on_campus">On campus</option>
             <option value="off_campus">Off campus</option>
+            <option value="custom">Custom</option>
         </select></label>
         <button type="button" class="btn-outline btn-sm" data-history-clear hidden>Clear</button>
     </div>
@@ -580,13 +691,16 @@ $deliveryIcons = [
     const number = new Intl.NumberFormat();
     const value = (name) => form.elements[name].value;
     const check = (name, val) => { const input = form.querySelector(`input[name="${name}"][value="${val}"]`); if (input) input.checked = true; };
-    const countFor = (role, location, channel = 'app') => cells.reduce((sum, cell) => {
+    // Custom audiences are counted by the server as the filters change (see loadCustomCounts below).
+    let customCounts = null;
+    const countFor = (role, location, channel = 'app') => location === 'custom' ? (customCounts ? customCounts[channel] : 0) : cells.reduce((sum, cell) => {
         if (role !== 'all' && cell.role !== role) return sum;
         if (location === 'on_campus' && !cell.on_campus) return sum;
         if (location === 'off_campus' && cell.on_campus) return sum;
         return sum + cell[channel];
     }, 0);
     const audienceLabel = (role, location) => {
+        if (location === 'custom') return customLabel();
         const who = role === 'all' ? 'everyone' : roles[role].toLowerCase();
         return location === 'on_campus' ? `${who} on campus now` : location === 'off_campus' ? `${who} off campus` : who;
     };
@@ -596,6 +710,7 @@ $deliveryIcons = [
         const role = value('recipient_role'), location = value('location_scope'), type = value('alert_type');
         const total = countFor(role, location);
         document.querySelectorAll('[data-location-count]').forEach((badge) => { badge.textContent = number.format(countFor(role, badge.dataset.locationCount)); });
+        syncCustomPanel(location);
         // The counts on the quick "Send to" buttons follow the chosen people (All / Students / Employees).
         const quickRole = document.querySelector('input[name="quick_role"]:checked')?.value || 'all';
         document.querySelectorAll('[data-quick-count]').forEach((badge) => { badge.textContent = number.format(countFor(quickRole, badge.dataset.quickCount)); });
@@ -630,7 +745,9 @@ $deliveryIcons = [
         warning.innerHTML = smsState === 'error' ? '<strong>Texts can\'t be sent right now.</strong> Check the SMS gateway login on the server.'
             : '<strong>The SMS phone is offline.</strong> Texts will wait and go out when the phone is back online. In-app and email alerts still go now.';
         let reason = '';
-        if (total === 0) reason = 'No one matches this audience right now.';
+        if (location === 'custom' && customMode() === 'people' && !pickedPeople().length) reason = 'Pick at least one person to send to.';
+        else if (location === 'custom' && !customCounts) reason = 'Counting who matches…';
+        else if (total === 0) reason = 'No one matches this audience right now.';
         else if (!subject || !body) reason = 'Add a subject and message to continue.';
         $('[data-send-hint]').textContent = reason || `${types[type].label} to ${audienceLabel(role, location)}.`;
         $('[data-send-hint]').classList.toggle('is-blocked', reason !== '');
@@ -644,6 +761,173 @@ $deliveryIcons = [
     form.addEventListener('input', refresh);
     form.addEventListener('change', refresh);
     document.querySelectorAll('input[name="quick_role"]').forEach((input) => input.addEventListener('change', refresh));
+
+    // ---------- Custom audience: filters or hand-picked people ----------
+    const customPanel = $('[data-custom-panel]'), roleField = $('[data-role-field]');
+    const peopleFind = $('[data-people-find]'), peopleResults = $('[data-people-results]'), peopleChips = $('[data-people-chips]');
+    const multi = $('[data-multi]');
+    const customMode = () => form.querySelector('input[name="custom[mode]"]:checked')?.value || 'filters';
+    const checkedValues = (name) => [...form.querySelectorAll(`input[name="${name}"]:checked`)].map((input) => input.value);
+    const pickedPeople = () => [...peopleChips.querySelectorAll('[data-person]')].map((chip) => ({ id: chip.dataset.person, name: chip.dataset.name }));
+    const ordinal = (n) => `${n}${{ 1: 'st', 2: 'nd', 3: 'rd' }[n] || 'th'}`;
+    function customLabel() {
+        if (customMode() === 'people') {
+            const names = pickedPeople().map((person) => person.name);
+            if (!names.length) return 'no one picked yet';
+            return names.length <= 2 ? names.join(' and ') : `${names[0]}, ${names[1]} and ${names.length - 2} more`;
+        }
+        const parts = [];
+        const courses = checkedValues('custom[courses][]'), years = checkedValues('custom[years][]'), roleList = checkedValues('custom[roles][]');
+        if (courses.length) parts.push(courses.length <= 3 ? courses.join(', ') : `${courses.length} courses`);
+        if (years.length) parts.push(`${years.map(ordinal).join(', ')} year`);
+        let who = roleList.length === 1 ? (roleList[0] === 'student' ? 'students' : 'employees') : 'everyone';
+        const where = form.querySelector('input[name="custom[where]"]:checked')?.value;
+        if (where === 'on_campus') who += ' on campus now';
+        if (where === 'off_campus') who += ' off campus';
+        const building = form.elements['custom[building]'];
+        if (building.value !== '0') who += ` in ${building.selectedOptions[0].textContent}`;
+        parts.push(who);
+        return parts.join(' · ');
+    }
+    function syncCustomPanel(location) {
+        const custom = location === 'custom';
+        customPanel.hidden = !custom;
+        roleField.hidden = custom;
+        const people = customMode() === 'people';
+        $('[data-custom-filters]').hidden = people;
+        $('[data-custom-people]').hidden = !people;
+        $('[data-people-empty]').hidden = pickedPeople().length > 0;
+        const badge = $('[data-location-count="custom"]');
+        badge.hidden = !custom || !customCounts;
+        const count = customCounts ? customCounts.app : null;
+        $('[data-custom-match]').textContent = !custom ? '' : count === null ? 'Counting…' : `${number.format(count)} ${count === 1 ? 'person matches' : 'people match'}`;
+        const courses = checkedValues('custom[courses][]');
+        $('[data-multi-summary]').textContent = !courses.length ? 'Any course' : courses.length <= 2 ? courses.join(', ') : `${courses[0]} and ${courses.length - 1} more`;
+    }
+    // Ask the server how many people the custom choice reaches (by each channel); quick after the last change.
+    let customTimer = 0, customRequest = null;
+    function loadCustomCounts() {
+        clearTimeout(customTimer);
+        if (value('location_scope') !== 'custom') return;
+        customTimer = setTimeout(async () => {
+            customRequest?.abort();
+            customRequest = new AbortController();
+            const params = new URLSearchParams({ custom_count: '1' });
+            new FormData(form).forEach((val, key) => { if (key.startsWith('custom[')) params.append(key, val); });
+            try {
+                const response = await fetch(`announcements.php?${params}`, { signal: customRequest.signal, headers: { Accept: 'application/json' } });
+                if (!response.ok) throw new Error(String(response.status));
+                customCounts = await response.json();
+            } catch (error) {
+                if (error.name === 'AbortError') return;
+                customCounts = null;
+                $('[data-custom-match]').textContent = 'Could not count right now. Check the connection.';
+                return;
+            }
+            refresh();
+        }, 180);
+    }
+    form.addEventListener('change', (event) => {
+        if (event.target.name === 'location_scope' || event.target.name?.startsWith('custom[')) { customCounts = null; refresh(); loadCustomCounts(); }
+    });
+    // Course list: open/close, and narrow it by typing.
+    multi.querySelector('[data-multi-find]')?.addEventListener('keydown', (event) => { if (event.key === 'Enter') event.preventDefault(); });
+    multi.querySelector('[data-multi-find]')?.addEventListener('input', (event) => {
+        const words = event.target.value.trim().toLowerCase();
+        multi.querySelectorAll('.ca-multi-list label').forEach((label) => { label.hidden = words !== '' && !label.textContent.toLowerCase().includes(words); });
+    });
+    document.addEventListener('click', (event) => { if (multi.open && !multi.contains(event.target)) multi.open = false; });
+
+    // Picking people: search by name or ID number, click (or Enter) to add a chip; × removes it.
+    function addPerson(person) {
+        if (peopleChips.querySelector(`[data-person="${CSS.escape(String(person.id))}"]`)) return;
+        const chip = document.createElement('li');
+        chip.dataset.person = person.id;
+        chip.dataset.name = person.name;
+        const text = document.createElement('span');
+        const name = document.createElement('strong'); name.textContent = person.name;
+        const meta = document.createElement('small'); meta.textContent = [person.idNumber, person.role, person.course].filter(Boolean).join(' · ');
+        text.append(name, meta);
+        const field = document.createElement('input');
+        field.type = 'hidden'; field.name = 'custom[people][]'; field.value = person.id;
+        const remove = document.createElement('button');
+        remove.type = 'button'; remove.className = 'ca-chip-remove'; remove.setAttribute('aria-label', `Remove ${person.name}`); remove.title = `Remove ${person.name}`;
+        remove.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>';
+        remove.addEventListener('click', () => { chip.remove(); customCounts = null; refresh(); loadCustomCounts(); peopleFind.focus(); });
+        chip.append(text, field, remove);
+        peopleChips.append(chip);
+    }
+    const showResults = (open) => { peopleResults.hidden = !open; peopleFind.setAttribute('aria-expanded', String(open)); };
+    function renderResults(people) {
+        peopleResults.innerHTML = '';
+        if (!people.length) {
+            const none = document.createElement('li'); none.className = 'ca-people-none'; none.textContent = 'No one found';
+            peopleResults.append(none);
+        }
+        people.forEach((person) => {
+            const picked = !!peopleChips.querySelector(`[data-person="${CSS.escape(String(person.id))}"]`);
+            const item = document.createElement('li');
+            const button = document.createElement('button');
+            button.type = 'button'; button.setAttribute('role', 'option'); button.disabled = picked;
+            const name = document.createElement('strong'); name.textContent = person.name;
+            const meta = document.createElement('small'); meta.textContent = [person.idNumber, person.role, person.course].filter(Boolean).join(' · ') + (picked ? ' · already added' : '');
+            button.append(name, meta);
+            button.addEventListener('click', () => {
+                addPerson(person);
+                peopleFind.value = ''; showResults(false); peopleFind.focus();
+                customCounts = null; refresh(); loadCustomCounts();
+            });
+            item.append(button);
+            peopleResults.append(item);
+        });
+        showResults(true);
+    }
+    let findTimer = 0, findRequest = null;
+    peopleFind.addEventListener('input', () => {
+        clearTimeout(findTimer);
+        const query = peopleFind.value.trim();
+        if (query.length < 2) { showResults(false); return; }
+        findTimer = setTimeout(async () => {
+            findRequest?.abort();
+            findRequest = new AbortController();
+            try {
+                const response = await fetch(`announcements.php?people_search=${encodeURIComponent(query)}`, { signal: findRequest.signal, headers: { Accept: 'application/json' } });
+                if (response.ok) renderResults((await response.json()).people || []);
+            } catch (_) { /* aborted or offline: keep the last results */ }
+        }, 200);
+    });
+    peopleFind.addEventListener('keydown', (event) => {
+        // Enter adds the first match instead of submitting the form; Esc closes the list.
+        if (event.key === 'Enter') { event.preventDefault(); peopleResults.querySelector('button:not(:disabled)')?.click(); }
+        if (event.key === 'Escape' && !peopleResults.hidden) { event.preventDefault(); event.stopPropagation(); showResults(false); }
+        if (event.key === 'ArrowDown' && !peopleResults.hidden) { event.preventDefault(); peopleResults.querySelector('button:not(:disabled)')?.focus(); }
+    });
+    peopleResults.addEventListener('keydown', (event) => {
+        const buttons = [...peopleResults.querySelectorAll('button:not(:disabled)')];
+        const index = buttons.indexOf(document.activeElement);
+        if (event.key === 'ArrowDown') { event.preventDefault(); buttons[Math.min(index + 1, buttons.length - 1)]?.focus(); }
+        if (event.key === 'ArrowUp') { event.preventDefault(); (index <= 0 ? peopleFind : buttons[index - 1]).focus(); }
+        if (event.key === 'Escape') { event.preventDefault(); showResults(false); peopleFind.focus(); }
+    });
+    document.addEventListener('click', (event) => { if (!peopleResults.hidden && !event.target.closest('.ca-people-find')) showResults(false); });
+
+    /** Puts a saved custom audience back on the form (a kept draft, or "Reuse this alert"). */
+    function setCustom(custom) {
+        const set = (name, values) => form.querySelectorAll(`input[name="${name}"]`).forEach((input) => { input.checked = values.includes(input.value); });
+        check('custom[mode]', custom.mode === 'people' ? 'people' : 'filters');
+        set('custom[courses][]', custom.courses || []);
+        set('custom[years][]', (custom.years || []).map(String));
+        set('custom[roles][]', custom.roles || []);
+        check('custom[where]', custom.where || 'all');
+        const building = form.elements['custom[building]'];
+        building.value = String(custom.building || 0);
+        if (building.selectedIndex < 0) building.value = '0';
+        peopleChips.innerHTML = '';
+        (custom.peopleList || []).forEach(addPerson);
+        customCounts = null;
+        loadCustomCounts();
+    }
+    setCustom(<?php echo json_encode($draftCustom, $jsonFlags); ?>);
 
     // ---------- review & send ----------
     const confirmDialog = document.getElementById('alert-confirm');
@@ -697,6 +981,7 @@ $deliveryIcons = [
         check('alert_type', item.type);
         check('location_scope', location);
         check('recipient_role', role);
+        if (location === 'custom' && item.custom) setCustom(item.custom);
         form.elements.title.value = item.title;
         form.elements.message.value = item.message;
         refresh();
