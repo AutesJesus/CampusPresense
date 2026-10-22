@@ -7726,6 +7726,51 @@ button.emergency-banner-link { border: 0; box-shadow: none; cursor: pointer; }
 .bell-item-action.bell-keep { border-color: var(--line-strong); background: var(--surface); color: var(--text); }
 .bell-item-action.bell-end { border-color: var(--danger); background: var(--danger); color: #fff; align-items: center; }
 .bell-item-action.bell-end:hover { background: color-mix(in srgb, var(--danger) 86%, #000); color: #fff; }
+/* ---------- Campus Alerts: Custom audience (filters or hand-picked people) ---------- */
+.ca-field[hidden], .ca-custom[hidden], .ca-custom [hidden] { display: none !important; }
+.ca-custom-pill svg, .ca-custom-head .ca-segment svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+.ca-custom { display: grid; gap: 12px; padding: 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface-soft); animation: ca-custom-in .18s ease-out; }
+@keyframes ca-custom-in { from { opacity: 0; transform: translateY(-3px); } }
+@media (prefers-reduced-motion: reduce) { .ca-custom { animation: none; } }
+.ca-custom .ca-segment { background: var(--surface); }
+.ca-custom-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 14px; }
+.ca-custom-match { margin: 0; color: var(--text); font-size: 13px; font-weight: 700; }
+.ca-custom-filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 12px 18px; }
+.ca-custom-field { display: grid; align-content: start; gap: 6px; min-width: 0; }
+.ca-custom-wide { grid-column: 1 / -1; }
+.ca-custom-label { margin: 0; color: var(--muted); font-size: 12px; font-weight: 700; letter-spacing: .02em; }
+.ca-custom-field select { max-width: 320px; }
+.ca-custom-field small, .ca-custom-note { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.45; }
+.ca-custom-note { grid-column: 1 / -1; }
+.ca-multi { position: relative; max-width: 520px; }
+.ca-multi summary { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 40px; padding: 8px 12px; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--surface); cursor: pointer; font-size: 13.5px; list-style: none; }
+.ca-multi summary::-webkit-details-marker { display: none; }
+.ca-multi summary span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ca-multi summary svg { width: 16px; height: 16px; flex: 0 0 16px; fill: none; stroke: var(--muted); stroke-width: 2; stroke-linecap: round; transition: transform .15s; }
+.ca-multi[open] summary svg { transform: rotate(180deg); }
+.ca-multi-menu { position: absolute; z-index: 30; top: calc(100% + 6px); left: 0; right: 0; display: grid; gap: 6px; padding: 8px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); box-shadow: var(--shadow-lg); }
+.ca-multi-find { min-height: 34px; padding: 6px 10px; font-size: 13px; }
+.ca-multi-list { display: grid; max-height: 240px; gap: 1px; overflow-y: auto; }
+.ca-multi-list label { display: flex; align-items: center; gap: 9px; margin: 0; padding: 7px 8px; border-radius: 8px; cursor: pointer; font-size: 13px; font-weight: 500; }
+.ca-multi-list label:hover { background: var(--surface-soft); }
+.ca-multi-list input { width: 16px; height: 16px; margin: 0; accent-color: var(--accent); }
+.ca-multi-none { margin: 4px 8px; color: var(--muted); font-size: 12.5px; }
+.ca-people-find { position: relative; max-width: 520px; }
+.ca-people-find > svg { position: absolute; top: 50%; left: 12px; width: 16px; height: 16px; fill: none; stroke: var(--muted); stroke-width: 2; stroke-linecap: round; transform: translateY(-50%); pointer-events: none; }
+.ca-people-find input { width: 100%; padding-left: 36px; }
+.ca-people-results { position: absolute; z-index: 30; top: calc(100% + 6px); left: 0; right: 0; display: grid; max-height: 280px; margin: 0; padding: 6px; overflow-y: auto; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); box-shadow: var(--shadow-lg); list-style: none; }
+.ca-people-results button { display: grid; width: 100%; gap: 1px; min-height: 0; padding: 7px 10px; border: 0; border-radius: 8px; background: transparent; box-shadow: none; color: var(--text); font-weight: 600; text-align: left; justify-content: stretch; justify-items: start; }
+.ca-people-results button:is(:hover, :focus-visible):not(:disabled) { background: var(--accent-soft); opacity: 1; }
+.ca-people-results button small, .ca-people-chips small { color: var(--muted); font-size: 11.5px; font-weight: 500; }
+.ca-people-none { padding: 8px 10px; color: var(--muted); font-size: 13px; }
+.ca-people-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.ca-people-chips li { display: inline-flex; align-items: center; gap: 8px; padding: 5px 5px 5px 11px; border: 1px solid var(--line-strong); border-radius: 999px; background: var(--surface); }
+.ca-people-chips li > span { display: grid; line-height: 1.25; }
+.ca-people-chips strong { font-size: 12.5px; }
+.ca-chip-remove, button.ca-chip-remove { display: grid; width: 24px; height: 24px; min-height: 0; padding: 0; place-items: center; border: 0; border-radius: 50%; background: transparent; box-shadow: none; color: var(--muted); }
+.ca-chip-remove:hover { background: var(--accent-soft); color: var(--accent); opacity: 1; }
+.ca-chip-remove svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; }
+
 /* ---------- Map Manager: Compact (editor) layout, switched at the top of the page (body.mm-pro) ---------- */
 .mm-ui-switch { display: inline-flex; gap: 2px; padding: 3px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface-soft); }
 .mm-ui-switch button { min-height: 28px; padding: 0 13px; border: 0; border-radius: 999px; background: transparent; box-shadow: none; color: var(--muted); font-size: 12.5px; font-weight: 600; }

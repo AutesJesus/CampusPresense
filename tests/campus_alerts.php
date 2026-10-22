@@ -8,7 +8,8 @@ if (PHP_SAPI !== 'cli') {
     exit;
 }
 
-$scenarios = ['audience_rules', 'app_audience_rules', 'counts_match_recipients', 'deliver_in_app_and_email', 'render_page', 'invalid_type_rejected', 'missing_subject_keeps_draft'];
+$scenarios = ['audience_rules', 'app_audience_rules', 'counts_match_recipients', 'deliver_in_app_and_email', 'render_page', 'invalid_type_rejected', 'missing_subject_keeps_draft',
+    'custom_filters', 'custom_people', 'custom_counts_match', 'custom_deliver_and_history', 'custom_people_required', 'custom_endpoints'];
 $scenario = $argv[1] ?? null;
 
 if ($scenario === null) {
@@ -99,6 +100,24 @@ $reached = static function (string $role, string $location) use ($conn, $emails)
     return $names;
 };
 
+/** Which synthetic people a custom audience reaches in the app, by short name. */
+$customReached = static function (array $input) use ($conn, $userIds): array {
+    $names = array_keys(array_intersect($userIds, alert_app_user_ids($conn, 'all', 'custom', alert_custom_parse($input))));
+    sort($names);
+    return $names;
+};
+/** Gives synthetic people a course and year level (a quote in a course name checks the SQL stays safe). */
+$setCourses = static function () use ($conn, $userIds, $testPrefix): array {
+    $courseA = $testPrefix . " O'Neil course";
+    $courseB = $testPrefix . ' other course';
+    foreach (['inside' => [$courseA, 3], 'left' => [$courseA, 1], 'staff' => [$courseB, null], 'banned' => [$courseA, 3]] as $name => [$course, $year]) {
+        $stmt = $conn->prepare('UPDATE users SET department_course = ?, year_level = ? WHERE id = ?');
+        $stmt->bind_param('sii', $course, $year, $userIds[$name]);
+        $stmt->execute();
+    }
+    return [$courseA, $courseB];
+};
+
 $_SERVER['SCRIPT_NAME'] = '/CampusPresense_2.0/admin/announcements.php';
 $_SERVER['PHP_SELF'] = $_SERVER['SCRIPT_NAME'];
 $_SERVER['REQUEST_METHOD'] = 'GET';
@@ -140,6 +159,7 @@ switch ($scenario) {
         $mismatches = [];
         foreach (array_keys(ALERT_ROLES) as $role) {
             foreach (array_keys(ALERT_LOCATIONS) as $location) {
+                if ($location === 'custom') continue; // counted by alert_custom_counts (see custom_counts_match)
                 $emailShown = alert_count_for($cells, $role, $location, 'email');
                 $emailActual = count(alert_recipients($conn, $role, $location));
                 $appShown = alert_count_for($cells, $role, $location, 'app');
@@ -181,7 +201,8 @@ switch ($scenario) {
         break;
     case 'render_page':
         $renderPage = true;
-        $testCheck = static fn() => [str_contains($GLOBALS['testHtml'], 'id="alert-form"') && str_contains($GLOBALS['testHtml'], 'name="location_scope" value="on_campus"') && str_contains($GLOBALS['testHtml'], 'data-review-send') && str_contains($GLOBALS['testHtml'], 'id="alert-confirm"'), 'composer renders with location options, preview and confirm step'];
+        $testCheck = static fn() => [str_contains($GLOBALS['testHtml'], 'id="alert-form"') && str_contains($GLOBALS['testHtml'], 'name="location_scope" value="on_campus"') && str_contains($GLOBALS['testHtml'], 'data-review-send') && str_contains($GLOBALS['testHtml'], 'id="alert-confirm"')
+            && str_contains($GLOBALS['testHtml'], 'name="location_scope" value="custom"') && str_contains($GLOBALS['testHtml'], 'data-custom-panel') && str_contains($GLOBALS['testHtml'], 'data-people-find'), 'composer renders with location options (including Custom), preview and confirm step'];
         break;
     case 'invalid_type_rejected':
         $renderPage = true;
@@ -197,6 +218,87 @@ switch ($scenario) {
         $_SERVER['REQUEST_METHOD'] = 'POST';
         $_POST = ['alert_type' => 'emergency', 'recipient_role' => 'student', 'location_scope' => 'on_campus', 'title' => '', 'message' => 'Draft body to keep'];
         $testCheck = static fn() => [str_contains($_SESSION['flash']['error'] ?? '', 'subject') && ($_SESSION['alert_draft']['message'] ?? '') === 'Draft body to keep' && ($_SESSION['alert_draft']['location'] ?? '') === 'on_campus', 'validation error keeps the draft, including the audience'];
+        break;
+    case 'custom_filters':
+        [$courseA, $courseB] = $setCourses();
+        // A building the "inside" person's phone placed them in just now; "left" was placed there long ago.
+        $conn->query("INSERT INTO campus_buildings (name, capacity, polygon_geojson) VALUES ('{$testPrefix} hall', 50, '{\"type\":\"Polygon\",\"coordinates\":[]}')");
+        $buildingId = (int) $conn->insert_id;
+        $conn->query("UPDATE users SET presence_building_id = {$buildingId}, presence_area_at = NOW() WHERE id = " . (int) $userIds['inside']);
+        $conn->query("UPDATE users SET presence_building_id = {$buildingId}, presence_area_at = NOW() - INTERVAL 3 HOUR WHERE id = " . (int) $userIds['left']);
+        $expect = [
+            [['courses' => [$courseA]], ['inside', 'left']],
+            [['courses' => [$courseA], 'years' => ['3']], ['inside']],
+            [['courses' => [$courseA, $courseB], 'roles' => ['employee']], ['staff']],
+            [['courses' => [$courseA], 'where' => 'on_campus'], ['inside']],
+            [['courses' => [$courseA], 'where' => 'off_campus'], ['left']],
+            [['building' => (string) $buildingId], ['inside']],
+            [['courses' => ['no such course']], []],
+        ];
+        $problems = [];
+        foreach ($expect as $index => [$input, $names]) {
+            $got = $customReached($input + ['mode' => 'filters']);
+            if ($got !== $names) $problems[] = "#{$index}: got " . implode(',', $got);
+        }
+        $testCheck = static fn() => [!$problems, 'custom filters (course, year, role, on/off campus, building) combine, skip banned users and handle quotes' . ($problems ? ' — ' . implode('; ', $problems) : '')];
+        break;
+    case 'custom_people':
+        $picked = $customReached(['mode' => 'people', 'people' => [$userIds['inside'], $userIds['banned'], $userIds['never'], 'junk']]);
+        $one = $customReached(['mode' => 'people', 'people' => [$userIds['stale']]]);
+        $none = $customReached(['mode' => 'people', 'people' => []]);
+        $testCheck = static fn() => [$picked === ['inside', 'never'] && $one === ['stale'] && $none === [], 'picked people get it (one person works; banned and junk ids are skipped; nobody picked means nobody) — got ' . implode(',', $picked) . ' / ' . implode(',', $one) . ' / ' . implode(',', $none)];
+        break;
+    case 'custom_counts_match':
+        [$courseA] = $setCourses();
+        $mismatches = [];
+        foreach ([['mode' => 'filters', 'courses' => [$courseA]], ['mode' => 'filters', 'where' => 'on_campus', 'roles' => ['student']], ['mode' => 'people', 'people' => [$userIds['inside'], $userIds['optout']]]] as $index => $input) {
+            $custom = alert_custom_parse($input);
+            $counts = alert_custom_counts($conn, $custom);
+            if ($counts['app'] !== count(alert_app_user_ids($conn, 'all', 'custom', $custom))) $mismatches[] = "app #{$index}";
+            if ($counts['email'] !== count(alert_recipients($conn, 'all', 'custom', $custom))) $mismatches[] = "email #{$index}";
+        }
+        $testCheck = static fn() => [!$mismatches, 'custom counts shown on the page equal the real recipient lists' . ($mismatches ? ' — ' . implode(', ', $mismatches) : '')];
+        break;
+    case 'custom_deliver_and_history':
+        $mailed = [];
+        $fakeSender = static function (string $to) use (&$mailed): bool { $mailed[] = $to; return true; };
+        $custom = alert_custom_parse(['mode' => 'people', 'people' => [$userIds['never']]]);
+        $result = alert_deliver($conn, (int) $_SESSION['admin']['id'], 'announcement', 'student', 'custom', 'Just for you', 'Please visit the registrar.', $fakeSender, null, null, $custom);
+        $notifiedIds = array_map('intval', array_column($conn->query('SELECT user_id FROM user_notifications WHERE announcement_id = ' . (int) $result['id'])->fetch_all(MYSQLI_ASSOC), 'user_id'));
+        $saved = $conn->query('SELECT recipient_role, location_scope, audience_label, audience_custom FROM campus_announcements WHERE id = ' . (int) $result['id'])->fetch_assoc();
+        $testCheck = static function () use ($notifiedIds, $userIds, $mailed, $emails, $saved, $result): array {
+            $ok = $notifiedIds === [$userIds['never']] && $mailed === [$emails['never']] && $result['app'] === 1
+                && $saved['recipient_role'] === 'all' && $saved['location_scope'] === 'custom' && $saved['audience_label'] === 'Alert Tester'
+                && (json_decode((string) $saved['audience_custom'], true)['people'] ?? null) === [$userIds['never']];
+            return [$ok, 'an alert to one picked person reaches only them, and the history keeps who it went to'];
+        };
+        break;
+    case 'custom_people_required':
+        $renderPage = true;
+        $_SERVER['REQUEST_METHOD'] = 'POST';
+        $_POST = ['alert_type' => 'announcement', 'recipient_role' => 'all', 'location_scope' => 'custom', 'custom' => ['mode' => 'people'], 'title' => 'Nobody picked', 'message' => 'Body'];
+        $testCheck = static function () use ($conn): array {
+            $saved = (int) $conn->query("SELECT COUNT(*) AS c FROM campus_announcements WHERE title = 'Nobody picked'")->fetch_assoc()['c'];
+            return [str_contains($_SESSION['flash']['error'] ?? '', 'Pick at least one person') && $saved === 0 && ($_SESSION['alert_draft']['custom']['mode'] ?? '') === 'people', 'Custom "Pick people" with nobody picked is refused and the draft is kept'];
+        };
+        break;
+    case 'custom_endpoints':
+        $renderPage = true;
+        [$courseA] = $setCourses();
+        $_GET = ['custom_count' => '1', 'custom' => ['mode' => 'filters', 'courses' => [$courseA]]];
+        $testCheck = static function () use ($conn, $testPrefix): array {
+            $counts = json_decode(substr($GLOBALS['testHtml'], (int) strpos($GLOBALS['testHtml'], '{')), true);
+            // People search is a separate request; run it the same way the page would.
+            $like = '%' . $testPrefix . '%';
+            $stmt = $conn->prepare("SELECT u.id FROM users u WHERE " . alert_active_where() . " AND u.username LIKE ?");
+            $stmt->bind_param('s', $like);
+            $stmt->execute();
+            $people = alert_custom_people($conn, array_column($stmt->get_result()->fetch_all(MYSQLI_ASSOC), 'id'));
+            $fields = $people ? array_keys($people[0]) : [];
+            sort($fields);
+            return [($counts['app'] ?? null) === 2 && count($people) === 6 && $fields === ['course', 'id', 'idNumber', 'name', 'role'],
+                'custom count endpoint answers with channel counts; picked people show name, ID, role and course only (no location)'];
+        };
         break;
 }
 

@@ -406,6 +406,11 @@ try {
             ADD COLUMN push_failed INT UNSIGNED NOT NULL DEFAULT 0, ADD COLUMN push_ms INT UNSIGNED NULL');
     }
 
+    // "Custom" alert audiences: the filters or picked people (JSON, see alert_custom_parse) and a short description.
+    if (!isset($announcementColumns['audience_custom'])) {
+        $conn->query('ALTER TABLE campus_announcements ADD COLUMN audience_custom TEXT NULL AFTER location_scope, ADD COLUMN audience_label VARCHAR(255) NULL AFTER audience_custom');
+    }
+
     // In-app notifications shown in the user portal's bell and Notifications page.
     $conn->query("CREATE TABLE IF NOT EXISTS user_notifications (
         id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
