@@ -117,7 +117,9 @@ function alert_custom_where(array $custom, string $userAlias = 'u'): string
     if (($custom['where'] ?? 'all') === 'off_campus') $where[] = 'NOT ' . alert_on_campus_sql($userAlias);
     if (!empty($custom['building'])) {
         // The building their phone placed them in recently (see includes/presence.php), the same data as the occupancy map.
+        // Also on campus now: someone who tapped out at the gate since then has left the building.
         $where[] = "{$userAlias}.presence_building_id = " . (int) $custom['building'] . " AND {$userAlias}.presence_area_at >= NOW() - INTERVAL " . (int) PRESENCE_AREA_MINUTES . ' MINUTE';
+        if (($custom['where'] ?? 'all') !== 'on_campus') $where[] = alert_on_campus_sql($userAlias);
     }
     return $where ? implode(' AND ', $where) : '1 = 1';
 }

@@ -7770,6 +7770,21 @@ button.emergency-banner-link { border: 0; box-shadow: none; cursor: pointer; }
 .ca-chip-remove, button.ca-chip-remove { display: grid; width: 24px; height: 24px; min-height: 0; padding: 0; place-items: center; border: 0; border-radius: 50%; background: transparent; box-shadow: none; color: var(--muted); }
 .ca-chip-remove:hover { background: var(--accent-soft); color: var(--accent); opacity: 1; }
 .ca-chip-remove svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; }
+/* The pop-up: the panel sits in the dialog's scrolling body, so the course list and search results open in place
+   (in the flow) instead of floating, where the scroll area would cut them off. */
+.ca-custom-dialog { width: min(780px, calc(100vw - 32px)); }
+.ca-custom-dialog .ca-custom { align-content: start; gap: 14px; border: 0; border-radius: 0; background: var(--surface); animation: none; }
+.ca-custom-dialog .ca-custom .ca-segment { background: var(--surface-soft); }
+.ca-custom-dialog :is(.ca-multi-menu, .ca-people-results) { position: static; margin-top: 6px; box-shadow: none; }
+.ca-custom-dialog .ca-people-find > svg { top: 20px; } /* the middle of the box, not of the box plus its results */
+.ca-custom-dialog-icon { --ca: var(--accent); }
+.ca-custom-summary { display: flex; align-items: center; gap: 12px; max-width: 640px; padding: 10px 12px; border: 1px solid color-mix(in srgb, var(--accent) 35%, var(--line)); border-radius: 12px; background: color-mix(in srgb, var(--accent) 6%, var(--surface)); }
+.ca-custom-summary-icon { display: grid; width: 34px; height: 34px; flex: 0 0 34px; place-items: center; border-radius: 10px; background: var(--accent-soft); color: var(--accent); }
+.ca-custom-summary-icon svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+.ca-custom-summary-text { display: grid; min-width: 0; flex: 1; gap: 1px; }
+.ca-custom-summary-text strong { overflow: hidden; font-size: 13.5px; text-overflow: ellipsis; white-space: nowrap; }
+.ca-custom-summary-text small { color: var(--muted); font-size: 12px; }
+.ca-custom-summary[hidden] { display: none; }
 
 /* ---------- Map Manager: Compact (editor) layout, switched at the top of the page (body.mm-pro) ---------- */
 .mm-ui-switch { display: inline-flex; gap: 2px; padding: 3px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface-soft); }
