@@ -357,8 +357,19 @@ $recentShown = 6;
             </fieldset>
         </div>
 
-        <!-- Custom audience: filters (course, year, role, place, building) or hand-picked people, even just one person -->
-        <section class="ca-custom" data-custom-panel aria-label="Custom audience"<?php echo $draftLocation === 'custom' ? '' : ' hidden'; ?>>
+        <!-- Custom audience: chosen in a pop-up (filters, or hand-picked people, even just one); this row says who it is -->
+        <div class="ca-custom-summary" data-custom-summary<?php echo $draftLocation === 'custom' ? '' : ' hidden'; ?>>
+            <span class="ca-custom-summary-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 6h16M7 12h10M10 18h4"/></svg></span>
+            <span class="ca-custom-summary-text"><strong data-custom-summary-text>Custom audience</strong><small data-custom-summary-count></small></span>
+            <button type="button" class="btn-outline btn-sm" data-custom-edit>Edit</button>
+        </div>
+        <dialog class="report-sheet ca-custom-dialog" data-custom-dialog aria-labelledby="ca-custom-title">
+            <header class="report-sheet-head">
+                <span class="ca-confirm-icon ca-custom-dialog-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 6h16M7 12h10M10 18h4"/></svg></span>
+                <div class="report-sheet-title"><h2 id="ca-custom-title">Custom audience</h2><p>Choose people by filters, or pick them by name (even just one person).</p></div>
+                <button type="button" class="user-manage-close" data-custom-done aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+            </header>
+        <section class="ca-custom report-sheet-body" data-custom-panel aria-label="Custom audience">
             <div class="ca-custom-head">
                 <div class="ca-segment" role="radiogroup" aria-label="Choose people">
                     <label><input type="radio" name="custom[mode]" value="filters" checked><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4"/></svg>By filters</span></label>
@@ -425,6 +436,11 @@ $recentShown = 6;
                 <p class="ca-custom-note" data-people-empty>No one picked yet. Search above and pick one person or several.</p>
             </div>
         </section>
+            <footer class="report-sheet-foot">
+                <button type="button" class="btn-outline" data-custom-clear>Clear all</button>
+                <div class="report-sheet-actions"><button type="button" data-custom-done data-custom-done-main>Done</button></div>
+            </footer>
+        </dialog>
 
         <div class="ca-field">
             <div class="ca-field-head"><label for="alert-title">Subject</label><span class="char-count" data-count-for="alert-title">0 / 160</span></div>
@@ -763,7 +779,19 @@ $deliveryIcons = [
     document.querySelectorAll('input[name="quick_role"]').forEach((input) => input.addEventListener('change', refresh));
 
     // ---------- Custom audience: filters or hand-picked people ----------
-    const customPanel = $('[data-custom-panel]'), roleField = $('[data-role-field]');
+    const roleField = $('[data-role-field]'), customSummary = $('[data-custom-summary]'), customDialog = $('[data-custom-dialog]');
+    const openCustom = () => { if (!customDialog.open) customDialog.showModal(); };
+    const closeCustom = () => { if (customDialog.open) customDialog.close(); };
+    customDialog.addEventListener('close', () => { refresh(); $('[data-custom-edit]').focus({ preventScroll: true }); });
+    customDialog.addEventListener('click', (event) => { if (event.target === customDialog) closeCustom(); });
+    customDialog.querySelectorAll('[data-custom-done]').forEach((button) => button.addEventListener('click', closeCustom));
+    $('[data-custom-edit]').addEventListener('click', openCustom);
+    // Choosing Custom (or clicking it again while chosen) opens the pop-up.
+    form.querySelector('input[name="location_scope"][value="custom"]').addEventListener('click', () => setTimeout(openCustom));
+    $('[data-custom-clear]').addEventListener('click', () => {
+        setCustom({ mode: customMode(), courses: [], years: [], roles: [], where: 'all', building: 0, peopleList: [] });
+        refresh();
+    });
     const peopleFind = $('[data-people-find]'), peopleResults = $('[data-people-results]'), peopleChips = $('[data-people-chips]');
     const multi = $('[data-multi]');
     const customMode = () => form.querySelector('input[name="custom[mode]"]:checked')?.value || 'filters';
@@ -791,8 +819,13 @@ $deliveryIcons = [
     }
     function syncCustomPanel(location) {
         const custom = location === 'custom';
-        customPanel.hidden = !custom;
         roleField.hidden = custom;
+        // The summary row under "Where they are" says who the custom audience is; Edit reopens the pop-up.
+        customSummary.hidden = !custom;
+        const label = customLabel();
+        $('[data-custom-summary-text]').textContent = label.charAt(0).toUpperCase() + label.slice(1);
+        $('[data-custom-summary-count]').textContent = !customCounts ? 'Counting…' : `${number.format(customCounts.app)} ${customCounts.app === 1 ? 'person' : 'people'}`;
+        $('[data-custom-done-main]').textContent = !customCounts ? 'Done' : `Done · ${number.format(customCounts.app)} ${customCounts.app === 1 ? 'person' : 'people'}`;
         const people = customMode() === 'people';
         $('[data-custom-filters]').hidden = people;
         $('[data-custom-people]').hidden = !people;
@@ -970,8 +1003,15 @@ $deliveryIcons = [
         form.scrollIntoView({ behavior: 'smooth', block: 'start' });
         form.elements.message.focus({ preventScroll: true });
     });
-    form.addEventListener('submit', () => {
+    form.addEventListener('submit', (event) => {
         const sendButton = $('[data-confirm-send]', confirmDialog);
+        // Only "Send now" in the review sends. Enter in a box submits the form through its default button (which
+        // is that same Send now), so anything else opens the review instead of sending straight away.
+        if (event.submitter !== sendButton || !confirmDialog.open) {
+            event.preventDefault();
+            if (!$('[data-review-send]').disabled) review();
+            return;
+        }
         sendButton.disabled = true;
         sendButton.textContent = 'Sending…';
     });

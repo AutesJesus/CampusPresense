@@ -226,6 +226,9 @@ switch ($scenario) {
         $buildingId = (int) $conn->insert_id;
         $conn->query("UPDATE users SET presence_building_id = {$buildingId}, presence_area_at = NOW() WHERE id = " . (int) $userIds['inside']);
         $conn->query("UPDATE users SET presence_building_id = {$buildingId}, presence_area_at = NOW() - INTERVAL 3 HOUR WHERE id = " . (int) $userIds['left']);
+        // "staff" was placed in the building just now but has a newer exit tap: they left, so a building alert skips them.
+        $conn->query("UPDATE users SET presence_building_id = {$buildingId}, presence_area_at = NOW() WHERE id = " . (int) $userIds['staff']);
+        $conn->query("INSERT INTO rfid_scans (user_id, rfid_number, result, direction, reader_location, scanned_at) VALUES (" . (int) $userIds['staff'] . ", 'ZZEXIT', 'recognized', 'exit', 'Test Gate', NOW())");
         $expect = [
             [['courses' => [$courseA]], ['inside', 'left']],
             [['courses' => [$courseA], 'years' => ['3']], ['inside']],
