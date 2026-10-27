@@ -1939,7 +1939,12 @@ try { if (localStorage.getItem('mm-ui') !== 'classic') document.body.classList.a
     });
     if (cachedOsmFeatures) renderOsmFeatures(cachedOsmFeatures);
     // Leaflet must re-measure the map when the tools panel is hidden or shown.
-    mapApi = { refresh: () => { renderHazards(); renderMarkers(); }, resize: () => { requestAnimationFrame(() => map.invalidateSize()); setTimeout(() => map.invalidateSize({ pan: false }), 250); } };
+    mapApi = { refresh: () => { renderHazards(); renderMarkers(); }, resize: () => {
+        // Panels slide (CSS, about 0.35 s): keep the map filling its space every frame until they settle.
+        const until = performance.now() + 420;
+        const follow = () => { map.invalidateSize({ pan: false }); if (performance.now() < until) requestAnimationFrame(follow); };
+        requestAnimationFrame(follow);
+    } };
     mapApi.refresh();
     refresh();
     fitAll();

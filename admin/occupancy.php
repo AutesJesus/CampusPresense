@@ -128,8 +128,10 @@ $svg = static fn(string $paths): string => '<svg viewBox="0 0 24 24" aria-hidden
 <div class="occ-layout">
     <section class="card geo-map-card occ-map-card">
         <div class="geo-map-toolbar">
-            <button type="button" class="occ-note-open" data-occ-note-open aria-label="Show the map note" title="Show the map note" hidden>?</button>
-            <span class="geo-map-message" data-occ-message><?php echo $osmBuildings || $buildings ? 'Buildings are coloured by how full they are. Click one for details.' : 'Load buildings and roads in the Map Manager first, then set up buildings here.'; ?></span><button type="button" class="occ-note-hide" data-occ-note-hide aria-label="Hide the map note" title="Hide" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+            <div class="occ-note" data-occ-note data-state="open">
+            <button type="button" class="occ-note-open" data-occ-note-open aria-label="Show the map note" title="Show the map note">?</button>
+            <div class="occ-note-box"><span class="geo-map-message" data-occ-message><?php echo $osmBuildings || $buildings ? 'Buildings are coloured by how full they are. Click one for details.' : 'Load buildings and roads in the Map Manager first, then set up buildings here.'; ?></span><button type="button" class="occ-note-hide" data-occ-note-hide aria-label="Hide the map note" title="Hide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+            </div>
             <div class="ca-segment occ-view" role="radiogroup" aria-label="Map view">
                 <label><input type="radio" name="occ_view" value="status" checked><span>Capacity</span></label>
                 <label><input type="radio" name="occ_view" value="heat"><span>Heat map</span></label>
@@ -410,21 +412,23 @@ $svg = static fn(string $paths): string => '<svg viewBox="0 0 24 24" aria-hidden
     const esc = (text) => String(text ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
     // The note at the top of the map shows for 5 seconds, then shrinks to a "?" button. "?" shows it again,
     // with a button to hide it, until hidden; a new note shows for 5 seconds again.
-    const noteText = $('[data-occ-message]'), noteOpen = $('[data-occ-note-open]'), noteHide = $('[data-occ-note-hide]');
+    // States (CSS animates between them): open (shown, hides itself), pinned (opened with "?", has an X), collapsed.
+    const note = $('[data-occ-note]'), noteText = $('[data-occ-message]'), noteOpen = $('[data-occ-note-open]'), noteBox = $('.occ-note-box');
     let noteTimer = 0;
-    function showNote(pinned) {
+    function setNote(state) {
         clearTimeout(noteTimer);
-        noteText.hidden = false; noteOpen.hidden = true; noteHide.hidden = !pinned;
-        if (!pinned) noteTimer = setTimeout(hideNote, 5000);
+        note.dataset.state = state;
+        noteBox.inert = state === 'collapsed';
+        noteOpen.inert = state !== 'collapsed';
+        if (state === 'open') noteTimer = setTimeout(() => setNote('collapsed'), 5000);
     }
-    function hideNote() { clearTimeout(noteTimer); noteText.hidden = true; noteHide.hidden = true; noteOpen.hidden = false; }
-    noteOpen.addEventListener('click', () => showNote(true));
-    noteHide.addEventListener('click', hideNote);
-    showNote(false);
+    noteOpen.addEventListener('click', () => setNote('pinned'));
+    $('[data-occ-note-hide]').addEventListener('click', () => { setNote('collapsed'); noteOpen.focus({ preventScroll: true }); });
+    setNote('open');
     const say = (text) => {
         if (noteText.textContent === text) return;
         noteText.textContent = text;
-        if (noteHide.hidden) showNote(false); // already opened with "?": stays open
+        if (note.dataset.state !== 'pinned') setNote('open'); // opened with "?": stays open
     };
     const ago = (iso) => {
         const seconds = Math.max(0, (Date.now() - new Date(iso).getTime()) / 1000);
@@ -924,7 +928,8 @@ $svg = static fn(string $paths): string => '<svg viewBox="0 0 24 24" aria-hidden
         sideToggle.dataset.tip = hidden ? 'Show the list on the right' : 'Hide the list on the right';
         sideToggle.setAttribute('aria-label', sideToggle.dataset.tip);
         try { localStorage.setItem('occ-side-hidden', hidden ? '1' : '0'); } catch (_) { /* storage blocked */ }
-        if (map) map.invalidateSize();
+        // The list's column slides shut (CSS, about 0.35 s): keep the map filling it every frame.
+        if (map) { const until = performance.now() + 420; const follow = () => { map.invalidateSize({ pan: false }); if (performance.now() < until) requestAnimationFrame(follow); }; requestAnimationFrame(follow); }
     }
     sideToggle.addEventListener('click', () => setSideHidden(!layout.classList.contains('is-side-hidden')));
     try { if (localStorage.getItem('occ-side-hidden') === '1') setSideHidden(true); } catch (_) { /* storage blocked */ }
