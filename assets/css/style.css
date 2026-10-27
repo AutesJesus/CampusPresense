@@ -5490,6 +5490,12 @@ input:-webkit-autofill:focus { box-shadow: 0 0 0 1000px var(--surface-soft) inse
 .ca-channel:has(input:checked) { border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); background: color-mix(in srgb, var(--accent) 6%, var(--surface)); }
 .ca-channel.is-fixed { cursor: default; opacity: .85; }
 .ca-channel.is-unavailable { cursor: not-allowed; opacity: .55; }
+/* Greyed out while its service has a problem (or isn't set up); hovering shows what is wrong. */
+.ca-channel[data-issue] { position: relative; }
+.ca-channel.has-issue { border-style: dashed; background: var(--surface-soft); filter: grayscale(1); opacity: .6; }
+.ca-channel[data-issue]::after { position: absolute; bottom: calc(100% + 8px); left: 0; z-index: 30; width: max-content; max-width: 280px; padding: 7px 10px; border-radius: 8px; background: #18171b; box-shadow: 0 10px 28px rgba(0, 0, 0, .3); color: #f1eff3; content: attr(data-issue); font-size: 12px; font-weight: 500; line-height: 1.4; opacity: 0; pointer-events: none; transform: translateY(3px); transition: opacity .12s ease, transform .12s ease; visibility: hidden; }
+.ca-channel[data-issue]:is(:hover, :focus-within)::after { opacity: 1; transform: none; visibility: visible; }
+.ca-channel.has-issue:is(:hover, :focus-within), .ca-channel.is-unavailable:is(:hover, :focus-within) { filter: none; opacity: 1; }
 .ca-status { margin: 4px 0 2px; padding: 10px 12px; border-radius: 12px; background: var(--surface-soft); box-shadow: inset 0 0 0 1px var(--line); }
 .ca-status-title { display: flex; align-items: center; justify-content: space-between; margin: 0 0 6px; color: var(--muted); font-size: 11.5px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; }
 .ca-status-refresh, button.ca-status-refresh { display: grid; width: 28px; height: 28px; min-height: 0; margin: 0; padding: 0; place-items: center; border: 0; border-radius: 8px; background: transparent; box-shadow: none; color: var(--muted); cursor: pointer; }
@@ -7805,6 +7811,7 @@ body.mm-pro .geo-layout:fullscreen { padding: 0; background: var(--surface-soft)
 .occ-strip .occ-base-panel { position: absolute; top: -6px; left: calc(100% + 12px); }
 /* The view switch and the Heat settings button moved into the strip; the heat panel opens beside it. */
 .occ-map-card .geo-map-toolbar { left: 58px; }
+.occ-map-card.is-notes-hidden .geo-map-toolbar { display: none; }
 .occ-map-card .geo-map-toolbar .occ-view { display: none; }
 .occ-map-card .occ-heat-tools { top: 12px; right: auto; left: 58px; z-index: 730; justify-items: start; }
 .occ-heat-tools > [data-occ-heat-toggle] { display: none !important; }
@@ -8014,6 +8021,13 @@ body:not(.is-app) .occ-layout.is-side-hidden, .occ-layout.is-side-hidden { grid-
     .mm-strip-tool:disabled { cursor: default; opacity: .32; }
     .mm-strip-tool.is-save:not(:disabled) { color: var(--ok); }
     .mm-strip-tool.is-save:not(:disabled)::after { position: absolute; top: 5px; right: 5px; width: 7px; height: 7px; border-radius: 50%; background: var(--warn); content: ""; }
+    /* The map's own buttons live in the strip: search and Layers open as flyouts beside it, the rest is hidden. */
+    body.mm-pro .geo-overlay-search { display: none; }
+    body.mm-pro .geo-layout.is-search-open .geo-overlay-search { display: block; }
+    body.mm-pro .geo-overlay-search .geo-panel-toggle { display: none; }
+    body.mm-pro .geo-overlay-tools { right: auto; left: 12px; }
+    body.mm-pro .geo-overlay-tools > .geo-tool, body.mm-pro #layers-toggle { display: none; }
+    body.mm-pro .geo-layers-menu { top: 0; right: auto; left: 0; }
 
     /* Details panel: dense, panel-style tabs; the long help text moves into the hover tips. */
     body.mm-pro .geo-tabs { gap: 0; padding: 0; background: var(--surface-soft); }

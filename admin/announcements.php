@@ -454,9 +454,9 @@ $recentShown = 6;
             <legend>Send by</legend>
             <div class="ca-channels">
                 <label class="ca-channel is-fixed"><input type="checkbox" checked disabled><span><strong>In the app</strong><small>Always</small></span></label>
-                <label class="ca-channel<?php echo $mailReady ? '' : ' is-unavailable'; ?>"><input type="checkbox" name="channels[]" value="email" <?php echo $mailReady && in_array('email', $draftChannels, true) ? 'checked' : ''; ?> <?php echo $mailReady ? '' : 'disabled'; ?>><span><strong>Email <em class="ca-optional">Optional</em></strong><small><?php echo $mailReady ? 'People with email alerts on' : 'Not set up'; ?></small></span></label>
-                <label class="ca-channel<?php echo $smsReady ? '' : ' is-unavailable'; ?>"><input type="checkbox" name="channels[]" value="sms" data-sms-channel <?php echo $smsReady && in_array('sms', $draftChannels, true) ? 'checked' : ''; ?> <?php echo $smsReady ? '' : 'disabled'; ?>><span><strong>Text message (SMS) <em class="ca-optional">Optional · costs load</em></strong><small><?php echo $smsReady ? 'Everyone with a mobile number' : 'Not set up'; ?></small></span></label>
-                <label class="ca-channel<?php echo $pushReady ? '' : ' is-unavailable'; ?>"><input type="checkbox" name="channels[]" value="push" <?php echo $pushReady && in_array('push', $draftChannels, true) ? 'checked' : ''; ?> <?php echo $pushReady ? '' : 'disabled'; ?>><span><strong>Push notification <em class="ca-optional is-default">Default</em></strong><small><?php echo $pushReady ? 'Phones with the Campus Presense app' : 'Not set up'; ?></small></span></label>
+                <label class="ca-channel<?php echo $mailReady ? '' : ' is-unavailable'; ?>" data-channel-label="email"<?php echo $mailReady ? '' : ' data-issue="Not set up: the server\'s private config has no email (SMTP) login yet."'; ?>><input type="checkbox" name="channels[]" value="email" <?php echo $mailReady && in_array('email', $draftChannels, true) ? 'checked' : ''; ?> <?php echo $mailReady ? '' : 'disabled'; ?>><span><strong>Email <em class="ca-optional">Optional</em></strong><small><?php echo $mailReady ? 'People with email alerts on' : 'Not set up'; ?></small></span></label>
+                <label class="ca-channel<?php echo $smsReady ? '' : ' is-unavailable'; ?>" data-channel-label="sms"<?php echo $smsReady ? '' : ' data-issue="Not set up: the server\'s private config has no SMS gateway or Amazon SNS login yet."'; ?>><input type="checkbox" name="channels[]" value="sms" data-sms-channel <?php echo $smsReady && in_array('sms', $draftChannels, true) ? 'checked' : ''; ?> <?php echo $smsReady ? '' : 'disabled'; ?>><span><strong>Text message (SMS) <em class="ca-optional">Optional · costs load</em></strong><small><?php echo $smsReady ? 'Everyone with a mobile number' : 'Not set up'; ?></small></span></label>
+                <label class="ca-channel<?php echo $pushReady ? '' : ' is-unavailable'; ?>" data-channel-label="push"<?php echo $pushReady ? '' : ' data-issue="Not set up: the server\'s private config has no Firebase service account yet."'; ?>><input type="checkbox" name="channels[]" value="push" <?php echo $pushReady && in_array('push', $draftChannels, true) ? 'checked' : ''; ?> <?php echo $pushReady ? '' : 'disabled'; ?>><span><strong>Push notification <em class="ca-optional is-default">Default</em></strong><small><?php echo $pushReady ? 'Phones with the Campus Presense app' : 'Not set up'; ?></small></span></label>
             </div>
         </fieldset>
         <p class="ca-footnote">“On campus now” means the person's latest gate scan is an entry from the last <?php echo (int) ALERT_PRESENCE_HOURS; ?> hours. Everyone in the audience sees the alert in their notifications. Text messages are shortened to fit about two texts, and SMS is ticked automatically for emergencies.</p>
@@ -1160,6 +1160,13 @@ $deliveryIcons = [
         if (!row) return;
         row.dataset.state = state;
         row.querySelector('small').textContent = text;
+        // The matching option above is greyed out while its service has a problem, and says what on hover.
+        // It can still be ticked: the check may be stale, and an offline SMS phone sends its texts when it is back.
+        const option = form.querySelector(`[data-channel-label="${name}"]`);
+        if (!option || option.classList.contains('is-unavailable')) return;
+        const issue = state === 'error' || state === 'offline';
+        option.classList.toggle('has-issue', issue);
+        if (issue) option.dataset.issue = text; else delete option.dataset.issue;
     };
     async function checkStatus() {
         if (!mailReady && !smsReady && !pushReady) return;

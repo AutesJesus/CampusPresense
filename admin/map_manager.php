@@ -312,6 +312,14 @@ try { if (localStorage.getItem('mm-ui') !== 'classic') document.body.classList.a
             <?php endforeach; ?>
         </div>
         <?php endforeach; ?>
+        <!-- The map's own buttons (search, fit, layers, full screen, hide panel); in Compact they leave the map. -->
+        <div class="mm-strip-group" role="group" aria-label="View">
+            <button type="button" class="mm-strip-tool" data-mm-search aria-expanded="false" aria-controls="place-search" data-tip="Search" data-tip-desc="Find a place or address and fly the map there." data-key="/" aria-label="Search for a place"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 5 5"/></svg></button>
+            <button type="button" class="mm-strip-tool" data-mm-for="reset-view" data-tip="Fit view" data-tip-desc="Zooms to show the whole campus and everything on it." aria-label="Fit view"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg></button>
+            <button type="button" class="mm-strip-tool" data-mm-for="layers-toggle" data-tip="Layers" data-tip-desc="Map style (soft, standard, dark, satellite) and what to show on the map." aria-label="Layers"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 9 5-9 5-9-5 9-5Z"/><path d="m3 13 9 5 9-5"/></svg></button>
+            <button type="button" class="mm-strip-tool" data-mm-for="fullscreen-map" data-tip="Full screen" data-tip-desc="Fills the screen with the map and its tools. Press again, or Esc, to leave." aria-label="Full screen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+            <button type="button" class="mm-strip-tool" data-mm-for="panel-toggle" data-tip="Hide panel" data-tip-desc="More room for the map; the panel on the right folds away." aria-label="Hide panel"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16"/></svg></button>
+        </div>
         <div class="mm-strip-group mm-strip-end">
             <button type="button" class="mm-strip-tool" data-mm-for="undo-map-change" data-tip="Undo" data-tip-desc="Undo the last change to the fence, map area or path." aria-label="Undo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg></button>
             <button type="button" class="mm-strip-tool is-save" data-mm-for="save-fence" data-tip="Save campus changes" data-tip-desc="Saves the fence, map area and path. Lights up when there is something to save." aria-label="Save campus changes"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h11l3 3v13H5V4Z"/><path d="M8 4v5h7V4M8 20v-6h8v6"/></svg></button>
@@ -752,16 +760,17 @@ try { if (localStorage.getItem('mm-ui') !== 'classic') document.body.classList.a
         if (!cancelShown) armedTool = null;
         stripTools.forEach((tool) => {
             const target = tool.dataset.mmFor ? $(tool.dataset.mmFor) : null;
-            if (!target) { tool.classList.toggle('is-active', !$(`geo-panel-${tool.dataset.mmTab}`).hidden && !geoLayout.classList.contains('is-panel-hidden')); return; }
+            if (!target) { if (tool.dataset.mmTab) tool.classList.toggle('is-active', !$(`geo-panel-${tool.dataset.mmTab}`).hidden && !geoLayout.classList.contains('is-panel-hidden')); return; }
             tool.disabled = target.disabled;
             const label = target.textContent.trim();
-            tool.classList.toggle('is-active', tool === armedTool || target.getAttribute('aria-pressed') === 'true' || label === 'Done' || label === 'Stop');
+            tool.classList.toggle('is-active', tool === armedTool || target.getAttribute('aria-pressed') === 'true' || target.getAttribute('aria-expanded') === 'true' || label === 'Done' || label === 'Stop');
+            if (target === panelToggle) tool.dataset.tip = tool.ariaLabel = target.getAttribute('aria-pressed') === 'true' ? 'Show panel' : 'Hide panel';
         });
     }
     // Panel buttons change state from many places (drawing, editing, testing, saving), so watch them instead.
     const stripWatch = new MutationObserver(syncStrip);
     [...stripTools.map((tool) => tool.dataset.mmFor && $(tool.dataset.mmFor)), $('cancel-mode'), ...document.querySelectorAll('.geo-tab-panel'), geoLayout].filter(Boolean)
-        .forEach((node) => stripWatch.observe(node, { attributes: true, attributeFilter: ['disabled', 'aria-pressed', 'hidden', 'class'], childList: true, characterData: true, subtree: node.tagName === 'BUTTON' }));
+        .forEach((node) => stripWatch.observe(node, { attributes: true, attributeFilter: ['disabled', 'aria-pressed', 'aria-expanded', 'hidden', 'class'], childList: true, characterData: true, subtree: node.tagName === 'BUTTON' }));
     syncStrip();
 
     // Keyboard shortcuts for strip tools (Compact layout only), like an image editor: one letter, no modifier keys.
@@ -854,12 +863,25 @@ try { if (localStorage.getItem('mm-ui') !== 'classic') document.body.classList.a
     // Layers menu and search results close when clicking elsewhere or pressing Esc.
     const layersMenu = $('layers-menu'), layersToggle = $('layers-toggle');
     const setLayersMenu = (open) => { layersMenu.hidden = !open; layersToggle.setAttribute('aria-expanded', String(open)); };
-    layersToggle.addEventListener('click', () => setLayersMenu(layersMenu.hidden));
+    // Compact: search is a flyout from the strip (in Classic it stays on the map, and this class does nothing).
+    const searchTool = document.querySelector('[data-mm-search]');
+    function setSearchOpen(open) {
+        geoLayout.classList.toggle('is-search-open', open);
+        searchTool.setAttribute('aria-expanded', String(open));
+        searchTool.classList.toggle('is-active', open);
+        if (open) { setLayersMenu(false); $('place-query').focus(); } else $('place-results').hidden = true;
+    }
+    searchTool.addEventListener('click', () => setSearchOpen(!geoLayout.classList.contains('is-search-open')));
+    layersToggle.addEventListener('click', () => { if (layersMenu.hidden) setSearchOpen(false); setLayersMenu(layersMenu.hidden); });
     document.addEventListener('click', (event) => {
-        if (!event.target.closest('.geo-layers')) setLayersMenu(false);
-        if (!event.target.closest('.geo-overlay-search')) $('place-results').hidden = true;
+        // The strip's Layers and Search buttons open these, so a click on them isn't "elsewhere".
+        if (!event.target.closest('.geo-layers, [data-mm-for="layers-toggle"]')) setLayersMenu(false);
+        if (!event.target.closest('.geo-overlay-search, [data-mm-search]')) {
+            $('place-results').hidden = true;
+            if (!$('place-query').value.trim()) setSearchOpen(false);
+        }
     });
-    document.addEventListener('keydown', (event) => { if (event.key === 'Escape') { setLayersMenu(false); $('place-results').hidden = true; } });
+    document.addEventListener('keydown', (event) => { if (event.key === 'Escape') { setLayersMenu(false); setSearchOpen(false); } });
 
     // ---------- shared state (the emergency controls below work even if the map library fails to load) ----------
     const safetyConfig = <?php echo json_encode(safety_client_config(), $jsonFlags); ?>;

@@ -228,6 +228,7 @@ $svg = static fn(string $paths): string => '<svg viewBox="0 0 24 24" aria-hidden
             </div>
             <button type="button" class="occ-strip-tool" data-occ-fullscreen aria-pressed="false" data-tip="Full screen" data-tip-desc="Fill the screen with the map. Press again, or Esc, to leave." aria-label="Full screen"><svg viewBox="0 0 24 24" aria-hidden="true"><path data-fs-icon d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
             <button type="button" class="occ-strip-tool" data-occ-side-toggle aria-pressed="false" data-tip="Hide the list on the right" data-tip-desc="More room for the map; the Buildings, Roll call and Readers list folds away." aria-label="Hide the list on the right"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16"/></svg></button>
+            <button type="button" class="occ-strip-tool" data-occ-note-toggle aria-pressed="false" data-tip="Hide map notes" data-tip-desc="Hide the note at the top of the map, like what the colours mean." aria-label="Hide map notes"><?php echo $svg('<path d="M4 5h16v11H9l-5 4V5Z"/><path d="M8 9.5h8M8 12.5h5"/>'); ?></button>
             </div>
             <!-- The page's actions (Simulate and Set up press the hidden header toggles), so they work in full screen too. -->
             <div class="occ-strip-group" role="group" aria-label="Actions">
@@ -909,6 +910,17 @@ $svg = static fn(string $paths): string => '<svg viewBox="0 0 24 24" aria-hidden
     }
     sideToggle.addEventListener('click', () => setSideHidden(!layout.classList.contains('is-side-hidden')));
     try { if (localStorage.getItem('occ-side-hidden') === '1') setSideHidden(true); } catch (_) { /* storage blocked */ }
+    // Hide the note at the top of the map.
+    const noteToggle = $('[data-occ-note-toggle]');
+    function setNotesHidden(hidden) {
+        document.querySelector('.occ-map-card').classList.toggle('is-notes-hidden', hidden);
+        noteToggle.setAttribute('aria-pressed', String(hidden));
+        noteToggle.dataset.tip = hidden ? 'Show map notes' : 'Hide map notes';
+        noteToggle.setAttribute('aria-label', noteToggle.dataset.tip);
+        try { localStorage.setItem('occ-notes-hidden', hidden ? '1' : '0'); } catch (_) { /* storage blocked */ }
+    }
+    noteToggle.addEventListener('click', () => setNotesHidden(noteToggle.getAttribute('aria-pressed') !== 'true'));
+    try { if (localStorage.getItem('occ-notes-hidden') === '1') setNotesHidden(true); } catch (_) { /* storage blocked */ }
     // Strip: the view buttons and Heat settings (its panel opens beside the strip).
     document.querySelectorAll('[data-occ-view-btn]').forEach((button) => button.addEventListener('click', () => setView(button.dataset.occViewBtn)));
     $('[data-occ-strip-heat]').addEventListener('click', () => showHeatPanel(heatPanel.hidden));
