@@ -121,7 +121,9 @@ function sus_summary(mysqli $conn, string $from, string $to): array
         $values = array_map(static fn($row) => (int) substr((string) $row['answers'], $number - 1, 1), $rows);
         $items[] = ['number' => $number, 'text' => $text, 'positive' => (bool) ($number % 2), 'mean' => $values ? array_sum($values) / count($values) : null];
     }
-    return ['responses' => $count, 'mean' => $mean, 'median' => analytics_percentile($scores, 50), 'sd' => $sd,
+    $histogram = array_fill(0, 10, 0); // 0–9.9, 10–19.9 … 90–100
+    foreach ($scores as $score) $histogram[min(9, (int) floor($score / 10))]++;
+    return ['histogram' => $histogram, 'responses' => $count, 'mean' => $mean, 'median' => analytics_percentile($scores, 50), 'sd' => $sd,
         'aboveAverage' => count(array_filter($scores, static fn($score) => $score >= 68)), 'bands' => $bands, 'groups' => $groupRows, 'items' => $items];
 }
 

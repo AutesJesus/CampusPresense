@@ -5220,7 +5220,7 @@ body.page-enter .landing > :nth-child(3) { animation-delay: .16s; }
 .an-card .an-note { margin: 0; }
 .an-chart { display: block; width: 100%; height: auto; overflow: visible; }
 .an-chart .an-gridline { stroke: var(--line); stroke-width: 1; }
-.an-axis { fill: var(--muted); font-size: 11px; }
+.an-axis { fill: var(--muted); font-size: 12px; }
 .an-bar rect:first-child { fill: var(--accent); transition: fill .15s ease; }
 .an-bar:hover rect:first-child { fill: color-mix(in srgb, var(--accent) 75%, #000); }
 .an-bar .an-hit { fill: transparent; }
@@ -5296,8 +5296,8 @@ body.page-enter .landing > :nth-child(3) { animation-delay: .16s; }
     .an-heat-cell, .an-legend i, .an-bar rect, .an-funnel-bar i, .an-bars-track i, .an-meter i { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
 }
 /* Analytics chart labels stay readable when a chart is drawn smaller (half-width cards, phones). */
-.an-grid > .an-card:not(.an-span-2) .an-axis { font-size: 19px; }
-@media (max-width: 860px) { .an-axis, .an-grid > .an-card:not(.an-span-2) .an-axis { font-size: 22px; } }
+/* Every analytics card is full width now: one axis size (the charts are drawn 1100 wide, about their size on screen). */
+@media (max-width: 860px) { .an-axis { font-size: 30px; } }
 
 /* Scroll boxes contain their screen-reader-only labels (otherwise those 1px labels sit outside the box's clipping
    and widen the whole page on phones, e.g. the users and security tables). */
@@ -8411,6 +8411,35 @@ body.mm-pro .geo-layout:fullscreen { padding: 0; background: var(--surface-soft)
 .sus-prompt-icon { display: grid; width: 38px; height: 38px; flex: none; place-items: center; border-radius: 11px; background: var(--ok); color: #fff; }
 .sus-prompt-icon svg { width: 19px; height: 19px; fill: currentColor; }
 .sus-prompt-go { color: var(--muted); font-size: 24px; line-height: 1; }
+
+/* Analytics charts: one card per row, full width; series colours from the validated reference palette (blue, orange,
+   magenta), stepped for dark mode; a gray for "not given". */
+.an-grid { grid-template-columns: minmax(0, 1fr); }
+.an-section .an-card { --s1: #2a78d6; --s2: #eb6834; --s5: #e87ba4; --sm: #a3a29c; }
+body[data-theme="dark"] .an-section .an-card { --s1: #3987e5; --s2: #d95926; --s5: #d55181; --sm: #6b6a64; }
+.an-series.is-s1, .an-legend-keys i.is-s1, .an-share-bar i.is-s1 { fill: var(--s1); background: var(--s1); }
+.an-series.is-s2, .an-legend-keys i.is-s2, .an-share-bar i.is-s2 { fill: var(--s2); background: var(--s2); }
+.an-legend-keys i.is-s5, .an-share-bar i.is-s5 { background: var(--s5); }
+.an-legend-keys i.is-muted, .an-share-bar i.is-muted { background: var(--sm); }
+.an-legend-keys { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 0 0 8px; padding: 0; color: var(--muted); font-size: 12.5px; font-weight: 600; list-style: none; }
+.an-legend-keys li { display: inline-flex; align-items: center; gap: 7px; }
+.an-legend-keys i { width: 10px; height: 10px; border-radius: 3px; }
+.an-pair .an-hit, .an-col .an-hit, .an-chart .an-dot .an-hit { fill: transparent; stroke: none; }
+.an-pair:hover .an-series { filter: brightness(.88); }
+.an-col path { fill: color-mix(in srgb, var(--accent) 55%, var(--surface)); transition: fill .15s ease; }
+.an-col.is-highlight path { fill: var(--accent); }
+.an-col:hover path { fill: color-mix(in srgb, var(--accent) 80%, #000); }
+.an-chart-trend .an-line { stroke: var(--s1); stroke-width: 2; }
+.an-chart-trend .an-dot circle:first-child { fill: var(--s1); stroke: var(--surface); stroke-width: 2; }
+.an-chart-trend .an-dot:hover circle:first-child { r: 6; }
+.an-share { display: grid; gap: 10px; }
+.an-share-row { display: grid; grid-template-columns: 150px minmax(0, 1fr); align-items: center; gap: 12px; }
+.an-share-label { display: grid; font-size: 13px; font-weight: 600; }
+.an-share-label small { color: var(--muted); font-size: 11.5px; font-weight: 500; }
+.an-share-bar { display: flex; gap: 2px; height: 28px; overflow: hidden; border-radius: 6px; background: var(--surface-soft); }
+.an-share-bar i { display: grid; min-width: 4px; place-items: center; }
+.an-share-bar b { color: #fff; font-size: 11.5px; font-weight: 700; }
+@media print { .an-series, .an-col path, .an-share-bar i, .an-legend-keys i { print-color-adjust: exact; -webkit-print-color-adjust: exact; } }
 
 /* ---------- Anti-flash guard: keep at the very end of the file ---------- */
 :root { --cp-icon: auto; }

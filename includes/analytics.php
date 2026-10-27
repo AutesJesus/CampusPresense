@@ -162,7 +162,7 @@ function analytics_timeline(mysqli $conn, array $range): array
     if ($range['weekly']) $cursor = $cursor->modify('-' . ((int) $cursor->format('N') - 1) . ' days');
     $end = new DateTimeImmutable($range['toDate']);
     while ($cursor <= $end) {
-        $series[$cursor->format('Y-m-d')] = ['date' => $cursor->format('Y-m-d'), 'people' => 0, 'taps' => 0, 'entries' => 0, 'exits' => 0, 'signups' => 0, 'portal' => 0];
+        $series[$cursor->format('Y-m-d')] = ['date' => $cursor->format('Y-m-d'), 'people' => 0, 'taps' => 0, 'recognized' => 0, 'entries' => 0, 'exits' => 0, 'signups' => 0, 'portal' => 0, 'scanMs' => null];
         $cursor = $cursor->modify($range['weekly'] ? '+7 days' : '+1 day');
     }
     $merge = static function (array $rows) use (&$series): void {
@@ -172,11 +172,16 @@ function analytics_timeline(mysqli $conn, array $range): array
         }
     };
     $merge(analytics_rows($conn, 'SELECT ' . $bucket('scanned_at') . " AS bucket, COUNT(*) AS taps,
-            COUNT(DISTINCT CASE WHEN result = 'recognized' THEN user_id END) AS people,
+            COUNT(DISTINCT CASE WHEN result = 'recognized' THEN user_id END) AS people, COALESCE(SUM(result = 'recognized'), 0) AS recognized,
             COALESCE(SUM(result = 'recognized' AND direction = 'entry'), 0) AS entries, COALESCE(SUM(result = 'recognized' AND direction = 'exit'), 0) AS exits
         FROM rfid_scans WHERE source = 'card' AND scanned_at >= ? AND scanned_at < ? GROUP BY bucket", 'ss', [$from, $to]));
     $merge(analytics_rows($conn, 'SELECT ' . $bucket('created_at') . ' AS bucket, COUNT(*) AS signups FROM users WHERE deleted_at IS NULL AND created_at >= ? AND created_at < ? GROUP BY bucket', 'ss', [$from, $to]));
     $merge(analytics_rows($conn, 'SELECT ' . $bucket('created_at') . ' AS bucket, COUNT(DISTINCT user_id) AS portal FROM usage_events WHERE user_id IS NOT NULL AND created_at >= ? AND created_at < ? GROUP BY bucket', 'ss', [$from, $to]));
+    // Typical (median) time to save a tap, per day or week: the scan speed trend.
+    $saveTimes = [];
+    foreach (analytics_rows($conn, 'SELECT ' . $bucket('scanned_at') . " AS bucket, processing_duration_ms AS ms FROM rfid_scans
+        WHERE source = 'card' AND processing_duration_ms IS NOT NULL AND scanned_at >= ? AND scanned_at < ?", 'ss', [$from, $to]) as $row) $saveTimes[$row['bucket']][] = (float) $row['ms'];
+    foreach ($saveTimes as $bucketKey => $times) if (isset($series[$bucketKey])) $series[$bucketKey]['scanMs'] = analytics_percentile($times, 50);
     return array_values($series);
 }
 
@@ -244,6 +249,7 @@ function analytics_visits(mysqli $conn, string $from, string $to): array
         'byDepartment' => analytics_group_stays($stays, 'department'),
         'byYear' => analytics_group_stays($stays, 'year'),
         'bySex' => analytics_group_stays($stays, 'sex'),
+        'stayBuckets' => analytics_stay_buckets($seconds),
     ];
 }
 
@@ -288,6 +294,16 @@ function analytics_people(mysqli $conn, string $from, string $to, bool $withNeed
 function analytics_small(int $count): string
 {
     return $count > 0 && $count < ANALYTICS_MIN_GROUP ? 'fewer than ' . ANALYTICS_MIN_GROUP : number_format($count);
+}
+
+/** Completed visits by length, for the "How long people stay" chart. */
+const ANALYTICS_STAY_BUCKETS = [['Under 30 min', 1800], ['30 min–1 h', 3600], ['1–2 h', 7200], ['2–4 h', 14400], ['4–6 h', 21600], ['6–8 h', 28800], ['8 h or more', PHP_INT_MAX]];
+
+function analytics_stay_buckets(array $seconds): array
+{
+    $counts = array_fill(0, count(ANALYTICS_STAY_BUCKETS), 0);
+    foreach ($seconds as $value) foreach (ANALYTICS_STAY_BUCKETS as $index => [, $limit]) if ($value < $limit) { $counts[$index]++; break; }
+    return array_map(static fn($bucket, $count) => ['label' => $bucket[0], 'count' => $count], ANALYTICS_STAY_BUCKETS, $counts);
 }
 
 function analytics_year_label(int $year): string
@@ -552,6 +568,11 @@ function analytics_csv_rows(array $range, array $report): array
     $add('Visits', 'Entries without a matching exit', 'count', $v['missingExits']);
     $add('Visits', 'Average stay', 'minutes', $v['avgStay'] !== null ? round($v['avgStay'] / 60, 1) : null);
     $add('Visits', 'Median stay', 'minutes', $v['medianStay'] !== null ? round($v['medianStay'] / 60, 1) : null);
+    foreach ($v['stayBuckets'] as $bucket) $add('Visit length', $bucket['label'], 'visits', $bucket['count']);
+    foreach ($report['timeline'] as $point) {
+        if ($point['taps']) $add($range['weekly'] ? 'Weekly scan quality' : 'Daily scan quality', $point['date'], 'recognized %', round($point['recognized'] / $point['taps'] * 100, 1));
+        if ($point['scanMs'] !== null) $add($range['weekly'] ? 'Weekly scan quality' : 'Daily scan quality', $point['date'], 'median save ms', round($point['scanMs'], 1));
+    }
     foreach (['byDepartment' => 'Stay by department', 'byYear' => 'Stay by year level', 'bySex' => 'Stay by sex'] as $key => $section) {
         foreach ($v[$key]['rows'] as $group) {
             $add($section, $group['name'], 'people', $group['people']);
