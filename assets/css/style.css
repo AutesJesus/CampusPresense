@@ -7734,11 +7734,21 @@ button.emergency-banner-link { border: 0; box-shadow: none; cursor: pointer; }
 .occ-dot { display: inline-block; width: 9px; height: 9px; flex: 0 0 9px; margin-right: 6px; border-radius: 50%; background: var(--c); vertical-align: 1px; }
 .occ-dot.is-ring { box-sizing: border-box; border: 2.5px solid var(--c); background: transparent; }
 .occ-legend i.is-ring { box-sizing: border-box; border: 2.5px solid var(--c); background: transparent; }
-.occ-who { flex: none; }
-/* On the map, under the Heat settings button (the toolbar's left side holds the Campus and Layers buttons). */
-.occ-map-card .geo-map-toolbar .occ-who { position: absolute; top: 90px; right: 0; box-shadow: 0 6px 18px rgba(20, 18, 24, .16); }
-.occ-who[hidden] { display: none; }
-.occ-who label span { font-size: 12.5px; }
+/* Heat settings > Show people: checkmarks for who the heat maps count. */
+.occ-show { display: grid; gap: 6px; min-width: 0; margin: 0 0 4px; padding: 0 0 12px; border: 0; border-bottom: 1px solid var(--line); }
+.occ-show legend { display: block; margin-bottom: 4px; padding: 0; font-size: 12.5px; font-weight: 700; }
+.occ-show legend small { display: block; margin-top: 2px; color: var(--accent); font-size: 11.5px; font-weight: 600; line-height: 1.35; }
+.occ-show-label { color: var(--muted); font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
+.occ-show-row { display: flex; flex-wrap: wrap; gap: 5px; }
+.occ-show-check { display: inline-flex; align-items: center; gap: 0; margin: 0; padding: 4px 9px; border: 1px solid var(--line); border-radius: 999px; cursor: pointer; font-size: 12px; font-weight: 600; transition: border-color .15s, background-color .15s, opacity .15s; }
+.occ-show-check input { width: 13px; height: 13px; min-height: 0; margin: 0 6px 0 0; accent-color: var(--accent); }
+.occ-show-check:has(input:checked) { border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); background: color-mix(in srgb, var(--accent) 6%, var(--surface)); }
+.occ-show-check:not(:has(input:checked)) { color: var(--muted); }
+.occ-show-check:not(:has(input:checked)) .occ-dot { opacity: .35; }
+.occ-show-quick { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+.occ-show-quick .btn-sm { min-height: 28px; padding: 3px 10px; font-size: 12px; }
+.occ-filtered-dot { width: 8px; height: 8px; margin-left: 2px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 2px var(--surface); }
+.occ-filtered-dot[hidden] { display: none; }
 .occ-need { display: inline-flex; align-items: center; margin-left: 6px; padding: 0 7px; border-radius: 999px; background: color-mix(in srgb, var(--c) 14%, transparent); color: var(--c); font-size: 10.5px; font-style: normal; font-weight: 700; line-height: 1.75; vertical-align: 1px; white-space: nowrap; }
 body[data-theme="dark"] .occ-need { background: color-mix(in srgb, var(--c) 24%, transparent); color: color-mix(in srgb, var(--c) 55%, #fff); }
 .occ-building.is-grounds { border-style: dashed; border-left-style: solid; }

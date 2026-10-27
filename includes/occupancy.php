@@ -155,7 +155,7 @@ function occupancy_snapshot(mysqli $conn, array $buildings, ?int $at = null, boo
         $knownBuildings = array_flip(array_column($buildings, 'id'));
         $grid = presence_grid($conn);
         $profiles = accessibility_for_users($conn, array_column($users, 'id'));
-        $mix = []; // per area square: [male, female, other / not given, needs assistance]
+        $mix = []; // per area square: how many people of each kind, "sex|needs" => count (e.g. "female|pwd,pregnant"); counts only
         foreach ($users as $user) {
             $profile = $profiles[(int) $user['id']] ?? ['sex' => null, 'needs' => [], 'pwd' => []];
             $needs = $withNeeds ? array_values(array_diff($profile['needs'], ['prefer_not'])) : [];
@@ -168,9 +168,9 @@ function occupancy_snapshot(mysqli $conn, array $buildings, ?int $at = null, boo
             if ($user['fresh_area'] && $user['presence_cell'] && ($centre = presence_cell_centre($grid, $user['presence_cell']))) {
                 $key = implode(',', $centre);
                 $cells[$key] = ($cells[$key] ?? 0) + 1;
-                $mix[$key] ??= [0, 0, 0, 0];
-                $mix[$key][$profile['sex'] === 'male' ? 0 : ($profile['sex'] === 'female' ? 1 : 2)]++;
-                if ($needs) $mix[$key][3]++;
+                // The heat map's "Show" checkmarks filter these by sex and kind of assistance.
+                $kind = (in_array($profile['sex'], ['male', 'female'], true) ? $profile['sex'] : 'other') . '|' . implode(',', $needs);
+                $mix[$key][$kind] = ($mix[$key][$kind] ?? 0) + 1;
             }
             $people[] = [
                 'id' => (int) $user['id'],
@@ -189,8 +189,8 @@ function occupancy_snapshot(mysqli $conn, array $buildings, ?int $at = null, boo
         }
         foreach ($cells as $key => $count) {
             [$lat, $lng] = array_map('floatval', explode(',', $key));
-            // [lat, lng, people, [male, female, other, needing assistance]]: counts only, never who.
-            $areaCells[] = [$lat, $lng, $count, $mix[$key]];
+            // [lat, lng, people, {"sex|needs": count}]: counts only, never who.
+            $areaCells[] = [$lat, $lng, $count, $mix[$key] ?? []];
         }
         usort($people, static fn($a, $b) => strcmp($b['seenAt'], $a['seenAt']));
     }

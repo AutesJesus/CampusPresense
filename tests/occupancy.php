@@ -9,7 +9,7 @@ if (PHP_SAPI !== 'cli') {
 
 $scenarios = ['gate_entry_on_grounds', 'building_entry_inside', 'building_exit_back_to_grounds', 'gate_exit_leaves_campus', 'old_scans_ignored', 'over_capacity',
     'drrm_can_view', 'security_cannot_view', 'save_building', 'reader_used_once', 'setup_needs_map_permission', 'live_data', 'roll_call_export', 'off_campus_count', 'dashboard_outside_counts',
-    'sex_and_needs_in_snapshot', 'needs_only_for_safety_staff', 'export_has_sex_and_needs', 'page_has_people_window'];
+    'sex_and_needs_in_snapshot', 'needs_only_for_safety_staff', 'export_has_sex_and_needs', 'page_has_people_window', 'area_counts_by_kind'];
 $scenario = $argv[1] ?? null;
 
 if ($scenario === null) {
@@ -138,12 +138,28 @@ switch ($scenario) {
         $testCheck = static fn(string $html) => [str_contains($html, 'Sex,Where') && str_contains($html, 'Needs assistance') && str_contains($html, 'Female') && str_contains($html, 'PWD: Deaf or hard of hearing'),
             'the roll call CSV has sex and, for safety staff, who needs assistance'];
         break;
+    case 'area_counts_by_kind':
+        // Three phones in the same ~25 m square: the square says how many of each kind (for the Show checkmarks),
+        // never who; without safety-staff access the needs part stays empty.
+        $conn->query("INSERT INTO campus_geofences (id, boundary_geojson) VALUES (1, '{\"type\":\"Polygon\",\"coordinates\":[[[124.6040,11.0090],[124.6070,11.0090],[124.6070,11.0120],[124.6040,11.0120],[124.6040,11.0090]]]}') ON DUPLICATE KEY UPDATE boundary_geojson = VALUES(boundary_geojson)");
+        foreach ([['a', 'female', ['pwd'], ['visual']], ['b', 'female', ['pwd'], ['deaf']], ['c', 'male', [], []]] as [$suffix, $sex, $needs, $types]) {
+            $id = $makeUser($suffix);
+            $profile($id, $sex, $needs, $types);
+            $scan($id, 'Main Gate', 'entry', 5);
+            $conn->query("UPDATE users SET presence_cell = '2:3', presence_area_at = NOW() WHERE id = {$id}");
+        }
+        $withNeeds = occupancy_snapshot($conn, occupancy_buildings($conn), null, true)['areaCells'];
+        $without = occupancy_snapshot($conn, occupancy_buildings($conn))['areaCells'];
+        $testCheck = static fn() => [count($withNeeds) === 1 && $withNeeds[0][2] === 3 && $withNeeds[0][3] == ['female|pwd' => 2, 'male|' => 1]
+            && $without[0][3] == ['female|' => 2, 'male|' => 1] && !str_contains(json_encode($withNeeds), 'visual'),
+            'an area square counts people by kind (sex and assistance), never names or disability details; got ' . json_encode([$withNeeds, $without])];
+        break;
     case 'page_has_people_window':
         $makeBuilding('Hall', ['Hall Door'], 30);
         $staff('drrm');
         $page = 'admin/occupancy.php';
-        $testCheck = static fn(string $html) => [str_contains($html, 'data-occ-group') && str_contains($html, 'name="occ_who" value="assist"') && str_contains($html, 'data-mix="female"') && str_contains($html, 'occ-mix-legend'),
-            'the page has the People window, the Show filter (with Needs assistance for safety staff), the People mix and the dot legend'];
+        $testCheck = static fn(string $html) => [str_contains($html, 'data-occ-group') && str_contains($html, 'data-show-sex="female"') && str_contains($html, 'data-show-need="pwd"') && str_contains($html, 'data-mix="female"') && str_contains($html, 'occ-mix-legend'),
+            'the page has the People window, the Show people checkmarks (assistance ones for safety staff), the People mix and the dot legend'];
         break;
     case 'dashboard_outside_counts':
         $before = campus_presence_counts($conn);
