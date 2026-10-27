@@ -173,14 +173,18 @@ switch ($scenario) {
         $ids = [$makeUser('a'), $makeUser('b'), $makeUser('c'), $makeUser('d')];
         $conn->query("INSERT INTO campus_announcements (title, message, alert_type, app_count, recipient_count, sent_count, failed_count, created_at) VALUES ('Zz drill', 'Test', 'emergency', 4, 4, 3, 1, '2001-03-07 10:00:00')");
         $announcement = (int) $conn->insert_id;
+        // a and b saw it after 2 and 6 minutes; a also clicked it after 10 minutes; c pressed "Mark all as read" only.
+        $times = [["'2001-03-07 10:02:00'", "'2001-03-07 10:10:00'"], ["'2001-03-07 10:06:00'", 'NULL'], ['NULL', 'NULL'], ['NULL', 'NULL']];
         foreach ($ids as $i => $id) {
-            $read = $i < 2 ? "'2001-03-07 10:0" . ($i * 4 + 2) . ":00'" : 'NULL'; // read after 2 and 6 minutes
-            $conn->query("INSERT INTO user_notifications (user_id, category, title, announcement_id, created_at, read_at) VALUES ({$id}, 'announcement', 'Zz', {$announcement}, '2001-03-07 10:00:00', {$read})");
+            [$seen, $opened] = $times[$i];
+            $read = $i === 2 ? "'2001-03-07 11:00:00'" : $opened;
+            $conn->query("INSERT INTO user_notifications (user_id, category, title, announcement_id, created_at, read_at, seen_at, opened_at) VALUES ({$id}, 'announcement', 'Zz', {$announcement}, '2001-03-07 10:00:00', {$read}, {$seen}, {$opened})");
         }
         $alerts = analytics_alerts($conn, $from, $to);
         $type = $alerts['types'][0] ?? [];
-        $testCheck = static fn() => [($type['alert_type'] ?? '') === 'emergency' && $type['delivered'] === 4 && $type['read'] === 2 && $type['sent'] === 3 && $type['failed'] === 1
-            && (int) $alerts['medianReadSeconds'] === 240, 'alerts show in-app reads (2 of 4, median 4 minutes) and email delivery'];
+        $testCheck = static fn() => [($type['alert_type'] ?? '') === 'emergency' && $type['delivered'] === 4 && $type['seen'] === 2 && $type['opened'] === 1 && $type['sent'] === 3 && $type['failed'] === 1
+            && (int) $alerts['medianSeenSeconds'] === 240 && (int) $alerts['medianOpenSeconds'] === 600,
+            'alerts show how many were seen (2 of 4, median 4 minutes) and opened (1, after 10 minutes); "mark all as read" counts as neither'];
         break;
     case 'feature_counts':
         $a = $makeUser('a'); $b = $makeUser('b');

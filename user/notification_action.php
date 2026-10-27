@@ -19,7 +19,8 @@ if ($returnTo === 'notifications.php' && in_array($filter, ['unread', 'announcem
 
 $statements = [
     'mark_all_read' => ['UPDATE user_notifications SET read_at = CURRENT_TIMESTAMP WHERE user_id = ? AND read_at IS NULL', false],
-    'mark_read' => ['UPDATE user_notifications SET read_at = COALESCE(read_at, CURRENT_TIMESTAMP) WHERE user_id = ? AND id = ?', true],
+    // Clicking one notification (page or bell) opens it: that is "opened" for Analytics (and "seen", if not already).
+    'mark_read' => ['UPDATE user_notifications SET read_at = COALESCE(read_at, CURRENT_TIMESTAMP), opened_at = COALESCE(opened_at, CURRENT_TIMESTAMP), seen_at = COALESCE(seen_at, CURRENT_TIMESTAMP) WHERE user_id = ? AND id = ?', true],
     'mark_unread' => ['UPDATE user_notifications SET read_at = NULL WHERE user_id = ? AND id = ?', true],
     'delete' => ['DELETE FROM user_notifications WHERE user_id = ? AND id = ?', true],
     'clear_all' => ['DELETE FROM user_notifications WHERE user_id = ?', false],

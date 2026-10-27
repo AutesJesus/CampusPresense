@@ -436,6 +436,11 @@ try {
         INDEX idx_user_notifications_unread (user_id, read_at),
         CONSTRAINT fk_user_notifications_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
     ) ENGINE=InnoDB");
+    // Alert timing for Analytics: seen_at = first shown in the notification list or bell, opened_at = first clicked.
+    // "Mark all as read" sets neither, so it never counts as having seen or opened anything.
+    $notificationColumns = [];
+    foreach ($conn->query('SHOW COLUMNS FROM user_notifications')->fetch_all(MYSQLI_ASSOC) as $column) $notificationColumns[$column['Field']] = true;
+    if (!isset($notificationColumns['seen_at'])) $conn->query('ALTER TABLE user_notifications ADD COLUMN seen_at DATETIME NULL, ADD COLUMN opened_at DATETIME NULL');
 
     $conn->query("CREATE TABLE IF NOT EXISTS campus_geofences (
         id TINYINT UNSIGNED NOT NULL PRIMARY KEY,

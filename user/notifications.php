@@ -23,6 +23,7 @@ if ($filter === 'unread') {
     $values[] = $filter;
 }
 $items = run_query($conn, "SELECT id, category, tone, title, body, link, read_at, created_at FROM user_notifications WHERE {$where} ORDER BY created_at DESC, id DESC LIMIT 100", $types, $values)->fetch_all(MYSQLI_ASSOC);
+notifications_mark_seen($conn, $userId, array_column($items, 'id')); // shown on this page: "seen" for Analytics
 
 // Group under friendly day headings.
 $groups = [];

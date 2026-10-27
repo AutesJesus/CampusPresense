@@ -266,12 +266,13 @@ function analytics_people(mysqli $conn, string $from, string $to, bool $withNeed
         AND s.scanned_at >= '{$fromSql}' AND s.scanned_at < '{$toSql}')", $withNeeds);
     $groups = [];
     $add = static function (string $key, string $label, array $row) use (&$groups): void {
-        $groups[$key] ??= ['label' => $label, 'people' => [], 'delivered' => 0, 'read' => 0, 'seconds' => []];
+        $groups[$key] ??= ['label' => $label, 'people' => [], 'delivered' => 0, 'seen' => 0, 'opened' => 0, 'seconds' => []];
         $groups[$key]['people'][$row['user_id']] = true;
         $groups[$key]['delivered']++;
-        if ($row['seconds'] !== null) { $groups[$key]['read']++; $groups[$key]['seconds'][] = max(0, (int) $row['seconds']); }
+        if ($row['seconds'] !== null) { $groups[$key]['seen']++; $groups[$key]['seconds'][] = max(0, (int) $row['seconds']); }
+        if ($row['opened']) $groups[$key]['opened']++;
     };
-    foreach (analytics_rows($conn, "SELECT n.user_id, u.sex, TIMESTAMPDIFF(SECOND, n.created_at, n.read_at) AS seconds,
+    foreach (analytics_rows($conn, "SELECT n.user_id, u.sex, TIMESTAMPDIFF(SECOND, n.created_at, n.seen_at) AS seconds, n.opened_at IS NOT NULL AS opened,
             EXISTS (SELECT 1 FROM user_accessibility ua WHERE ua.user_id = u.id AND ua.kind = 'need' AND ua.code <> 'prefer_not') AS needs
         FROM user_notifications n INNER JOIN campus_announcements a ON a.id = n.announcement_id INNER JOIN users u ON u.id = n.user_id
         WHERE a.created_at >= ? AND a.created_at < ?", 'ss', [$from, $to]) as $row) {
@@ -284,8 +285,8 @@ function analytics_people(mysqli $conn, string $from, string $to, bool $withNeed
     foreach ($order as $key) {
         if (!isset($groups[$key])) continue;
         $group = $groups[$key];
-        $reading[] = ['key' => $key, 'label' => $group['label'], 'people' => count($group['people']), 'delivered' => $group['delivered'], 'read' => $group['read'],
-            'medianReadSeconds' => analytics_percentile($group['seconds'], 50), 'small' => count($group['people']) < ANALYTICS_MIN_GROUP];
+        $reading[] = ['key' => $key, 'label' => $group['label'], 'people' => count($group['people']), 'delivered' => $group['delivered'], 'seen' => $group['seen'], 'opened' => $group['opened'],
+            'medianSeenSeconds' => analytics_percentile($group['seconds'], 50), 'small' => count($group['people']) < ANALYTICS_MIN_GROUP];
     }
     return ['accounts' => $accounts, 'visitors' => $visitors, 'reading' => $reading, 'withNeeds' => $withNeeds];
 }
@@ -423,7 +424,10 @@ function analytics_offline_scans(mysqli $conn, string $from, string $to): array
     ];
 }
 
-/** Alerts by type with delivery and read rates, emergencies and safety reports. */
+/**
+ * Alerts by type with delivery, how many were seen (shown in the notification list or bell) and opened (clicked), and how
+ * fast; emergencies and safety reports. "Mark all as read" counts as neither.
+ */
 function analytics_alerts(mysqli $conn, string $from, string $to): array
 {
     $types = [];
@@ -432,20 +436,23 @@ function analytics_alerts(mysqli $conn, string $from, string $to): array
             COALESCE(SUM(sms_count), 0) AS texts, COALESCE(SUM(sms_sent), 0) AS textsSent, COALESCE(SUM(sms_failed), 0) AS textsFailed
         FROM campus_announcements WHERE created_at >= ? AND created_at < ? GROUP BY alert_type', 'ss', [$from, $to]) as $row) {
         $type = (string) $row['alert_type'];
-        $types[$type] = ['alert_type' => $type, 'label' => ALERT_TYPES[$type]['label'] ?? ucfirst($type), 'read' => 0, 'delivered' => 0]
+        $types[$type] = ['alert_type' => $type, 'label' => ALERT_TYPES[$type]['label'] ?? ucfirst($type), 'seen' => 0, 'opened' => 0, 'delivered' => 0]
             + array_map('intval', array_diff_key($row, ['alert_type' => true]));
     }
-    $readSeconds = [];
-    foreach (analytics_rows($conn, 'SELECT a.alert_type, COUNT(*) AS delivered, COALESCE(SUM(n.read_at IS NOT NULL), 0) AS read_count
+    foreach (analytics_rows($conn, 'SELECT a.alert_type, COUNT(*) AS delivered, COALESCE(SUM(n.seen_at IS NOT NULL), 0) AS seen_count, COALESCE(SUM(n.opened_at IS NOT NULL), 0) AS opened_count
         FROM user_notifications n INNER JOIN campus_announcements a ON a.id = n.announcement_id
         WHERE a.created_at >= ? AND a.created_at < ? GROUP BY a.alert_type', 'ss', [$from, $to]) as $row) {
         if (!isset($types[$row['alert_type']])) continue;
         $types[$row['alert_type']]['delivered'] = (int) $row['delivered'];
-        $types[$row['alert_type']]['read'] = (int) $row['read_count'];
+        $types[$row['alert_type']]['seen'] = (int) $row['seen_count'];
+        $types[$row['alert_type']]['opened'] = (int) $row['opened_count'];
     }
-    foreach (analytics_rows($conn, 'SELECT TIMESTAMPDIFF(SECOND, n.created_at, n.read_at) AS seconds FROM user_notifications n INNER JOIN campus_announcements a ON a.id = n.announcement_id
-        WHERE a.created_at >= ? AND a.created_at < ? AND n.read_at IS NOT NULL', 'ss', [$from, $to]) as $row) {
-        $readSeconds[] = max(0, (int) $row['seconds']);
+    $seenSeconds = $openSeconds = [];
+    foreach (analytics_rows($conn, 'SELECT TIMESTAMPDIFF(SECOND, n.created_at, n.seen_at) AS seen, TIMESTAMPDIFF(SECOND, n.created_at, n.opened_at) AS opened
+        FROM user_notifications n INNER JOIN campus_announcements a ON a.id = n.announcement_id
+        WHERE a.created_at >= ? AND a.created_at < ? AND (n.seen_at IS NOT NULL OR n.opened_at IS NOT NULL)', 'ss', [$from, $to]) as $row) {
+        if ($row['seen'] !== null) $seenSeconds[] = max(0, (int) $row['seen']);
+        if ($row['opened'] !== null) $openSeconds[] = max(0, (int) $row['opened']);
     }
     $order = array_keys(ALERT_TYPES);
     uasort($types, static fn($a, $b) => array_search($a['alert_type'], $order, true) <=> array_search($b['alert_type'], $order, true));
@@ -469,7 +476,8 @@ function analytics_alerts(mysqli $conn, string $from, string $to): array
     }
     return [
         'types' => array_values($types),
-        'medianReadSeconds' => analytics_percentile($readSeconds, 50),
+        'medianSeenSeconds' => analytics_percentile($seenSeconds, 50),
+        'medianOpenSeconds' => analytics_percentile($openSeconds, 50),
         'emergencies' => $emergencies,
         'emergencyMedianSeconds' => analytics_percentile($durations, 50),
         'reports' => array_values($reports),
@@ -595,8 +603,9 @@ function analytics_csv_rows(array $range, array $report): array
     foreach ($people['reading'] as $group) {
         if ($group['small']) { $add('Alert reading by group', $group['label'], 'people', '<' . ANALYTICS_MIN_GROUP); continue; }
         $add('Alert reading by group', $group['label'], 'alerts delivered in the app', $group['delivered']);
-        $add('Alert reading by group', $group['label'], 'alerts read', $group['read']);
-        $add('Alert reading by group', $group['label'], 'median minutes until read', $group['medianReadSeconds'] !== null ? round($group['medianReadSeconds'] / 60, 1) : null);
+        $add('Alert reading by group', $group['label'], 'alerts seen', $group['seen']);
+        $add('Alert reading by group', $group['label'], 'alerts opened', $group['opened']);
+        $add('Alert reading by group', $group['label'], 'median minutes until seen', $group['medianSeenSeconds'] !== null ? round($group['medianSeenSeconds'] / 60, 1) : null);
     }
     $u = $report['usability'];
     $add('Usability (SUS)', 'All answers', 'responses', $u['responses']);
@@ -621,7 +630,7 @@ function analytics_csv_rows(array $range, array $report): array
         $add('Gate readers', $reader['name'], '95th percentile save ms', $reader['p95Ms'] !== null ? round($reader['p95Ms'], 1) : null);
     }
     foreach ($report['alerts']['types'] as $type) {
-        foreach (['alerts' => 'alerts sent', 'app' => 'in-app recipients', 'read' => 'read in the app', 'emails' => 'emails attempted', 'sent' => 'emails delivered', 'failed' => 'emails failed',
+        foreach (['alerts' => 'alerts sent', 'app' => 'in-app recipients', 'seen' => 'seen in the app', 'opened' => 'opened in the app', 'emails' => 'emails attempted', 'sent' => 'emails delivered', 'failed' => 'emails failed',
                   'texts' => 'texts attempted', 'textsSent' => 'texts sent', 'textsFailed' => 'texts failed'] as $key => $label) $add('Alerts', $type['label'], $label, $type[$key]);
     }
     $o = $report['offline'];
@@ -642,7 +651,8 @@ function analytics_csv_rows(array $range, array $report): array
     $add('Reach', 'Active accounts', 'count', $d['coverage']['people']);
     $add('Reach', 'Email alerts on', 'count', $d['coverage']['email']);
     $add('Reach', 'Valid mobile number', 'count', $d['coverage']['sms']);
-    $add('Alerts', 'All alerts', 'median minutes until read', $report['alerts']['medianReadSeconds'] !== null ? round($report['alerts']['medianReadSeconds'] / 60, 1) : null);
+    $add('Alerts', 'All alerts', 'median minutes until seen', $report['alerts']['medianSeenSeconds'] !== null ? round($report['alerts']['medianSeenSeconds'] / 60, 1) : null);
+    $add('Alerts', 'All alerts', 'median minutes until opened', $report['alerts']['medianOpenSeconds'] !== null ? round($report['alerts']['medianOpenSeconds'] / 60, 1) : null);
     $add('Emergencies', 'Emergency mode', 'times started', $report['alerts']['emergencies']);
     $add('Emergencies', 'Emergency mode', 'median minutes active', $report['alerts']['emergencyMedianSeconds'] !== null ? round($report['alerts']['emergencyMedianSeconds'] / 60, 1) : null);
     foreach ($report['alerts']['reports'] as $type) {

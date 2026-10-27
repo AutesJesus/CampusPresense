@@ -227,3 +227,11 @@ function bell_wants_json(): bool
 {
     return str_contains((string) ($_SERVER['HTTP_ACCEPT'] ?? ''), 'application/json');
 }
+
+/** Notes when notifications were first shown to their owner (the list or the bell), for Analytics' time to see. */
+function notifications_mark_seen(mysqli $conn, int $userId, array $ids): void
+{
+    $ids = array_values(array_filter(array_map('intval', $ids)));
+    if (!$ids) return;
+    $conn->query('UPDATE user_notifications SET seen_at = CURRENT_TIMESTAMP WHERE user_id = ' . $userId . ' AND seen_at IS NULL AND id IN (' . implode(',', $ids) . ')');
+}

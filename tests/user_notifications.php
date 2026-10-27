@@ -8,7 +8,7 @@ if (PHP_SAPI !== 'cli') {
     exit;
 }
 
-$scenarios = ['report_resolved', 'report_bulk_reopened', 'role_approved', 'flagged_scan', 'bell_shows_unread', 'user_bell_panel', 'admin_bell_panel', 'admin_bell_dismiss', 'user_bell_mark_read', 'page_filters', 'open_marks_read', 'cannot_open_others', 'mark_all_read', 'user_bell_delete', 'clear_all', 'unsafe_link_blocked'];
+$scenarios = ['report_resolved', 'report_bulk_reopened', 'role_approved', 'flagged_scan', 'bell_shows_unread', 'user_bell_panel', 'admin_bell_panel', 'admin_bell_dismiss', 'user_bell_mark_read', 'page_filters', 'open_marks_read', 'cannot_open_others', 'mark_all_read', 'user_bell_delete', 'clear_all', 'unsafe_link_blocked', 'page_marks_seen', 'bell_marks_seen'];
 $scenario = $argv[1] ?? null;
 
 if ($scenario === null) {
@@ -63,7 +63,7 @@ foreach (['open', 'resolved'] as $status) {
 
 function test_notifications_for(mysqli $conn, int $userId): array
 {
-    $stmt = $conn->prepare('SELECT id, category, tone, title, body, link, read_at FROM user_notifications WHERE user_id = ? ORDER BY id');
+    $stmt = $conn->prepare('SELECT id, category, tone, title, body, link, read_at, seen_at, opened_at FROM user_notifications WHERE user_id = ? ORDER BY id');
     $stmt->bind_param('i', $userId);
     $stmt->execute();
     return $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
@@ -196,7 +196,7 @@ switch ($scenario) {
         $testCheck = static function () use ($conn, $owner): array {
             $data = json_decode((string) strstr($GLOBALS['testHtml'], '{'), true) ?: [];
             $rows = test_notifications_for($conn, $owner);
-            return [($data['ok'] ?? false) === true && ($data['count'] ?? -1) === 0 && $rows[0]['read_at'] !== null, 'marking read from the bell answers with JSON and the new unread count'];
+            return [($data['ok'] ?? false) === true && ($data['count'] ?? -1) === 0 && $rows[0]['read_at'] !== null && $rows[0]['opened_at'] !== null, 'clicking a notification in the bell answers with JSON and the new unread count, and counts as opened'];
         };
         break;
     case 'page_filters':
@@ -218,7 +218,7 @@ switch ($scenario) {
         $page = 'user/notification_open.php';
         $testCheck = static function () use ($conn, $owner): array {
             $rows = test_notifications_for($conn, $owner);
-            return [count($rows) === 1 && $rows[0]['read_at'] !== null, 'opening a notification marks it as read'];
+            return [count($rows) === 1 && $rows[0]['read_at'] !== null && $rows[0]['opened_at'] !== null && $rows[0]['seen_at'] !== null, 'opening a notification marks it as read, seen and opened'];
         };
         break;
     case 'cannot_open_others':
@@ -231,6 +231,29 @@ switch ($scenario) {
             return [count($rows) === 1 && $rows[0]['read_at'] === null, "another user can't delete or read someone else's notification"];
         };
         break;
+    case 'page_marks_seen':
+        notify_user($conn, $owner, 'announcement', 'info', 'Shown on the page', 'Body');
+        notify_user($conn, $testUsers['other'], 'announcement', 'info', 'Someone else', null);
+        $asUser('owner');
+        $request('user/notifications.php', 'GET');
+        $page = 'user/notifications.php';
+        $testCheck = static function () use ($conn, $owner, $testUsers): array {
+            $mine = test_notifications_for($conn, $owner);
+            $theirs = test_notifications_for($conn, $testUsers['other']);
+            return [$mine[0]['seen_at'] !== null && $mine[0]['opened_at'] === null && $mine[0]['read_at'] === null && $theirs[0]['seen_at'] === null,
+                'opening the Notifications page counts its alerts as seen (not opened or read), only for the signed-in user'];
+        };
+        break;
+    case 'bell_marks_seen':
+        notify_user($conn, $owner, 'announcement', 'info', 'In the bell', null);
+        $asUser('owner');
+        $request('user/notification_panel.php', 'GET');
+        $page = 'user/notification_panel.php';
+        $testCheck = static function () use ($conn, $owner): array {
+            $rows = test_notifications_for($conn, $owner);
+            return [$rows[0]['seen_at'] !== null && $rows[0]['opened_at'] === null, 'opening the bell counts what it shows as seen'];
+        };
+        break;
     case 'mark_all_read':
         notify_user($conn, $owner, 'announcement', 'info', 'One', null);
         notify_user($conn, $owner, 'announcement', 'info', 'Two', null);
@@ -241,7 +264,8 @@ switch ($scenario) {
         $testCheck = static function () use ($conn, $owner, $testUsers): array {
             $mine = test_notifications_for($conn, $owner);
             $theirs = test_notifications_for($conn, $testUsers['other']);
-            return [count(array_filter($mine, static fn($r) => $r['read_at'] === null)) === 0 && $theirs[0]['read_at'] === null, 'mark all as read only affects the signed-in user'];
+            return [count(array_filter($mine, static fn($r) => $r['read_at'] === null)) === 0 && $theirs[0]['read_at'] === null && !array_filter($mine, static fn($r) => $r['seen_at'] !== null || $r['opened_at'] !== null),
+                'mark all as read only affects the signed-in user, and counts as neither seen nor opened for Analytics'];
         };
         break;
     case 'user_bell_delete':
