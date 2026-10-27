@@ -278,7 +278,7 @@ function require_user(): void
         redirect('/CampusPresense_2.0/login.php');
     }
     $userId = (int) current_user()['id'];
-    $stmt = $conn->prepare('SELECT is_banned, deleted_at FROM users WHERE id = ? AND deleted_at IS NULL LIMIT 1');
+    $stmt = $conn->prepare('SELECT is_banned, deleted_at, must_change_password FROM users WHERE id = ? AND deleted_at IS NULL LIMIT 1');
     $stmt->bind_param('i', $userId);
     $stmt->execute();
     $account = $stmt->get_result()->fetch_assoc();
@@ -292,6 +292,10 @@ function require_user(): void
     if (lockdown_on($conn, 'lockdown.user_signin')) {
         unset($_SESSION['user']);
         redirect('/CampusPresense_2.0/login.php');
+    }
+    // An account added by an admin: the temporary password is changed in Profile before anything else.
+    if (!empty($account['must_change_password']) && basename($_SERVER['SCRIPT_NAME'] ?? '') !== 'settings.php') {
+        redirect('/CampusPresense_2.0/user/settings.php#security');
     }
 }
 
@@ -416,7 +420,7 @@ function user_profile(mysqli $conn): ?array
         return null;
     }
 
-    $stmt = $conn->prepare('SELECT id, username, id_number, first_name, last_name, middle_name, has_middle_name, email, phone, department_course, rfid_number, rfid_supported, profile_picture, cover_picture, ui_theme, receive_email_notifications, receive_sms_notifications, receive_push_notifications, email_2fa_enabled, email_verified_at, account_role, requested_role, role_request_status FROM users WHERE id = ? LIMIT 1');
+    $stmt = $conn->prepare('SELECT id, username, id_number, first_name, last_name, middle_name, has_middle_name, email, phone, department_course, rfid_number, rfid_supported, profile_picture, cover_picture, ui_theme, receive_email_notifications, receive_sms_notifications, receive_push_notifications, email_2fa_enabled, email_verified_at, account_role, requested_role, role_request_status, must_change_password FROM users WHERE id = ? LIMIT 1');
     $stmt->bind_param('i', $user['id']);
     $stmt->execute();
     $profile = $stmt->get_result()->fetch_assoc();

@@ -352,7 +352,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     if ($newPassword !== '') {
         $hash = password_hash($newPassword, PASSWORD_DEFAULT);
-        $passUpdate = $conn->prepare('UPDATE users SET password_hash = ? WHERE id = ?');
+        $passUpdate = $conn->prepare('UPDATE users SET password_hash = ?, must_change_password = 0 WHERE id = ?');
         $passUpdate->bind_param('si', $hash, $userId);
         $passUpdate->execute();
         $passUpdate->close();
@@ -499,6 +499,7 @@ $icon = static fn(string $name): string => '<svg viewBox="0 0 24 24" aria-hidden
 
             <section class="settings-card" id="security" aria-labelledby="security-title">
                 <header class="settings-card-head"><span class="settings-card-icon"><?php echo $icon('lock'); ?></span><div><h3 id="security-title">Security</h3><p>Your password and how you sign in.</p></div></header>
+                <?php if (!empty($profile['must_change_password'])): ?><div class="alert alert-error" role="alert">An administrator made this account with a temporary password. Choose your own password here to start using the portal.</div><?php endif; ?>
                 <h4 class="settings-subhead">Change password</h4>
                 <div class="settings-fields">
                     <div class="settings-field-wide">

@@ -150,6 +150,10 @@ try {
     if (!isset($existingColumns['email_verified_at'])) {
         $conn->query('ALTER TABLE users ADD COLUMN email_verified_at TIMESTAMP NULL');
     }
+    // Accounts an admin adds (User Management) start with a temporary password the person must change first.
+    if (!isset($existingColumns['must_change_password'])) {
+        $conn->query('ALTER TABLE users ADD COLUMN must_change_password TINYINT(1) NOT NULL DEFAULT 0');
+    }
     // Sex (male / female / prefer_not, null = not given) and the free text for "Other" assistance; the assistance
     // choices themselves are rows in user_accessibility (includes/accessibility.php).
     if (!isset($existingColumns['sex'])) {

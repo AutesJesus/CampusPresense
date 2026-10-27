@@ -7,7 +7,7 @@ if (PHP_SAPI !== 'cli') {
     exit;
 }
 
-$scenarios = ['list_search', 'filter_role', 'filter_no_rfid', 'filter_banned', 'sort_last_scan', 'sort_newest', 'dialog', 'update_profile', 'bulk_flag', 'set_status', 'delete_guard'];
+$scenarios = ['list_search', 'filter_role', 'filter_no_rfid', 'filter_banned', 'sort_last_scan', 'sort_newest', 'dialog', 'update_profile', 'bulk_flag', 'set_status', 'delete_guard', 'create_user', 'create_user_duplicate'];
 $scenario = $argv[1] ?? null;
 
 if ($scenario === null) {
@@ -148,6 +148,30 @@ switch ($scenario) {
         $testCheck = static function () use ($conn, $id): array {
             $user = test_fetch_user($conn, $id);
             return [(int) $user['is_banned'] === 1 && (int) $user['is_flagged'] === 1 && $user['flag_note'] === 'Needs review', 'access tab saves ban, flag and note'];
+        };
+        break;
+    case 'create_user':
+        $newName = $testPrefix . '-new';
+        $testPost(['action' => 'create_user', 'account_role' => 'employee', 'first_name' => 'Zz', 'middle_name' => '', 'last_name' => 'Added', 'department_course' => PROGRAMS_OFFICE,
+            'id_number' => '', 'rfid_number' => '', 'username' => $newName, 'phone' => '0000000000', 'email' => $newName . '@example.test', 'temp_password' => 'temp-pass-1234']);
+        $testCheck = static function () use ($conn, $newName): array {
+            $stmt = $conn->prepare('SELECT * FROM users WHERE username = ?');
+            $stmt->bind_param('s', $newName);
+            $stmt->execute();
+            $user = $stmt->get_result()->fetch_assoc();
+            $audited = (int) $conn->query("SELECT COUNT(*) AS c FROM admin_audit_logs WHERE action = 'user_created'")->fetch_assoc()['c'] > 0;
+            return [$user && $user['account_role'] === 'employee' && (int) $user['must_change_password'] === 1 && password_verify('temp-pass-1234', $user['password_hash'])
+                && $user['terms_accepted_at'] === null && $user['year_level'] === null && $audited && str_contains($_SESSION['flash']['ok'] ?? '', 'Added @'),
+                'an admin adds an account with a temporary password that must be changed (audited)'];
+        };
+        break;
+    case 'create_user_duplicate':
+        $testPost(['action' => 'create_user', 'account_role' => 'employee', 'first_name' => 'Zz', 'last_name' => 'Dup', 'department_course' => PROGRAMS_OFFICE,
+            'username' => $alphaName, 'phone' => '0000000000', 'email' => 'dup-' . $testPrefix . '@example.test', 'temp_password' => 'temp-pass-1234']);
+        $testCheck = static function () use ($conn, $testPrefix): array {
+            $count = (int) $conn->query("SELECT COUNT(*) AS c FROM users WHERE email = 'dup-{$testPrefix}@example.test'")->fetch_assoc()['c'];
+            return [$count === 0 && str_contains($_SESSION['flash']['error'] ?? '', 'already used') && ($_SESSION['add_user_old']['last_name'] ?? '') === 'Dup',
+                'a taken username is refused and the form keeps what was typed'];
         };
         break;
     case 'delete_guard':

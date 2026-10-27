@@ -123,6 +123,58 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         redirect(users_url($params, ['programs' => 1]));
     }
 
+    if ($action === 'create_user') {
+        // A new student or employee account made by staff, with a temporary password they must change at first sign-in.
+        $fields = [];
+        foreach (['username', 'first_name', 'middle_name', 'last_name', 'email', 'phone', 'department_course', 'rfid_number', 'account_role', 'year_level'] as $key) $fields[$key] = trim((string) ($_POST[$key] ?? ''));
+        $fields['id_number'] = id_number_normalize((string) ($_POST['id_number'] ?? ''));
+        $password = (string) ($_POST['temp_password'] ?? '');
+        $_SESSION['add_user_old'] = $fields;
+        $back = static function (string $message) use ($params): void { flash('error', $message); redirect(users_url($params, ['add' => 1])); };
+        if (!in_array($fields['account_role'], ['student', 'employee'], true)) $back('Choose Student or Employee.');
+        $yearLevel = $fields['account_role'] === 'student' && in_array($fields['year_level'], ['1', '2', '3', '4', '5'], true) ? (int) $fields['year_level'] : null;
+        if ($fields['username'] === '' || strlen($fields['username']) > 50 || $fields['first_name'] === '' || strlen($fields['first_name']) > 80 || $fields['last_name'] === '' || strlen($fields['last_name']) > 80
+            || strlen($fields['middle_name']) > 80 || $fields['phone'] === '' || strlen($fields['phone']) > 30 || $fields['department_course'] === '' || strlen($fields['department_course']) > 150 || strlen($fields['rfid_number']) > 64) {
+            $back('Fill in the required fields (within their maximum lengths).');
+        }
+        if (!filter_var($fields['email'], FILTER_VALIDATE_EMAIL) || strlen($fields['email']) > 190) $back('Enter a valid email address.');
+        if (strlen($password) < 8 || strlen($password) > 72) $back('The temporary password must be 8 to 72 characters.');
+        if (!program_value_ok($conn, $fields['department_course'], $fields['account_role'])) $back('Choose a program or department from the list.');
+        if ($fields['id_number'] !== '' && !id_number_valid($fields['id_number'])) $back('The student / employee number should be 4–30 letters, numbers or dashes.');
+        if ($fields['id_number'] !== '' && id_number_conflict($conn, $fields['id_number'], 0)) $back("That student / employee number is already used by another account (or is someone's username).");
+        $taken = $conn->prepare('SELECT id FROM users WHERE username = ? OR email = ? OR id_number = ? LIMIT 1');
+        $taken->bind_param('sss', $fields['username'], $fields['email'], $fields['username']);
+        $taken->execute();
+        $isTaken = (bool) $taken->get_result()->fetch_assoc();
+        $taken->close();
+        if ($isTaken) $back('That username or email is already used by another account.');
+        if ($fields['rfid_number'] !== '') {
+            $card = $conn->prepare("SELECT (SELECT COUNT(*) FROM users WHERE rfid_number = ?) AS used,
+                (SELECT card_disabled FROM security_reports WHERE rfid_number = ? AND report_type = 'lost_id' ORDER BY created_at DESC, id DESC LIMIT 1) AS blocked");
+            $card->bind_param('ss', $fields['rfid_number'], $fields['rfid_number']);
+            $card->execute();
+            $cardRow = $card->get_result()->fetch_assoc();
+            $card->close();
+            if ((int) $cardRow['used'] > 0) $back('That RFID number is already assigned to another user.');
+            if (!empty($cardRow['blocked'])) $back('That RFID number is blocked because it was reported missing.');
+        }
+        $hash = password_hash($password, PASSWORD_DEFAULT);
+        $hasMiddle = $fields['middle_name'] !== '' ? 1 : 0;
+        $rfidSupported = $fields['rfid_number'] !== '' ? 1 : 0;
+        // Terms are not marked accepted: the person hasn't seen them yet (staff made the account).
+        $insert = $conn->prepare("INSERT INTO users (username, id_number, password_hash, must_change_password, first_name, middle_name, has_middle_name, last_name, email, phone, department_course, year_level, rfid_supported, rfid_number, account_role, requested_role, role_request_status)
+            VALUES (?, NULLIF(?, ''), ?, 1, ?, NULLIF(?, ''), ?, ?, ?, ?, ?, ?, ?, NULLIF(?, ''), ?, ?, 'approved')");
+        $insert->bind_param('sssssissssiisss', $fields['username'], $fields['id_number'], $hash, $fields['first_name'], $fields['middle_name'], $hasMiddle, $fields['last_name'], $fields['email'], $fields['phone'],
+            $fields['department_course'], $yearLevel, $rfidSupported, $fields['rfid_number'], $fields['account_role'], $fields['account_role']);
+        $insert->execute();
+        $newId = (int) $conn->insert_id;
+        $insert->close();
+        unset($_SESSION['add_user_old']);
+        admin_audit_log($conn, 'user_created', 'user', $newId, ['username' => $fields['username'], 'account_role' => $fields['account_role'], 'department_course' => $fields['department_course']]);
+        flash('ok', "Added @{$fields['username']}. Share the temporary password with them privately; they choose their own when they first sign in.");
+        redirect(users_url($params, ['id' => $newId]));
+    }
+
     if (!$selectedId) {
         flash('error', 'Choose a user before editing their information.');
         redirect(users_url($params));
@@ -412,8 +464,82 @@ $statusChips = [
         <?php if ((int) $summary['pending'] > 0): ?><a class="btn btn-outline" href="role_requests.php"><svg class="nav-icon" aria-hidden="true"><use href="#icon-user-check"/></svg>Role requests <span class="nav-count"><?php echo (int) $summary['pending']; ?></span></a><?php endif; ?>
         <?php if (admin_can('users.manage')): ?><button type="button" class="btn btn-outline" data-programs-open><svg class="nav-icon" aria-hidden="true"><use href="#icon-building"/></svg>Programs</button><?php endif; ?>
         <a class="btn btn-outline" href="<?php echo e(users_url($params, ['export' => 'csv', 'page' => null])); ?>"><svg class="nav-icon" aria-hidden="true"><use href="#icon-clipboard"/></svg>Export CSV</a>
+        <?php if (admin_can('users.manage')): ?><button type="button" class="btn" data-add-user-open><svg class="nav-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Add user</button><?php endif; ?>
     </div>
 </div>
+<?php if (admin_can('users.manage')):
+    $addOld = isset($_GET['add']) ? (array) ($_SESSION['add_user_old'] ?? []) : [];
+    $addRole = ($addOld['account_role'] ?? 'student') === 'employee' ? 'employee' : 'student';
+    // A readable temporary password to start from (the admin can change it): three short chunks and a number.
+    $tempPassword = implode('-', array_map(static fn() => substr(str_shuffle('abcdefghjkmnpqrstuvwxyz'), 0, 4), [1, 2, 3])) . '-' . random_int(10, 99);
+?>
+<dialog class="record-editor-dialog add-user-dialog" id="add-user-dialog" aria-labelledby="add-user-title"<?php echo isset($_GET['add']) ? ' data-open-on-load' : ''; ?>>
+    <form class="record-editor-form add-user-form" method="post" action="<?php echo e(users_url($params)); ?>" data-native>
+        <input type="hidden" name="_csrf" value="<?php echo e(csrf_token()); ?>">
+        <input type="hidden" name="action" value="create_user">
+        <header class="add-user-head">
+            <div><h2 id="add-user-title">Add a user</h2><p>A student or employee account. They sign in with the temporary password below and choose their own first.</p></div>
+            <button type="button" class="btn-outline btn-sm" data-add-user-close aria-label="Close">&#x2715;</button>
+        </header>
+        <?php if (isset($_GET['add']) && $error): ?><div class="alert alert-error" role="alert"><?php echo e($error); ?></div><?php endif; ?>
+        <div class="ca-segment add-user-role" role="radiogroup" aria-label="Account type">
+            <label><input type="radio" name="account_role" value="student" <?php echo $addRole === 'student' ? 'checked' : ''; ?>><span>Student</span></label>
+            <label><input type="radio" name="account_role" value="employee" <?php echo $addRole === 'employee' ? 'checked' : ''; ?>><span>Employee</span></label>
+        </div>
+        <fieldset class="add-user-group">
+            <legend>Name</legend>
+            <div class="add-user-grid is-three">
+                <label>First name<input name="first_name" maxlength="80" required value="<?php echo e($addOld['first_name'] ?? ''); ?>"></label>
+                <label><span>Middle name <small>optional</small></span><input name="middle_name" maxlength="80" value="<?php echo e($addOld['middle_name'] ?? ''); ?>"></label>
+                <label>Last name<input name="last_name" maxlength="80" required value="<?php echo e($addOld['last_name'] ?? ''); ?>"></label>
+            </div>
+        </fieldset>
+        <fieldset class="add-user-group">
+            <legend>School</legend>
+            <div class="add-user-grid">
+                <label class="is-wide">Program / Department<select name="department_course" required data-add-program><?php echo program_options($conn, (string) ($addOld['department_course'] ?? '')); ?></select></label>
+                <label data-add-year>Year level<select name="year_level"><option value="">Not set</option><?php foreach ([1, 2, 3, 4, 5] as $year): ?><option value="<?php echo $year; ?>" <?php echo (string) ($addOld['year_level'] ?? '') === (string) $year ? 'selected' : ''; ?>><?php echo $year . ([1 => 'st', 2 => 'nd', 3 => 'rd'][$year] ?? 'th'); ?> year</option><?php endforeach; ?></select></label>
+                <label><span>Student / employee number <small>optional</small></span><input name="id_number" maxlength="30" value="<?php echo e($addOld['id_number'] ?? ''); ?>" placeholder="e.g. 2024-00123"></label>
+                <label><span>RFID card number <small>optional</small></span><input name="rfid_number" maxlength="64" value="<?php echo e($addOld['rfid_number'] ?? ''); ?>" autocomplete="off"></label>
+            </div>
+        </fieldset>
+        <fieldset class="add-user-group">
+            <legend>Sign-in and contact</legend>
+            <div class="add-user-grid">
+                <label>Username<input name="username" maxlength="50" required autocapitalize="none" spellcheck="false" value="<?php echo e($addOld['username'] ?? ''); ?>" placeholder="e.g. jdelacruz"></label>
+                <label>Mobile number<input name="phone" type="tel" maxlength="30" required value="<?php echo e($addOld['phone'] ?? ''); ?>" placeholder="09XX XXX XXXX"></label>
+                <label class="is-wide">Email<input name="email" type="email" maxlength="190" required value="<?php echo e($addOld['email'] ?? ''); ?>" placeholder="name@example.com"></label>
+                <label class="is-wide">Temporary password<span class="add-user-password"><input name="temp_password" minlength="8" maxlength="72" required autocomplete="off" spellcheck="false" value="<?php echo e($tempPassword); ?>"><button type="button" class="btn-outline btn-sm" data-copy-password>Copy</button></span><small>Give this to them privately. They pick their own password the first time they sign in.</small></label>
+            </div>
+        </fieldset>
+        <div class="dialog-actions"><button type="button" class="btn btn-outline" data-add-user-close>Cancel</button><button type="submit">Add user</button></div>
+    </form>
+</dialog>
+<script>
+    (() => {
+        const dialog = document.getElementById('add-user-dialog');
+        document.querySelector('[data-add-user-open]').addEventListener('click', () => dialog.showModal());
+        dialog.querySelectorAll('[data-add-user-close]').forEach((button) => button.addEventListener('click', () => dialog.close()));
+        if (dialog.hasAttribute('data-open-on-load')) dialog.showModal();
+        // Students pick a program and a year; employees pick a department.
+        const program = dialog.querySelector('[data-add-program]');
+        const syncRole = () => {
+            const role = dialog.querySelector('input[name="account_role"]:checked').value;
+            dialog.querySelector('[data-add-year]').hidden = role !== 'student';
+            program.querySelectorAll('option[data-role]').forEach((option) => { option.hidden = option.dataset.role !== role; option.disabled = option.hidden; });
+            program.querySelectorAll('optgroup').forEach((group) => { group.hidden = ![...group.querySelectorAll('option')].some((option) => !option.hidden); });
+            if (program.selectedOptions[0]?.disabled) program.value = '';
+        };
+        dialog.querySelectorAll('input[name="account_role"]').forEach((input) => input.addEventListener('change', syncRole));
+        syncRole();
+        dialog.querySelector('[data-copy-password]').addEventListener('click', async (event) => {
+            const input = dialog.querySelector('input[name="temp_password"]');
+            try { await navigator.clipboard.writeText(input.value); event.target.textContent = 'Copied'; } catch (_) { input.select(); }
+            setTimeout(() => { event.target.textContent = 'Copy'; }, 1500);
+        });
+    })();
+</script>
+<?php endif; ?>
 <?php if (admin_can('users.manage')): $programGroups = programs_by_department($conn); $programCounts = program_member_counts($conn); ?>
 <dialog class="record-editor-dialog programs-dialog" id="programs-dialog" aria-labelledby="programs-title"<?php echo isset($_GET['programs']) ? ' data-open-on-load' : ''; ?>>
     <div class="programs-dialog-body">
