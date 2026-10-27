@@ -128,7 +128,8 @@ $svg = static fn(string $paths): string => '<svg viewBox="0 0 24 24" aria-hidden
 <div class="occ-layout">
     <section class="card geo-map-card occ-map-card">
         <div class="geo-map-toolbar">
-            <span class="geo-map-message" data-occ-message><?php echo $osmBuildings || $buildings ? 'Buildings are coloured by how full they are. Click one for details.' : 'Load buildings and roads in the Map Manager first, then set up buildings here.'; ?></span>
+            <button type="button" class="occ-note-open" data-occ-note-open aria-label="Show the map note" title="Show the map note" hidden>?</button>
+            <span class="geo-map-message" data-occ-message><?php echo $osmBuildings || $buildings ? 'Buildings are coloured by how full they are. Click one for details.' : 'Load buildings and roads in the Map Manager first, then set up buildings here.'; ?></span><button type="button" class="occ-note-hide" data-occ-note-hide aria-label="Hide the map note" title="Hide" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
             <div class="ca-segment occ-view" role="radiogroup" aria-label="Map view">
                 <label><input type="radio" name="occ_view" value="status" checked><span>Capacity</span></label>
                 <label><input type="radio" name="occ_view" value="heat"><span>Heat map</span></label>
@@ -407,7 +408,24 @@ $svg = static fn(string $paths): string => '<svg viewBox="0 0 24 24" aria-hidden
     const csrf = document.querySelector('meta[name="csrf-token"]').content;
     const $ = (selector, root = document) => root.querySelector(selector);
     const esc = (text) => String(text ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-    const say = (text) => { $('[data-occ-message]').textContent = text; };
+    // The note at the top of the map shows for 5 seconds, then shrinks to a "?" button. "?" shows it again,
+    // with a button to hide it, until hidden; a new note shows for 5 seconds again.
+    const noteText = $('[data-occ-message]'), noteOpen = $('[data-occ-note-open]'), noteHide = $('[data-occ-note-hide]');
+    let noteTimer = 0;
+    function showNote(pinned) {
+        clearTimeout(noteTimer);
+        noteText.hidden = false; noteOpen.hidden = true; noteHide.hidden = !pinned;
+        if (!pinned) noteTimer = setTimeout(hideNote, 5000);
+    }
+    function hideNote() { clearTimeout(noteTimer); noteText.hidden = true; noteHide.hidden = true; noteOpen.hidden = false; }
+    noteOpen.addEventListener('click', () => showNote(true));
+    noteHide.addEventListener('click', hideNote);
+    showNote(false);
+    const say = (text) => {
+        if (noteText.textContent === text) return;
+        noteText.textContent = text;
+        if (noteHide.hidden) showNote(false); // already opened with "?": stays open
+    };
     const ago = (iso) => {
         const seconds = Math.max(0, (Date.now() - new Date(iso).getTime()) / 1000);
         if (seconds < 60) return 'just now';
