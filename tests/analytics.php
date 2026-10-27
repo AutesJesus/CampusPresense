@@ -10,7 +10,7 @@ if (PHP_SAPI !== 'cli') {
 
 $scenarios = ['summary_counts', 'visits_and_missing_exits', 'small_groups_hidden', 'small_groups_merged', 'reader_repeat_taps', 'adoption_funnel',
     'alert_rates', 'feature_counts', 'track_rejects_unknown', 'usage_endpoint', 'usage_endpoint_rejects_page_views', 'page_open_counted_once',
-    'range_parsing', 'admin_sees_page_without_names', 'security_needs_permission', 'csv_export'];
+    'range_parsing', 'admin_sees_page_without_names', 'security_needs_permission', 'csv_export', 'people_by_sex_and_needs'];
 $scenario = $argv[1] ?? null;
 
 if ($scenario === null) {
@@ -140,6 +140,23 @@ switch ($scenario) {
         $readers = array_column(analytics_readers($conn, $from, $to), null, 'name');
         $testCheck = static fn() => [$readers['Zz Gate A']['taps'] === 3 && $readers['Zz Gate A']['repeats'] === 1 && $readers['Zz Gate B']['repeats'] === 0
             && abs($readers['Zz Gate A']['medianMs'] - 14.0) < .01, 'repeat taps are counted per gate and direction, with each gate\'s save time'];
+        break;
+    case 'people_by_sex_and_needs':
+        $ids = [];
+        foreach (range(1, 6) as $i) { $ids["f{$i}"] = $makeUser("f{$i}"); $conn->query("UPDATE users SET sex = 'female' WHERE id = " . $ids["f{$i}"]); }
+        $ids['m1'] = $makeUser('m1'); $conn->query("UPDATE users SET sex = 'male' WHERE id = " . $ids['m1']);
+        $ids['x1'] = $makeUser('x1');
+        foreach (['f1', 'f2'] as $key) $conn->query('INSERT INTO user_accessibility (user_id, kind, code) VALUES (' . $ids[$key] . ", 'need', 'pwd'), (" . $ids[$key] . ", 'pwd', 'deaf')");
+        $conn->query('INSERT INTO user_accessibility (user_id, kind, code) VALUES (' . $ids['m1'] . ", 'need', 'prefer_not')");
+        foreach (['f1', 'f2', 'f3', 'm1'] as $key) { $scan($ids[$key], '2001-03-05 08:00:00'); $scan($ids[$key], '2001-03-05 10:00:00', 'exit'); }
+        $people = analytics_people($conn, $from, $to, true);
+        $plain = analytics_people($conn, $from, $to, false);
+        $visits = analytics_visits($conn, $from, $to);
+        $testCheck = static fn() => [$people['accounts']['sex'] === ['male' => 1, 'female' => 6, 'unspecified' => 1] && $people['visitors']['sex'] === ['male' => 1, 'female' => 3, 'unspecified' => 0]
+            && $people['accounts']['anyNeed'] === 2 && $people['visitors']['needs']['pwd'] === 2 && $people['accounts']['pwd']['deaf'] === 2 && $people['accounts']['sexAnswered'] === 7
+            && !isset($plain['accounts']['needs']) && analytics_small(2) === 'fewer than ' . ANALYTICS_MIN_GROUP && analytics_small(7) === '7'
+            && $visits['bySex']['hiddenPeople'] === 4,
+            'people are counted by sex and assistance ("prefer not to say" is no need; needs only when allowed; small groups hidden); got ' . json_encode([$people['accounts']['sex'], $people['visitors']['sex'], $people['accounts']['anyNeed'], $visits['bySex']])];
         break;
     case 'adoption_funnel':
         $a = $makeUser('a', ['email_verified_at' => '2001-01-16 00:00:00', 'rfid_number' => 'ZZRF1']);

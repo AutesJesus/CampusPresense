@@ -8249,6 +8249,30 @@ body.mm-pro .geo-layout:fullscreen { padding: 0; background: var(--surface-soft)
 .ca-course-picker .ca-multi-list label[hidden] { display: none; }
 @media (max-width: 520px) { .ca-course-picker .ca-multi-list { grid-template-columns: minmax(0, 1fr); } }
 
+/* Dashboard: who is on campus now, by sex and assistance needs (counts only). */
+.dash-card-wide { grid-column: 1 / -1; }
+.dash-mix { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px 28px; }
+.dash-mix-part { display: grid; align-content: start; gap: 10px; min-width: 0; }
+.dash-mix-part h4 { display: flex; align-items: center; gap: 8px; margin: 0; color: var(--muted); font-size: 12px; font-weight: 800; letter-spacing: .05em; text-transform: uppercase; }
+.dash-mix-bar { display: flex; height: 12px; overflow: hidden; border-radius: 999px; background: var(--surface-soft); }
+.dash-mix-bar i { display: block; height: 100%; }
+.dash-mix i.is-male { background: #3b82f6; } .dash-mix i.is-female { background: #ec4899; } .dash-mix i.is-unspecified { background: #9ca3af; }
+.dash-mix-legend { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 0; padding: 0; list-style: none; }
+.dash-mix-legend li { display: grid; grid-template-columns: 10px minmax(0, 1fr); align-items: center; column-gap: 7px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; }
+.dash-mix-legend li > i { width: 10px; height: 10px; border-radius: 50%; }
+.dash-mix-legend span { color: var(--muted); font-size: 12px; font-weight: 600; }
+.dash-mix-legend b { grid-column: 2; font-size: 18px; line-height: 1.2; }
+.dash-mix-legend small { grid-column: 2; color: var(--muted); font-size: 11.5px; }
+.dash-mix-needs { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; margin: 0; padding: 0; list-style: none; }
+.dash-mix-needs li { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 7px 10px; border-radius: 9px; background: color-mix(in srgb, #8b5cf6 10%, var(--surface)); font-size: 12.5px; }
+.dash-mix-needs b { font-size: 14px; }
+.dash-chip.is-warn { background: color-mix(in srgb, var(--warn) 18%, transparent); color: var(--text); }
+
+/* Analytics: People section rows (a group heading row and its indented parts). */
+.an-table tr.is-group td { font-weight: 700; border-top: 2px solid var(--line); }
+.an-table tr.is-sub td:first-child { padding-left: 22px; color: var(--muted); }
+.an-muted { color: var(--muted); font-size: 12.5px; }
+
 /* ---------- Anti-flash guard: keep at the very end of the file ---------- */
 :root { --cp-icon: auto; }
 body { opacity: 1; animation: none; }

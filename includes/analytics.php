@@ -200,7 +200,7 @@ function analytics_heatmap(mysqli $conn, string $from, string $to): array
 function analytics_visits(mysqli $conn, string $from, string $to): array
 {
     $rows = analytics_rows($conn, "SELECT s.user_id, s.direction, s.reader_location, UNIX_TIMESTAMP(s.scanned_at) AS ts, DATE(s.scanned_at) AS day,
-            COALESCE(NULLIF(TRIM(u.department_course), ''), 'Not set') AS department, u.year_level, u.account_role
+            COALESCE(NULLIF(TRIM(u.department_course), ''), 'Not set') AS department, u.year_level, u.account_role, u.sex
         FROM rfid_scans s INNER JOIN users u ON u.id = s.user_id
         WHERE s.result = 'recognized' AND s.scanned_at >= ? AND s.scanned_at < ?
         ORDER BY s.user_id, s.scanned_at, s.id", 'ss', [$from, $to]);
@@ -218,7 +218,7 @@ function analytics_visits(mysqli $conn, string $from, string $to): array
         $previous = ['user' => $row['user_id'], 'direction' => $direction, 'reader' => $row['reader_location'], 'ts' => $ts];
         $key = $row['user_id'] . '|' . $row['day'];
         $days[$key] ??= ['user' => (int) $row['user_id'], 'day' => $row['day'], 'open' => null, 'seconds' => 0, 'paired' => false, 'last' => null,
-            'department' => $row['department'],
+            'department' => $row['department'], 'sex' => ['male' => 'Male', 'female' => 'Female'][$row['sex'] ?? ''] ?? 'Not given',
             'year' => $row['account_role'] === 'employee' ? 'Employees' : ($row['year_level'] ? analytics_year_label((int) $row['year_level']) : 'Not set')];
         $visit = &$days[$key];
         if ($direction === 'entry') {
@@ -243,7 +243,51 @@ function analytics_visits(mysqli $conn, string $from, string $to): array
         'medianStay' => analytics_percentile($seconds, 50),
         'byDepartment' => analytics_group_stays($stays, 'department'),
         'byYear' => analytics_group_stays($stays, 'year'),
+        'bySex' => analytics_group_stays($stays, 'sex'),
     ];
+}
+
+/**
+ * Who the accounts and visitors are (by sex and, for campus safety staff, by assistance need), how many answered
+ * those profile questions, and how each group read alerts. Counts and rates only; the page and CSV show groups under
+ * ANALYTICS_MIN_GROUP people as "fewer than" (analytics_small()).
+ */
+function analytics_people(mysqli $conn, string $from, string $to, bool $withNeeds): array
+{
+    [$fromSql, $toSql] = [$conn->real_escape_string($from), $conn->real_escape_string($to)];
+    $accounts = accessibility_mix($conn, "u.created_at < '{$toSql}'", $withNeeds);
+    $visitors = accessibility_mix($conn, "EXISTS (SELECT 1 FROM rfid_scans s WHERE s.user_id = u.id AND s.result = 'recognized' AND s.direction = 'entry'
+        AND s.scanned_at >= '{$fromSql}' AND s.scanned_at < '{$toSql}')", $withNeeds);
+    $groups = [];
+    $add = static function (string $key, string $label, array $row) use (&$groups): void {
+        $groups[$key] ??= ['label' => $label, 'people' => [], 'delivered' => 0, 'read' => 0, 'seconds' => []];
+        $groups[$key]['people'][$row['user_id']] = true;
+        $groups[$key]['delivered']++;
+        if ($row['seconds'] !== null) { $groups[$key]['read']++; $groups[$key]['seconds'][] = max(0, (int) $row['seconds']); }
+    };
+    foreach (analytics_rows($conn, "SELECT n.user_id, u.sex, TIMESTAMPDIFF(SECOND, n.created_at, n.read_at) AS seconds,
+            EXISTS (SELECT 1 FROM user_accessibility ua WHERE ua.user_id = u.id AND ua.kind = 'need' AND ua.code <> 'prefer_not') AS needs
+        FROM user_notifications n INNER JOIN campus_announcements a ON a.id = n.announcement_id INNER JOIN users u ON u.id = n.user_id
+        WHERE a.created_at >= ? AND a.created_at < ?", 'ss', [$from, $to]) as $row) {
+        $sex = in_array($row['sex'], ['male', 'female'], true) ? $row['sex'] : 'unspecified';
+        $add('sex:' . $sex, ACCESSIBILITY_SEX_LABELS[$sex], $row);
+        if ($withNeeds) $add('needs:' . ($row['needs'] ? 'yes' : 'no'), $row['needs'] ? 'Needs assistance' : 'No assistance needed', $row);
+    }
+    $order = ['sex:male', 'sex:female', 'sex:unspecified', 'needs:yes', 'needs:no'];
+    $reading = [];
+    foreach ($order as $key) {
+        if (!isset($groups[$key])) continue;
+        $group = $groups[$key];
+        $reading[] = ['key' => $key, 'label' => $group['label'], 'people' => count($group['people']), 'delivered' => $group['delivered'], 'read' => $group['read'],
+            'medianReadSeconds' => analytics_percentile($group['seconds'], 50), 'small' => count($group['people']) < ANALYTICS_MIN_GROUP];
+    }
+    return ['accounts' => $accounts, 'visitors' => $visitors, 'reading' => $reading, 'withNeeds' => $withNeeds];
+}
+
+/** A count for a group of people: "fewer than 5" when it could point to someone (1 to ANALYTICS_MIN_GROUP - 1). */
+function analytics_small(int $count): string
+{
+    return $count > 0 && $count < ANALYTICS_MIN_GROUP ? 'fewer than ' . ANALYTICS_MIN_GROUP : number_format($count);
 }
 
 function analytics_year_label(int $year): string
@@ -467,7 +511,7 @@ function analytics_features(mysqli $conn, string $from, string $to): array
 }
 
 /** Everything the Analytics page shows, for one period. */
-function analytics_report(mysqli $conn, array $range): array
+function analytics_report(mysqli $conn, array $range, bool $withNeeds = false): array
 {
     [$from, $to] = [$range['from'], $range['to']];
     return [
@@ -481,6 +525,7 @@ function analytics_report(mysqli $conn, array $range): array
         'alerts' => analytics_alerts($conn, $from, $to),
         'delivery' => analytics_delivery($conn, $from, $to),
         'features' => analytics_features($conn, $from, $to),
+        'people' => analytics_people($conn, $from, $to, $withNeeds),
     ];
 }
 
@@ -506,12 +551,30 @@ function analytics_csv_rows(array $range, array $report): array
     $add('Visits', 'Entries without a matching exit', 'count', $v['missingExits']);
     $add('Visits', 'Average stay', 'minutes', $v['avgStay'] !== null ? round($v['avgStay'] / 60, 1) : null);
     $add('Visits', 'Median stay', 'minutes', $v['medianStay'] !== null ? round($v['medianStay'] / 60, 1) : null);
-    foreach (['byDepartment' => 'Stay by department', 'byYear' => 'Stay by year level'] as $key => $section) {
+    foreach (['byDepartment' => 'Stay by department', 'byYear' => 'Stay by year level', 'bySex' => 'Stay by sex'] as $key => $section) {
         foreach ($v[$key]['rows'] as $group) {
             $add($section, $group['name'], 'people', $group['people']);
             $add($section, $group['name'], 'visits', $group['visits']);
             $add($section, $group['name'], 'average stay minutes', round($group['avgStay'] / 60, 1));
         }
+    }
+    $people = $report['people'];
+    $small = static fn(int $n) => $n > 0 && $n < ANALYTICS_MIN_GROUP ? '<' . ANALYTICS_MIN_GROUP : $n;
+    foreach (['accounts' => 'accounts', 'visitors' => 'people who came to campus'] as $set => $measure) {
+        foreach (ACCESSIBILITY_SEX_LABELS as $key => $label) $add('People by sex', $label, $measure, $people[$set]['sex'][$key]);
+        if ($people['withNeeds']) {
+            $add('People needing assistance', 'Any assistance need', $measure, $small($people[$set]['anyNeed']));
+            foreach ($people[$set]['needs'] as $code => $count) $add('People needing assistance', ASSISTANCE_NEEDS[$code], $measure, $small($count));
+            foreach ($people[$set]['pwd'] as $code => $count) $add('PWD types', PWD_TYPES[$code], $measure, $small($count));
+        }
+    }
+    $add('Profile answers', 'Said their sex (or prefer not to say)', 'accounts', $people['accounts']['sexAnswered']);
+    $add('Profile answers', 'Answered the assistance question', 'accounts', $people['accounts']['needsAnswered']);
+    foreach ($people['reading'] as $group) {
+        if ($group['small']) { $add('Alert reading by group', $group['label'], 'people', '<' . ANALYTICS_MIN_GROUP); continue; }
+        $add('Alert reading by group', $group['label'], 'alerts delivered in the app', $group['delivered']);
+        $add('Alert reading by group', $group['label'], 'alerts read', $group['read']);
+        $add('Alert reading by group', $group['label'], 'median minutes until read', $group['medianReadSeconds'] !== null ? round($group['medianReadSeconds'] / 60, 1) : null);
     }
     foreach (['registered' => 'Registered accounts', 'verified' => 'Verified their email', 'cardLinked' => 'Linked an RFID card', 'tapped' => 'Tapped at a gate at least once',
               'active' => 'Active in this period', 'students' => 'Student accounts', 'employees' => 'Employee accounts', 'pendingRoles' => 'Role requests waiting'] as $key => $label) $add('Adoption', $label, 'count', $report['adoption'][$key]);

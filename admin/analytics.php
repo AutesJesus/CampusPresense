@@ -6,7 +6,7 @@ require_permission('analytics.view');
 $range = analytics_range($conn, $_GET);
 // Collect the phone gateway's delivery reports for recent alert texts first, so the numbers below are current.
 alert_sms_track_delivery($conn);
-$report = analytics_report($conn, $range);
+$report = analytics_report($conn, $range, accessibility_staff_can_see()); // assistance numbers: campus safety staff only
 $rangeParams = $range['preset'] === 'custom' ? ['range' => 'custom', 'from' => $range['fromDate'], 'to' => $range['toDate']] : ['range' => $range['preset']];
 
 // ---------- CSV export: totals only, ready for a thesis appendix ----------
@@ -26,6 +26,7 @@ $visits = $report['visits'];
 $adoption = $report['adoption'];
 $alerts = $report['alerts'];
 $delivery = $report['delivery'];
+$people = $report['people'];
 /** A delivery time: "240 ms", "3.4 s", "2m 05s". */
 $speed = static function (?float $ms): string {
     if ($ms === null) return '—';
@@ -169,7 +170,7 @@ require __DIR__ . '/../includes/admin_layout_start.php';
 </form>
 
 <nav class="an-nav" aria-label="Sections">
-    <a href="#an-overview">Overview</a><a href="#an-attendance">Attendance</a><a href="#an-adoption">Adoption</a><a href="#an-gates">Gate readers</a><a href="#an-alerts">Alerts &amp; safety</a><a href="#an-features">Feature use</a>
+    <a href="#an-overview">Overview</a><a href="#an-attendance">Attendance</a><a href="#an-people">People</a><a href="#an-adoption">Adoption</a><a href="#an-gates">Gate readers</a><a href="#an-alerts">Alerts &amp; safety</a><a href="#an-features">Feature use</a>
 </nav>
 
 <section class="an-section" id="an-overview" aria-labelledby="an-overview-title">
@@ -219,8 +220,56 @@ require __DIR__ . '/../includes/admin_layout_start.php';
         </article>
         <?php echo $staySection('Stay by department / course', $visits['byDepartment']); ?>
         <?php echo $staySection('Stay by year level', $visits['byYear']); ?>
+        <?php echo $staySection('Stay by sex', $visits['bySex']); ?>
     </div>
     <p class="an-note">Visits are counted once per person per day, the same way as the dashboard. <?php echo $num($visits['missingExits']); ?> past day<?php echo $visits['missingExits'] === 1 ? '' : 's'; ?> ended on an entry with no exit scan (<?php echo e(analytics_percent($visits['missingExits'], $visits['entries'])); ?> of visits); those aren't included in stay times.</p>
+</section>
+
+<section class="an-section" id="an-people" aria-labelledby="an-people-title">
+    <h3 class="an-section-title" id="an-people-title">People</h3>
+    <div class="an-grid">
+        <article class="card an-card an-span-2">
+            <header class="an-card-head"><h3>Who the accounts and visitors are</h3><p>From people's profiles. "Came to campus" is anyone with an entry tap in this period.<?php echo $people['withNeeds'] ? ' Assistance numbers are shown to campus safety staff only.' : ''; ?></p></header>
+            <div class="an-table-wrap"><table class="an-table">
+                <thead><tr><th>Group</th><th class="num">Accounts</th><th class="num">Came to campus</th><th>Share who came</th></tr></thead>
+                <tbody>
+                    <?php
+                    $peopleRows = [];
+                    foreach (ACCESSIBILITY_SEX_LABELS as $key => $label) $peopleRows[] = [$label, $people['accounts']['sex'][$key], $people['visitors']['sex'][$key], false, ''];
+                    if ($people['withNeeds']) {
+                        $peopleRows[] = ['Needs assistance (any)', $people['accounts']['anyNeed'], $people['visitors']['anyNeed'], true, 'is-group'];
+                        foreach ($people['accounts']['needs'] as $code => $count) $peopleRows[] = [ASSISTANCE_NEEDS[$code], $count, $people['visitors']['needs'][$code], true, 'is-sub'];
+                        foreach ($people['accounts']['pwd'] as $code => $count) if ($count) $peopleRows[] = ['PWD: ' . PWD_TYPES[$code], $count, $people['visitors']['pwd'][$code], true, 'is-sub'];
+                    }
+                    foreach ($peopleRows as [$label, $accountsCount, $visitorsCount, $sensitive, $class]):
+                        $hide = $sensitive && $accountsCount > 0 && $accountsCount < ANALYTICS_MIN_GROUP; ?>
+                    <tr class="<?php echo $class; ?>"><td><?php echo e($label); ?></td>
+                        <td class="num"><?php echo $sensitive ? e(analytics_small($accountsCount)) : $num($accountsCount); ?></td>
+                        <td class="num"><?php echo $sensitive ? e(analytics_small($visitorsCount)) : $num($visitorsCount); ?></td>
+                        <td><?php if ($accountsCount && !$hide): $share = $visitorsCount / $accountsCount; ?><span class="an-meter"><i style="width:<?php echo round(min(1, $share) * 100, 1); ?>%"></i></span><b><?php echo e(analytics_percent($visitorsCount, $accountsCount)); ?></b><?php else: ?><span class="an-muted">—</span><?php endif; ?></td></tr>
+                    <?php endforeach; ?>
+                </tbody>
+            </table></div>
+            <p class="an-chips"><span><?php echo $num($people['accounts']['sexAnswered']); ?> of <?php echo $num($people['accounts']['total']); ?> answered sex (<?php echo e(analytics_percent($people['accounts']['sexAnswered'], $people['accounts']['total'])); ?>)</span><span><?php echo $num($people['accounts']['needsAnswered']); ?> answered the assistance question (<?php echo e(analytics_percent($people['accounts']['needsAnswered'], $people['accounts']['total'])); ?>)</span></p>
+        </article>
+        <article class="card an-card an-span-2">
+            <header class="an-card-head"><h3>Reading alerts, by group</h3><p>In-app alerts sent in this period: how many each group read and how fast. Useful to see if anyone is being missed.</p></header>
+            <?php if (!$people['reading']): ?><p class="an-empty">No alerts were sent in this period.</p><?php else: ?>
+            <div class="an-table-wrap"><table class="an-table">
+                <thead><tr><th>Group</th><th class="num">People</th><th class="num">Delivered</th><th>Read</th><th class="num">Typical time to read</th></tr></thead>
+                <tbody>
+                <?php foreach ($people['reading'] as $group): ?>
+                    <tr><td><?php echo e($group['label']); ?></td>
+                    <?php if ($group['small']): ?><td class="num"><?php echo e(analytics_small($group['people'])); ?></td><td colspan="3" class="an-muted">Too few people to show without identifying anyone</td>
+                    <?php else: ?><td class="num"><?php echo $num($group['people']); ?></td><td class="num"><?php echo $num($group['delivered']); ?></td>
+                        <td><span class="an-meter"><i style="width:<?php echo $group['delivered'] ? round($group['read'] / $group['delivered'] * 100, 1) : 0; ?>%"></i></span><b><?php echo e(analytics_percent($group['read'], $group['delivered'])); ?></b></td>
+                        <td class="num"><?php echo $group['medianReadSeconds'] !== null ? e(analytics_duration($group['medianReadSeconds'])) : '—'; ?></td><?php endif; ?></tr>
+                <?php endforeach; ?>
+                </tbody>
+            </table></div>
+            <?php endif; ?>
+        </article>
+    </div>
 </section>
 
 <section class="an-section" id="an-adoption" aria-labelledby="an-adoption-title">
