@@ -7739,21 +7739,64 @@ button.emergency-banner-link { border: 0; box-shadow: none; cursor: pointer; }
 .occ-show legend { display: block; margin-bottom: 4px; padding: 0; font-size: 12.5px; font-weight: 700; }
 .occ-show legend small { display: block; margin-top: 2px; color: var(--accent); font-size: 11.5px; font-weight: 600; line-height: 1.35; }
 .occ-show-label { color: var(--muted); font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
-.occ-show-row { display: flex; flex-wrap: wrap; gap: 5px; }
-.occ-show-check { display: inline-flex; align-items: center; gap: 0; margin: 0; padding: 4px 9px; border: 1px solid var(--line); border-radius: 999px; cursor: pointer; font-size: 12px; font-weight: 600; transition: border-color .15s, background-color .15s, opacity .15s; }
-.occ-show-check input { width: 13px; height: 13px; min-height: 0; margin: 0 6px 0 0; accent-color: var(--accent); }
-.occ-show-check:has(input:checked) { border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); background: color-mix(in srgb, var(--accent) 6%, var(--surface)); }
+/* A plain two-column checklist: checkbox, colour dot, label (no pill borders). */
+.occ-show-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 10px; margin-bottom: 4px; }
+.occ-show-row.is-list { grid-template-columns: minmax(0, 1fr); } /* assistance names are longer: one per line */
+.occ-show-check { display: flex; align-items: center; gap: 0; min-width: 0; margin: 0; padding: 5px 4px; border-radius: 6px; cursor: pointer; font-size: 12.5px; font-weight: 600; }
+.occ-show-check:hover { background: var(--surface-soft); }
+.occ-show-check input { width: 14px; height: 14px; min-height: 0; flex: 0 0 14px; margin: 0 8px 0 0; accent-color: var(--accent); }
+.occ-show-check span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .occ-show-check:not(:has(input:checked)) { color: var(--muted); }
 .occ-show-check:not(:has(input:checked)) .occ-dot { opacity: .35; }
 .occ-show-quick { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
-.occ-show-quick .btn-sm { min-height: 28px; padding: 3px 10px; font-size: 12px; }
+.occ-show-quick .btn-sm { flex: 1 1 auto; }
+.occ-show-quick .btn-sm { min-height: 30px; padding: 3px 8px; font-size: 12px; white-space: nowrap; }
 .occ-filtered-dot { width: 8px; height: 8px; margin-left: 2px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 2px var(--surface); }
 .occ-filtered-dot[hidden] { display: none; }
 .occ-need { display: inline-flex; align-items: center; margin-left: 6px; padding: 0 7px; border-radius: 999px; background: color-mix(in srgb, var(--c) 14%, transparent); color: var(--c); font-size: 10.5px; font-style: normal; font-weight: 700; line-height: 1.75; vertical-align: 1px; white-space: nowrap; }
 body[data-theme="dark"] .occ-need { background: color-mix(in srgb, var(--c) 24%, transparent); color: color-mix(in srgb, var(--c) 55%, #fff); }
 .occ-building.is-grounds { border-style: dashed; border-left-style: solid; }
 /* The People window opens near the top right, so it doesn't cover the simulation window (bottom right). */
-.sim-window.occ-group { top: 96px; right: 24px; bottom: auto; width: min(400px, calc(100vw - 32px)); height: min(600px, calc(100vh - 130px)); }
+.sim-window.occ-group { top: 96px; right: 24px; bottom: auto; width: min(500px, calc(100vw - 32px)); height: auto; max-height: min(640px, calc(100vh - 130px)); } /* as tall as its content */
+.occ-group .occ-sim-body { overflow-x: hidden; }
+/* Count tiles: All / Male / Female / Not given / Assistance; each filters the list below. */
+.occ-tiles { display: grid; grid-template-columns: repeat(var(--n, 5), minmax(0, 1fr)); gap: 6px; }
+.occ-tiles:has(.occ-tile.is-ring) { grid-template-columns: repeat(4, minmax(0, 1fr)) minmax(0, 1.25fr); } /* "Assistance" is the longest label */
+.occ-tile, button.occ-tile { display: grid; justify-items: start; gap: 2px; min-width: 0; min-height: 0; padding: 7px 8px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); box-shadow: none; color: var(--text); font-weight: 600; text-align: left; }
+.occ-tile b { font-size: 18px; font-weight: 800; line-height: 1.1; }
+.occ-tile span { display: flex; align-items: center; gap: 4px; max-width: 100%; overflow: hidden; color: var(--muted); font-size: 10.5px; white-space: nowrap; }
+.occ-tile span i { width: 8px; height: 8px; flex: 0 0 8px; border-radius: 50%; background: var(--c); }
+.occ-tile.is-ring span i { box-sizing: border-box; border: 2px solid var(--c); background: transparent; }
+.occ-tile:hover:not(:disabled) { border-color: color-mix(in srgb, var(--c) 50%, var(--line)); opacity: 1; }
+.occ-tile[aria-pressed="true"] { border-color: var(--c); background: color-mix(in srgb, var(--c) 9%, var(--surface)); box-shadow: inset 0 0 0 1px var(--c); }
+.occ-tile:disabled { cursor: default; opacity: 1; }
+.occ-mixbar { display: flex; height: 6px; overflow: hidden; border-radius: 999px; background: var(--surface-soft); }
+.occ-mixbar i { background: var(--c); }
+.occ-needs-line { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 0; font-size: 12px; font-weight: 600; }
+.occ-needs-line span { display: inline-flex; align-items: center; gap: 5px; }
+.occ-needs-line i { box-sizing: border-box; width: 9px; height: 9px; border: 2px solid var(--c); border-radius: 50%; }
+.occ-group-empty { padding: 18px 8px; color: var(--muted); font-size: 13px; text-align: center; }
+/* Map Manager full screen: the whole editor (left tools, map, panel) fills the screen. */
+.geo-layout:fullscreen, body.mm-pro .geo-layout:fullscreen { width: 100vw; height: 100vh !important; max-height: none; padding: 10px; border: 0; border-radius: 0; background: var(--page); }
+body.mm-pro .geo-layout:fullscreen { padding: 0; background: var(--surface-soft); }
+.geo-layout:fullscreen .geo-panel.card, .geo-layout:fullscreen .geo-map-card.card { height: 100%; max-height: none; }
+#fullscreen-map[aria-pressed="true"] { color: var(--accent); }
+
+/* Occupancy: hovering a building shows totals by sex and assistance. */
+.occ-tip-mix { display: block; margin-top: 3px; font-size: 12px; white-space: nowrap; }
+.occ-tip-mix .occ-dot { width: 8px; height: 8px; flex-basis: 8px; margin: 0 4px 0 6px; }
+.occ-tip-mix .occ-dot:first-child { margin-left: 0; }
+
+/* More room for the map: Full screen and Hide list buttons under Layers. */
+.occ-view-tools { position: absolute; top: 186px; left: 12px; z-index: 600; display: grid; justify-items: start; gap: 8px; }
+.occ-view-tools svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.occ-view-tools [aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+.occ-view-tools [hidden] { display: none; }
+body:not(.is-app) .occ-layout.is-side-hidden, .occ-layout.is-side-hidden { grid-template-columns: minmax(0, 1fr); }
+.occ-layout.is-side-hidden .occ-side { display: none; }
+.occ-map-card:fullscreen { display: flex; flex-direction: column; width: 100vw; height: 100vh; border: 0; border-radius: 0; background: var(--surface); }
+.occ-map-card:fullscreen .occ-map-stage { flex: 1; min-height: 0; }
+.occ-map-card:fullscreen .occ-map.geo-map { height: 100vh !important; min-height: 0; }
 .occ-group-bar { background: var(--surface-soft); }
 .occ-group-icon { display: grid; width: 28px; height: 28px; flex: 0 0 28px; place-items: center; border-radius: 8px; background: var(--accent-soft); color: var(--accent); }
 .occ-group-icon svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
