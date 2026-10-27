@@ -8303,14 +8303,28 @@ body.mm-pro .geo-layout:fullscreen { padding: 0; background: var(--surface-soft)
 @media (prefers-reduced-motion: reduce) { .osc-sync-button.is-busy svg, .osc-autosync[data-state="waiting"] svg { animation: none; } }
 
 /* Analytics: one section at a time (tabs), key findings, and the usability (SUS) tab. */
-.an-nav a[aria-current="page"] { border-color: var(--accent); background: var(--accent); color: #fff; }
+/* Section tabs: flat, with an underline on the open one (like the other tabs in the portal). */
+.an-nav { gap: 2px; margin: 0 0 16px; padding: 0; border-bottom: 1px solid var(--line); }
+.an-nav a, .an-nav a:hover { padding: 12px 14px 11px; border: 0; border-radius: 0; background: transparent; box-shadow: inset 0 -2px 0 transparent; color: var(--muted); font-size: 13.5px; font-weight: 600; transition: color .15s ease, box-shadow .15s ease; }
+.an-nav a:hover { color: var(--text); box-shadow: inset 0 -2px 0 var(--line-strong); }
+.an-nav a[aria-current="page"] { color: var(--text); box-shadow: inset 0 -2px 0 var(--accent); }
+.an-section > .an-section-title { display: none; }
 .an-section[hidden] { display: none; }
 @media print { .an-section[hidden] { display: block !important; } .an-nav, [data-an-copy] { display: none !important; } }
-.an-findings ul { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 8px; margin: 0 0 12px; padding: 0; list-style: none; }
-.an-findings li { display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface-soft); font-size: 13.5px; line-height: 1.45; }
-.an-finding-icon { display: grid; width: 30px; height: 30px; flex: none; place-items: center; border-radius: 9px; background: var(--accent-soft); color: var(--accent); }
-.an-finding-icon svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .an-findings { margin-bottom: 12px; }
+.an-findings-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 6px; }
+.an-findings-head .an-card-head { margin: 0; }
+.an-findings-head button { display: inline-flex; flex: none; align-items: center; gap: 6px; }
+.an-findings-head button svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.an-findings-list { margin: 0; padding: 0; list-style: none; counter-reset: finding; }
+.an-findings-list li { display: grid; grid-template-columns: 220px minmax(0, 1fr); align-items: baseline; gap: 6px 20px; padding: 12px 2px; border-top: 1px solid var(--line); counter-increment: finding; }
+.an-findings-list li:first-child { border-top: 0; }
+.an-finding-label { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 12px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
+.an-finding-label::before { min-width: 18px; color: var(--muted); content: counter(finding, decimal-leading-zero); font-variant-numeric: tabular-nums; opacity: .7; }
+.an-finding-icon { display: grid; width: 28px; height: 28px; flex: none; place-items: center; border-radius: 8px; background: var(--accent-soft); color: var(--accent); }
+.an-finding-icon svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.an-findings-list p { margin: 0; color: var(--text); font-size: 14px; line-height: 1.55; }
+@media (max-width: 700px) { .an-findings-list li { grid-template-columns: minmax(0, 1fr); } }
 .an-sus-top { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 18px 28px; align-items: center; }
 .an-sus-score { display: grid; justify-items: start; gap: 2px; }
 .an-sus-score strong { font-size: 46px; line-height: 1; font-variant-numeric: tabular-nums; }
