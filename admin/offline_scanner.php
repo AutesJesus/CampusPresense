@@ -34,11 +34,16 @@ $themeQuery->close();
         <a class="osc-brand" href="scanner.php" title="Back to the portal"><span class="brand-mark"><?php echo brand_logo(); ?></span><span><strong>Offline scanner</strong><small>Campus Presense</small></span></a>
         <div class="osc-head-status">
             <span class="osc-pill" data-osc-net><i></i><span>Checking…</span></span>
-            <span class="osc-pill osc-pill-sync" data-osc-summary title="Taps on this device"><b class="is-synced" data-count="synced">0</b><b class="is-pending" data-count="pending">0</b><b class="is-failed" data-count="failed">0</b></span>
-            <button type="button" class="btn-outline btn-sm" data-osc-sync>Sync now</button>
+            <span class="osc-pill osc-pill-sync" data-osc-summary title="Taps on this device">
+                <span class="osc-count is-synced"><b data-count="synced">0</b> synced</span>
+                <span class="osc-count is-pending"><b data-count="pending">0</b> waiting</span>
+                <span class="osc-count is-failed"><b data-count="failed">0</b> failed</span>
+            </span>
+            <button type="button" class="btn-outline btn-sm osc-sync-button" data-osc-sync><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.6L20 8M20 3v5h-5"/></svg><span>Sync now</span></button>
             <a class="btn btn-outline btn-sm osc-portal" href="scanner.php">Portal</a>
         </div>
     </header>
+    <p class="osc-autosync" data-osc-autosync aria-live="polite"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.6L20 8M20 3v5h-5"/></svg><span data-osc-autosync-text>Auto-sync is on: taps are sent by themselves whenever there is internet.</span></p>
     <p class="osc-signin" data-osc-signin hidden>You're signed out, so scans can't sync yet. They're safe on this device. <a href="login.php">Sign in again</a></p>
     <p class="osc-signin" data-osc-locked hidden>The offline scanner is already open in another tab or window. Use that one, so taps are saved in one place.</p>
 
@@ -53,7 +58,7 @@ $themeQuery->close();
                 <label class="osc-reader"><span>Reader</span><input type="text" maxlength="120" value="Main Gate" data-osc-reader autocomplete="off"></label>
             </div>
             <form class="osc-form" data-osc-form autocomplete="off">
-                <label for="osc-card" id="osc-scan-title">Tap a campus ID</label>
+                <label for="osc-card" id="osc-scan-title"><span class="osc-scan-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 7V4h3M17 4h3v3M20 17v3h-3M7 20H4v-3M7 12h10M9 9v6m6-6v6"/></svg></span>Tap a campus ID</label>
                 <div><input id="osc-card" type="text" maxlength="64" inputmode="numeric" placeholder="Waiting for a card…" data-osc-card autofocus><button type="submit">Record</button></div>
             </form>
             <div class="osc-result" data-osc-result data-state="idle" aria-live="polite">
@@ -75,7 +80,7 @@ $themeQuery->close();
                 </div>
             </header>
             <ul class="osc-list" data-osc-list></ul>
-            <p class="osc-empty" data-osc-empty>No taps yet.</p>
+            <p class="osc-empty" data-osc-empty><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7V4h3M17 4h3v3M20 17v3h-3M7 20H4v-3M7 12h10M9 9v6m6-6v6"/></svg><strong>No taps yet</strong><span>Taps made on this device show here with their sync status.</span></p>
             <footer class="osc-legend"><span><i class="is-synced"></i>Synced</span><span><i class="is-pending"></i>Waiting to sync</span><span><i class="is-failed"></i>Failed, trying again</span></footer>
         </section>
     </main>
