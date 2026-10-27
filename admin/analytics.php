@@ -52,7 +52,7 @@ $axisLabel = static fn(string $date): string => $range['weekly'] || $range['days
 
 /** Bar chart (SVG) of one series; every bar has a tooltip. */
 $barChart = static function (array $points, string $key, callable $tooltip, string $class) use ($niceMax, $axisLabel): string {
-    $width = 720; $height = 230; $left = 40; $bottom = 26; $top = 10;
+    $width = 1100; $height = 230; $left = 40; $bottom = 26; $top = 10;
     $count = max(1, count($points));
     $max = $niceMax((float) max(1, ...array_map(static fn($p) => $p[$key], $points ?: [[$key => 0]])));
     $plotW = $width - $left - 8; $plotH = $height - $top - $bottom;
@@ -74,7 +74,7 @@ $barChart = static function (array $points, string $key, callable $tooltip, stri
 };
 /** Area/line chart (SVG) of a running total. */
 $lineChart = static function (array $points, array $values, callable $tooltip) use ($niceMax, $axisLabel): string {
-    $width = 720; $height = 230; $left = 40; $bottom = 26; $top = 10;
+    $width = 1100; $height = 230; $left = 40; $bottom = 26; $top = 10;
     $count = count($points);
     $max = $niceMax((float) max(1, ...($values ?: [0])));
     $plotW = $width - $left - 8; $plotH = $height - $top - $bottom;
@@ -97,6 +97,107 @@ $lineChart = static function (array $points, array $values, callable $tooltip) u
         if ($i % $every === 0) $svg .= '<text class="an-axis" x="' . round($xFor($i), 1) . '" y="' . ($height - 8) . '" text-anchor="middle">' . e($axisLabel($point['date'])) . '</text>';
     }
     return $svg . '</svg>';
+};
+
+/** Columns for categories (hours, visit lengths, score bands): one series, a tooltip on each, every label shown when it fits. */
+$columnChart = static function (array $items, string $class = '', int $height = 210) use ($niceMax): string {
+    $width = 1100; $left = 40; $bottom = 26; $top = 10;
+    $count = max(1, count($items));
+    $max = $niceMax((float) max(1, ...array_column($items ?: [['value' => 0]], 'value')));
+    $plotW = $width - $left - 8; $plotH = $height - $top - $bottom;
+    $slot = $plotW / $count; $barW = max(4, min(24, $slot - 2));
+    $every = max(1, (int) ceil($count / 12));
+    $svg = '<svg class="an-chart ' . $class . '" viewBox="0 0 ' . $width . ' ' . $height . '" role="img" aria-label="Column chart">';
+    for ($i = 0; $i <= 4; $i++) {
+        $y = $top + $plotH - $plotH * $i / 4;
+        $svg .= '<line class="an-gridline" x1="' . $left . '" x2="' . ($width - 8) . '" y1="' . $y . '" y2="' . $y . '"/><text class="an-axis" x="' . ($left - 6) . '" y="' . ($y + 4) . '" text-anchor="end">' . number_format($max * $i / 4) . '</text>';
+    }
+    foreach (array_values($items) as $i => $item) {
+        $h = $item['value'] > 0 ? max(2, $plotH * $item['value'] / $max) : 0;
+        $x = $left + $slot * $i + ($slot - $barW) / 2;
+        $y = $top + $plotH - $h;
+        // 4px rounded top, square at the baseline.
+        $r = min(4, $h, $barW / 2);
+        $path = $h > 0 ? 'M' . round($x, 1) . ',' . round($top + $plotH, 1) . 'V' . round($y + $r, 1) . 'Q' . round($x, 1) . ',' . round($y, 1) . ' ' . round($x + $r, 1) . ',' . round($y, 1)
+            . 'H' . round($x + $barW - $r, 1) . 'Q' . round($x + $barW, 1) . ',' . round($y, 1) . ' ' . round($x + $barW, 1) . ',' . round($y + $r, 1) . 'V' . round($top + $plotH, 1) . 'Z' : '';
+        $svg .= '<g class="an-col' . (!empty($item['highlight']) ? ' is-highlight' : '') . '"><path d="' . $path . '"/><rect class="an-hit" x="' . round($left + $slot * $i, 1) . '" y="' . $top . '" width="' . round($slot, 1) . '" height="' . $plotH . '"/><title>' . e($item['tooltip']) . '</title></g>';
+        if ($i % $every === 0) $svg .= '<text class="an-axis" x="' . round($left + $slot * $i + $slot / 2, 1) . '" y="' . ($height - 8) . '" text-anchor="middle">' . e($item['label']) . '</text>';
+    }
+    return $svg . '</svg>';
+};
+/** Two series side by side per day or week (entries and exits), from one baseline, with a legend above. */
+$pairChart = static function (array $points, array $series, callable $tooltip) use ($niceMax, $axisLabel): string {
+    $width = 1100; $height = 230; $left = 40; $bottom = 26; $top = 10;
+    $count = max(1, count($points));
+    $max = $niceMax((float) max(1, ...array_map(static fn($p) => max(array_map(static fn($s) => $p[$s[0]], $series)), $points ?: [array_fill_keys(array_column($series, 0), 0)])));
+    $plotW = $width - $left - 8; $plotH = $height - $top - $bottom;
+    $slot = $plotW / $count; $barW = max(2, min(12, ($slot - 6) / 2));
+    $every = max(1, (int) ceil($count / 10));
+    $svg = '<svg class="an-chart" viewBox="0 0 ' . $width . ' ' . $height . '" role="img" aria-label="Bar chart, ' . e(implode(' and ', array_column($series, 1))) . '">';
+    for ($i = 0; $i <= 4; $i++) {
+        $y = $top + $plotH - $plotH * $i / 4;
+        $svg .= '<line class="an-gridline" x1="' . $left . '" x2="' . ($width - 8) . '" y1="' . $y . '" y2="' . $y . '"/><text class="an-axis" x="' . ($left - 6) . '" y="' . ($y + 4) . '" text-anchor="end">' . number_format($max * $i / 4) . '</text>';
+    }
+    foreach ($points as $i => $point) {
+        $center = $left + $slot * $i + $slot / 2;
+        $svg .= '<g class="an-pair">';
+        foreach ($series as $index => [$key, , $tone]) {
+            $h = $point[$key] > 0 ? max(2, $plotH * $point[$key] / $max) : 0;
+            $x = $index === 0 ? $center - $barW - 1 : $center + 1; // a 2px gap between the pair
+            $svg .= '<rect class="an-series ' . $tone . '" x="' . round($x, 1) . '" y="' . round($top + $plotH - $h, 1) . '" width="' . round($barW, 1) . '" height="' . round($h, 1) . '" rx="' . min(3, $barW / 2) . '"/>';
+        }
+        $svg .= '<rect class="an-hit" x="' . round($left + $slot * $i, 1) . '" y="' . $top . '" width="' . round($slot, 1) . '" height="' . $plotH . '"/><title>' . e($tooltip($point)) . '</title></g>';
+        if ($i % $every === 0) $svg .= '<text class="an-axis" x="' . round($center, 1) . '" y="' . ($height - 8) . '" text-anchor="middle">' . e($axisLabel($point['date'])) . '</text>';
+    }
+    return $svg . '</svg>';
+};
+/** A trend line over the period with gaps where there is no value; $max fixes the top (e.g. 100 for percentages). */
+$trendChart = static function (array $points, array $values, callable $tooltip, callable $tick, ?float $max = null, ?float $min = null) use ($niceMax, $axisLabel): string {
+    $width = 1100; $height = 200; $left = 46; $bottom = 26; $top = 10;
+    $count = count($points);
+    $known = array_filter($values, static fn($v) => $v !== null);
+    $max ??= $niceMax((float) max(1, ...($known ?: [0])));
+    $min ??= 0;
+    $plotW = $width - $left - 8; $plotH = $height - $top - $bottom;
+    $xFor = static fn(int $i) => $left + ($count > 1 ? $plotW * $i / ($count - 1) : $plotW / 2);
+    $yFor = static fn(float $v) => $top + $plotH - $plotH * max(0, min(1, ($v - $min) / max(0.0001, $max - $min)));
+    $every = max(1, (int) ceil($count / 10));
+    $svg = '<svg class="an-chart an-chart-trend" viewBox="0 0 ' . $width . ' ' . $height . '" role="img" aria-label="Line chart">';
+    for ($i = 0; $i <= 4; $i++) {
+        $value = $min + ($max - $min) * $i / 4;
+        $y = $top + $plotH - $plotH * $i / 4;
+        $svg .= '<line class="an-gridline" x1="' . $left . '" x2="' . ($width - 8) . '" y1="' . $y . '" y2="' . $y . '"/><text class="an-axis" x="' . ($left - 6) . '" y="' . ($y + 4) . '" text-anchor="end">' . e($tick($value)) . '</text>';
+    }
+    // One polyline per run of days with values, so a day without taps is a gap, not a drop to zero.
+    $runs = [[]];
+    foreach ($values as $i => $value) {
+        if ($value === null) { if ($runs[count($runs) - 1]) $runs[] = []; continue; }
+        $runs[count($runs) - 1][] = round($xFor($i), 1) . ',' . round($yFor($value), 1);
+    }
+    foreach ($runs as $run) if (count($run) > 1) $svg .= '<polyline class="an-line" points="' . implode(' ', $run) . '"/>';
+    foreach ($points as $i => $point) {
+        if ($values[$i] !== null) $svg .= '<g class="an-dot"><circle cx="' . round($xFor($i), 1) . '" cy="' . round($yFor($values[$i]), 1) . '" r="4"/><circle class="an-hit" cx="' . round($xFor($i), 1) . '" cy="' . round($yFor($values[$i]), 1) . '" r="12"/><title>' . e($tooltip($point, $values[$i])) . '</title></g>';
+        if ($i % $every === 0) $svg .= '<text class="an-axis" x="' . round($xFor($i), 1) . '" y="' . ($height - 8) . '" text-anchor="middle">' . e($axisLabel($point['date'])) . '</text>';
+    }
+    return $svg . '</svg>';
+};
+/** 100% stacked bars, one per row (e.g. accounts vs visitors by sex), with a legend; segments are separated by a 2px gap. */
+$shareRows = static function (array $rows, array $segments) use ($num): string {
+    $html = '<div class="an-share"><ul class="an-legend-keys">';
+    foreach ($segments as [$key, $label, $tone]) $html .= '<li><i class="' . $tone . '"></i>' . e($label) . '</li>';
+    $html .= '</ul>';
+    foreach ($rows as [$rowLabel, $values]) {
+        $total = array_sum($values);
+        $html .= '<div class="an-share-row"><span class="an-share-label">' . e($rowLabel) . '<small>' . $num($total) . '</small></span><span class="an-share-bar">';
+        foreach ($segments as [$key, $label, $tone]) {
+            $value = (int) ($values[$key] ?? 0);
+            if (!$value) continue;
+            $share = $value / max(1, $total) * 100;
+            $html .= '<i class="' . $tone . '" style="width:' . round($share, 2) . '%" title="' . e($label . ': ' . number_format($value) . ' (' . round($share) . '%)') . '">' . ($share >= 12 ? '<b>' . round($share) . '%</b>' : '') . '</i>';
+        }
+        $html .= '</span></div>';
+    }
+    return $html . '</div>';
 };
 
 // Running total of accounts across the period.
@@ -259,6 +360,31 @@ require __DIR__ . '/../includes/admin_layout_start.php';
                 <p class="an-legend"><span>Fewer</span><i style="--level:.1"></i><i style="--level:.35"></i><i style="--level:.6"></i><i style="--level:.85"></i><i style="--level:1"></i><span>More</span></p>
             <?php else: ?><p class="an-empty">No arrivals in this period.</p><?php endif; ?>
         </article>
+        <article class="card an-card">
+            <header class="an-card-head"><h3>Entries and exits per <?php echo $range['weekly'] ? 'week' : 'day'; ?></h3><p>Recognized gate taps. When exits stay well below entries, people are leaving without tapping out.</p></header>
+            <?php if ($summary['taps']): ?>
+                <ul class="an-legend-keys"><li><i class="is-s1"></i>Entries</li><li><i class="is-s2"></i>Exits</li></ul>
+                <?php echo $pairChart($timeline, [['entries', 'Entries', 'is-s1'], ['exits', 'Exits', 'is-s2']], static fn($p) => $pointLabel($p['date']) . ': ' . $p['entries'] . ' entries · ' . $p['exits'] . ' exits'); ?>
+            <?php else: ?><p class="an-empty">No gate taps in this period.</p><?php endif; ?>
+        </article>
+        <?php
+        $arrivalsByHour = array_fill(0, 24, 0);
+        foreach ($report['heatmap'] as $hours) foreach ($hours as $hour => $count) $arrivalsByHour[$hour] += $count;
+        $peakHour = array_sum($arrivalsByHour) ? array_search(max($arrivalsByHour), $arrivalsByHour, true) : null;
+        $hourItems = [];
+        for ($h = $firstHour; $h <= $lastHour; $h++) $hourItems[] = ['label' => $hourLabel($h), 'value' => $arrivalsByHour[$h], 'highlight' => $h === $peakHour,
+            'tooltip' => date('g A', mktime($h, 0)) . '–' . date('g A', mktime($h + 1, 0)) . ': ' . $arrivalsByHour[$h] . ' arrival' . ($arrivalsByHour[$h] === 1 ? '' : 's')];
+        ?>
+        <article class="card an-card">
+            <header class="an-card-head"><h3>Arrivals by hour of day</h3><p>Entry taps in each hour, all days together.<?php echo $peakHour !== null ? ' Busiest: ' . e(date('g A', mktime($peakHour, 0))) . ' (highlighted).' : ''; ?></p></header>
+            <?php echo $peakHour !== null ? $columnChart($hourItems) : '<p class="an-empty">No arrivals in this period.</p>'; ?>
+        </article>
+        <article class="card an-card">
+            <header class="an-card-head"><h3>How long people stay</h3><p>Completed visits (an entry and an exit on the same day) by length.</p></header>
+            <?php if ($visits['visits']): ?>
+                <?php echo $columnChart(array_map(static fn($b) => ['label' => $b['label'], 'value' => $b['count'], 'tooltip' => $b['label'] . ': ' . $b['count'] . ' visit' . ($b['count'] === 1 ? '' : 's')], $visits['stayBuckets'])); ?>
+            <?php else: ?><p class="an-empty">No completed visits in this period.</p><?php endif; ?>
+        </article>
         <?php echo $staySection('Stay by department / course', $visits['byDepartment']); ?>
         <?php echo $staySection('Stay by year level', $visits['byYear']); ?>
         <?php echo $staySection('Stay by sex', $visits['bySex']); ?>
@@ -269,6 +395,10 @@ require __DIR__ . '/../includes/admin_layout_start.php';
 <section class="an-section" id="an-people" aria-labelledby="an-people-title">
     <h3 class="an-section-title" id="an-people-title">People</h3>
     <div class="an-grid">
+        <article class="card an-card">
+            <header class="an-card-head"><h3>Sex mix</h3><p>Share of all accounts and of people who came to campus in this period. Hover a segment for the count.</p></header>
+            <?php echo $shareRows([['All accounts', $people['accounts']['sex']], ['Came to campus', $people['visitors']['sex']]], [['male', 'Male', 'is-s1'], ['female', 'Female', 'is-s5'], ['unspecified', 'Not given', 'is-muted']]); ?>
+        </article>
         <article class="card an-card an-span-2">
             <header class="an-card-head"><h3>Who the accounts and visitors are</h3><p>From people's profiles. "Came to campus" is anyone with an entry tap in this period.<?php echo $people['withNeeds'] ? ' Assistance numbers are shown to campus safety staff only.' : ''; ?></p></header>
             <div class="an-table-wrap"><table class="an-table">
@@ -349,6 +479,11 @@ require __DIR__ . '/../includes/admin_layout_start.php';
             </ul>
         </article>
         <article class="card an-card">
+            <header class="an-card-head"><h3>Spread of scores</h3><p>How many answers fall in each 10-point band. 68 is the usual average.</p></header>
+            <?php echo $columnChart(array_map(static fn($i, $count) => ['label' => ($i * 10) . '–' . ($i === 9 ? 100 : $i * 10 + 9), 'value' => $count, 'highlight' => $i >= 7,
+                'tooltip' => 'Score ' . ($i * 10) . ' to ' . ($i === 9 ? 100 : $i * 10 + 9.9) . ': ' . $count . ' answer' . ($count === 1 ? '' : 's')], array_keys($sus['histogram']), $sus['histogram'])); ?>
+        </article>
+        <article class="card an-card">
             <header class="an-card-head"><h3>Each statement</h3><p>Average answer (1 to 5). For odd statements higher is better; for even ones (negative wording) lower is better.</p></header>
             <ol class="an-sus-items">
                 <?php foreach ($sus['items'] as $item): $good = $item['positive'] ? ($item['mean'] - 1) / 4 : (5 - $item['mean']) / 4; ?>
@@ -383,6 +518,17 @@ require __DIR__ . '/../includes/admin_layout_start.php';
 
 <section class="an-section" id="an-gates" aria-labelledby="an-gates-title">
     <h3 class="an-section-title" id="an-gates-title">Gate readers</h3>
+        <article class="card an-card">
+            <header class="an-card-head"><h3>Recognition rate per <?php echo $range['weekly'] ? 'week' : 'day'; ?></h3><p>Share of gate taps that matched a registered card. Gaps are days without taps.</p></header>
+            <?php echo $summary['taps'] ? $trendChart($timeline, array_map(static fn($p) => $p['taps'] ? $p['recognized'] / $p['taps'] * 100 : null, $timeline),
+                static fn($p, $v) => $pointLabel($p['date']) . ': ' . round($v, 1) . '% recognized (' . $p['recognized'] . ' of ' . $p['taps'] . ' taps)', static fn($v) => round($v) . '%', 100.0) : '<p class="an-empty">No gate taps in this period.</p>'; ?>
+        </article>
+        <article class="card an-card">
+            <header class="an-card-head"><h3>Tap save time per <?php echo $range['weekly'] ? 'week' : 'day'; ?></h3><p>Typical (median) time the server took to record a tap. Lower is faster.</p></header>
+            <?php $speedValues = array_column($timeline, 'scanMs'); ?>
+            <?php echo array_filter($speedValues, static fn($v) => $v !== null) ? $trendChart($timeline, $speedValues,
+                static fn($p, $v) => $pointLabel($p['date']) . ': ' . number_format($v, 1) . ' ms typical', static fn($v) => (abs($v - round($v)) < .05 ? round($v) : number_format($v, 1)) . ' ms') : '<p class="an-empty">No timed taps in this period.</p>'; ?>
+        </article>
     <article class="card an-card">
         <header class="an-card-head"><h3>Reliability by reader</h3><p>Repeat taps are the same card at the same gate and direction within <?php echo ANALYTICS_REPEAT_SECONDS / 60; ?> minutes, often a slow or double read. Save time is how long recording a tap took on the server.</p></header>
         <?php if ($report['readers']): ?>
@@ -476,6 +622,17 @@ require __DIR__ . '/../includes/admin_layout_start.php';
             <?php else: ?><p class="an-empty">No timed alerts in this period. Times are recorded for alerts sent from now on.</p><?php endif; ?>
         </article>
         <?php $cov = $delivery['coverage']; ?>
+        <article class="card an-card">
+            <header class="an-card-head"><h3>Share of alerts read, by type</h3><p>In-app alerts opened by the people they were sent to.</p></header>
+            <?php $readTypes = array_filter($alerts['types'], static fn($t) => $t['delivered'] > 0); ?>
+            <?php if (!$readTypes): ?><p class="an-empty">No alerts were delivered in the app in this period.</p><?php else: ?>
+            <ul class="an-bars">
+                <?php foreach ($readTypes as $type): $rate = $type['read'] / $type['delivered'] * 100; ?>
+                <li><span class="an-bars-label"><?php echo e($type['label']); ?></span><span class="an-bars-track"><i style="width: <?php echo round($rate, 1); ?>%"></i></span><span class="an-bars-value"><b><?php echo round($rate); ?>%</b><small><?php echo $num($type['read']); ?> of <?php echo $num($type['delivered']); ?></small></span></li>
+                <?php endforeach; ?>
+            </ul>
+            <?php endif; ?>
+        </article>
         <article class="card an-card an-span-2">
             <header class="an-card-head"><h3>Who alerts can reach</h3><p>Active accounts right now</p></header>
             <ul class="an-bars an-bars-compact">
