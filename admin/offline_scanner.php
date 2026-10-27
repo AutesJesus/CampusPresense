@@ -42,7 +42,7 @@ $themeQuery->close();
     <p class="osc-signin" data-osc-signin hidden>You're signed out, so scans can't sync yet. They're safe on this device. <a href="login.php">Sign in again</a></p>
     <p class="osc-signin" data-osc-locked hidden>The offline scanner is already open in another tab or window. Use that one, so taps are saved in one place.</p>
 
-    <main class="osc-main">
+    <main class="osc-main<?php echo staff_scanner_only() ? ' is-scan-only' : ''; ?>">
         <section class="card osc-scan" aria-labelledby="osc-scan-title">
             <div class="osc-controls">
                 <div class="osc-modes" role="radiogroup" aria-label="Direction">
@@ -64,7 +64,8 @@ $themeQuery->close();
             <p class="osc-roster" data-osc-roster>Card list not downloaded yet.</p>
         </section>
 
-        <section class="card osc-log" aria-labelledby="osc-log-title">
+        <!-- Scanner accounts (gate stations, IoT devices) see no tap log: taps still queue and sync. -->
+        <section class="card osc-log" aria-labelledby="osc-log-title"<?php echo staff_scanner_only() ? ' hidden' : ''; ?>>
             <header class="osc-log-head">
                 <h2 id="osc-log-title">Taps on this device</h2>
                 <div class="osc-filter" role="tablist" aria-label="Show taps">

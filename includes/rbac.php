@@ -2,16 +2,25 @@
 /**
  * Role-based access control.
  *
- * Five roles. Staff sign in to the admin portal: Admin (always everything), Security and DRRM (what the
- * Roles & access page allows). Students and employees use the user portal, with a few features that can
- * be switched off per role. Permissions not saved yet fall back to the defaults below.
+ * Six roles. Staff sign in to the admin portal: Admin (always everything), Security and DRRM (what the
+ * Roles & access page allows), and Scanner (the RFID scanner and nothing else, for gate stations and devices).
+ * Students and employees use the user portal, with a few features that can be switched off per role.
+ * Permissions not saved yet fall back to the defaults below.
  */
 
 const RBAC_STAFF_ROLES = [
     'admin' => ['label' => 'Admin', 'hint' => 'Full access to everything, including roles and backups', 'color' => '#b85f66'],
     'security' => ['label' => 'Security', 'hint' => 'Gate and security staff', 'color' => '#2f5fd0'],
     'drrm' => ['label' => 'DRRM', 'hint' => 'Disaster risk reduction and management office', 'color' => '#c98500'],
+    'scanner' => ['label' => 'Scanner', 'hint' => 'Scanning stations only: records card taps, sees no history or people lists', 'color' => '#6d5bd0'],
 ];
+/**
+ * Roles whose permissions are fixed (not on the Roles & access switches). Scanner stations, and later IoT gate
+ * devices, only record taps; they never see scan history, people or any other page.
+ */
+const RBAC_FIXED_ROLES = ['scanner' => ['scanner.use']];
+/** The only admin pages (and endpoints) a fixed Scanner account may open; settings.php is for its password. */
+const RBAC_SCANNER_PAGES = ['scanner.php', 'offline_scanner.php', 'scan_sync.php', 'settings.php'];
 const RBAC_USER_ROLES = [
     'student' => ['label' => 'Student', 'hint' => 'User portal', 'color' => '#1f8a4c'],
     'employee' => ['label' => 'Employee', 'hint' => 'User portal', 'color' => '#0f8f8a'],
@@ -82,6 +91,7 @@ function rbac_permission_list(string $portal = 'staff'): array
 function rbac_role_permissions(mysqli $conn, string $role): array
 {
     if ($role === 'admin') return array_keys(rbac_permission_list('staff'));
+    if (isset(RBAC_FIXED_ROLES[$role])) return RBAC_FIXED_ROLES[$role];
     if (isset($GLOBALS['rbac_cache'][$role])) return $GLOBALS['rbac_cache'][$role];
     $portal = isset(RBAC_USER_ROLES[$role]) ? 'user' : 'staff';
     $known = rbac_permission_list($portal);
@@ -100,6 +110,12 @@ function rbac_role_permissions(mysqli $conn, string $role): array
 function rbac_forget(): void
 {
     unset($GLOBALS['rbac_cache']);
+}
+
+/** Whether the signed-in staff member is a Scanner account (the scanner page only, no history). */
+function staff_scanner_only(): bool
+{
+    return current_admin() !== null && staff_role() === 'scanner';
 }
 
 function staff_role(): string
@@ -188,7 +204,7 @@ function require_user_permission(string $permission): void
 /** Saves one role's permissions (only known, unlocked ones; Admin can't be changed). */
 function rbac_save_role(mysqli $conn, string $role, array $permissions): array
 {
-    if ($role === 'admin' || (!isset(RBAC_STAFF_ROLES[$role]) && !isset(RBAC_USER_ROLES[$role]))) return [];
+    if ($role === 'admin' || isset(RBAC_FIXED_ROLES[$role]) || (!isset(RBAC_STAFF_ROLES[$role]) && !isset(RBAC_USER_ROLES[$role]))) return [];
     $known = rbac_permission_list(isset(RBAC_USER_ROLES[$role]) ? 'user' : 'staff');
     $changes = [];
     $before = rbac_role_permissions($conn, $role);

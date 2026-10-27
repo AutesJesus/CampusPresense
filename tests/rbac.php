@@ -9,7 +9,8 @@ if (PHP_SAPI !== 'cli') {
 
 $scenarios = ['admin_has_everything', 'security_defaults', 'security_page_blocked', 'security_page_allowed', 'sidebar_hides_links', 'map_action_needs_permission',
     'save_matrix', 'locked_cannot_be_granted', 'reset_role', 'rbac_page_admin_only', 'create_staff', 'cannot_change_own_role', 'disabled_staff_signed_out',
-    'disabled_staff_cannot_sign_in', 'bell_filtered', 'user_feature_off', 'user_nav_hides_feature', 'search_users', 'search_admin_only', 'create_staff_from_user', 'user_linked_once'];
+    'disabled_staff_cannot_sign_in', 'bell_filtered', 'user_feature_off', 'user_nav_hides_feature', 'search_users', 'search_admin_only', 'create_staff_from_user', 'user_linked_once',
+    'scanner_only_scans', 'scanner_page_has_no_history', 'scanner_blocked_elsewhere', 'scanner_endpoint_refused', 'scanner_cannot_be_widened', 'scanner_offline_no_log'];
 $scenario = $argv[1] ?? null;
 
 if ($scenario === null) {
@@ -236,6 +237,43 @@ switch ($scenario) {
         $page = 'admin/rbac.php';
         $post(['action' => 'create_staff', 'user_id' => (string) $userId, 'username' => "{$prefix}-again", 'first_name' => 'Zz', 'last_name' => 'Student', 'email' => '', 'role' => 'security', 'password' => 'Temporary pass 1234']);
         $testCheck = static fn() => [!$conn->query("SELECT id FROM admins WHERE username = '{$prefix}-again'")->fetch_assoc() && str_contains($_SESSION['flash']['error'] ?? '', 'already has a staff account'), 'a person can only be linked to one staff account'];
+        break;
+    case 'scanner_only_scans':
+        $signIn($makeStaff('scanner'), 'scanner');
+        $testCheck = static fn() => [admin_can('scanner.use') && !admin_can('scans.view') && !admin_can('dashboard.view') && !admin_can('users.view') && !admin_can('occupancy.view')
+            && rbac_first_page() === 'scanner.php' && staff_scanner_only(), 'a Scanner account can scan and do nothing else'];
+        break;
+    case 'scanner_page_has_no_history':
+        $signIn($makeStaff('scanner'), 'scanner');
+        $page = 'admin/scanner.php';
+        $testCheck = static fn(string $html) => [str_contains($html, 'data-scan-queue-form') && !str_contains($html, 'scan_history.php') && !str_contains($html, 'Recent scans')
+            && !str_contains($html, 'Entries today') && !str_contains($html, 'topbar-search') && !str_contains($html, 'href="dashboard.php"') && str_contains($html, 'Scanner staff'),
+            'the Scanner sees the scanner only: no recent scans, totals, history links, search or other pages'];
+        break;
+    case 'scanner_blocked_elsewhere':
+        $signIn($makeStaff('scanner'), 'scanner');
+        $page = 'admin/scan_history.php';
+        // require_admin() redirects before the page prints anything (CLI has no headers to read).
+        $testCheck = static fn(string $html) => [trim($html) === '' && empty($_SESSION['flash']['error']),
+            'a Scanner account opening Scan History is sent back to the scanner'];
+        break;
+    case 'scanner_endpoint_refused':
+        $signIn($makeStaff('scanner'), 'scanner');
+        $page = 'admin/scan_events.php';
+        $_SERVER['HTTP_ACCEPT'] = 'text/event-stream';
+        $testCheck = static fn(string $html) => [str_contains($html, '"ok":false') && str_contains($html, 'only use the RFID scanner'), 'live scan feeds refuse Scanner accounts'];
+        break;
+    case 'scanner_cannot_be_widened':
+        $signIn($makeStaff('admin'), 'admin');
+        $page = 'admin/rbac.php';
+        $post(['action' => 'save_permissions', 'perm' => ['scanner' => ['scans.view', 'dashboard.view', 'scanner.use'], 'security' => ['scans.view']]]);
+        $testCheck = static fn() => [rbac_role_permissions($conn, 'scanner') === ['scanner.use'] && rbac_save_role($conn, 'scanner', ['scans.view']) === []
+            && (int) $conn->query("SELECT COUNT(*) AS c FROM role_permissions WHERE role = 'scanner'")->fetch_assoc()['c'] === 0, 'the Scanner role is fixed: Roles & access cannot add to it'];
+        break;
+    case 'scanner_offline_no_log':
+        $signIn($makeStaff('scanner'), 'scanner');
+        $page = 'admin/offline_scanner.php';
+        $testCheck = static fn(string $html) => [str_contains($html, 'data-osc-form') && preg_match('/class="card osc-log"[^>]*hidden/', $html) === 1, 'the offline scanner hides its tap log from Scanner accounts'];
         break;
 }
 if ($page !== null) {

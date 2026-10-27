@@ -4,7 +4,7 @@ require_admin();
 require_permission('rbac.manage');
 
 $adminId = (int) current_admin()['id'];
-$editableRoles = array_merge(array_diff(array_keys(RBAC_STAFF_ROLES), ['admin']), array_keys(RBAC_USER_ROLES));
+$editableRoles = array_merge(array_diff(array_keys(RBAC_STAFF_ROLES), ['admin'], array_keys(RBAC_FIXED_ROLES)), array_keys(RBAC_USER_ROLES));
 $activeAdmins = static fn() => (int) $conn->query("SELECT COUNT(*) AS c FROM admins WHERE role = 'admin' AND is_active = 1")->fetch_assoc()['c'];
 $findStaff = static function (int $id) use ($conn): ?array {
     $stmt = $conn->prepare('SELECT id, username, role, is_active FROM admins WHERE id = ? LIMIT 1');
@@ -199,6 +199,7 @@ $roleIcons = [
     'admin' => '<circle cx="8" cy="15" r="4"/><path d="m10.8 12.2 8.7-8.7M16 7l2.5 2.5M14 9l2 2"/>',
     'security' => '<path d="M12 22s8-4 8-11V5l-8-3-8 3v6c0 7 8 11 8 11Z"/><path d="m9 12 2 2 4-4"/>',
     'drrm' => '<path d="M12 4 21 20H3L12 4Zm0 6v4.5m0 2.5v.5"/>',
+    'scanner' => '<path d="M4 7V4h3M17 4h3v3M20 17v3h-3M7 20H4v-3M7 12h10M9 9v6m6-6v6"/>',
     'student' => '<path d="M3 9.5 12 4l9 5.5-9 5.5-9-5.5Z"/><path d="M7 12v4.5c1.4 1.3 3.1 2 5 2s3.6-.7 5-2V12M21 9.5V15"/>',
     'employee' => '<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M3 13h18"/>',
 ];
@@ -244,7 +245,7 @@ $roleMeta = RBAC_STAFF_ROLES + RBAC_USER_ROLES;
                         <th scope="col"><?php echo $portal === 'staff' ? 'Staff portal' : 'User portal'; ?></th>
                         <?php foreach ($roles as $role): ?>
                         <th scope="col" style="--role:<?php echo $roleMeta[$role]['color']; ?>"><span class="rbac-col-head"><span class="rbac-dot"></span><?php echo e($roleMeta[$role]['label']); ?></span>
-                            <?php if ($role !== 'admin'): ?><button type="submit" form="rbac-reset-<?php echo $role; ?>" class="rbac-reset" title="Go back to the default permissions for <?php echo e($roleMeta[$role]['label']); ?>">Reset</button><?php else: ?><small>Always on</small><?php endif; ?></th>
+                            <?php if (isset(RBAC_FIXED_ROLES[$role])): ?><small>Fixed</small><?php elseif ($role !== 'admin'): ?><button type="submit" form="rbac-reset-<?php echo $role; ?>" class="rbac-reset" title="Go back to the default permissions for <?php echo e($roleMeta[$role]['label']); ?>">Reset</button><?php else: ?><small>Always on</small><?php endif; ?></th>
                         <?php endforeach; ?>
                     </tr></thead>
                     <?php foreach ($groups as $groupName => $permissions): ?>
@@ -256,6 +257,7 @@ $roleMeta = RBAC_STAFF_ROLES + RBAC_USER_ROLES;
                             <?php foreach ($roles as $role): ?>
                             <td>
                                 <?php if ($role === 'admin'): ?><span class="rbac-fixed is-on" title="Admins always have this"><?php echo $check; ?></span>
+                                <?php elseif (isset(RBAC_FIXED_ROLES[$role])): ?><?php if (in_array($key, RBAC_FIXED_ROLES[$role], true)): ?><span class="rbac-fixed is-on" title="Scanner accounts always have this, and nothing else"><?php echo $check; ?></span><?php else: ?><span class="rbac-fixed" title="Scanner accounts only use the scanner">–</span><?php endif; ?>
                                 <?php elseif ($locked): ?><span class="rbac-fixed" title="Admins only"><?php echo $lock; ?></span>
                                 <?php else: ?><label class="rbac-switch" style="--role:<?php echo $roleMeta[$role]['color']; ?>"><input type="checkbox" name="perm[<?php echo $role; ?>][]" value="<?php echo e($key); ?>" <?php echo in_array($key, $granted[$role], true) ? 'checked' : ''; ?> aria-label="<?php echo e($roleMeta[$role]['label'] . ': ' . $info['label']); ?>"><span></span></label><?php endif; ?>
                             </td>

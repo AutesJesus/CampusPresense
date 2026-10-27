@@ -124,7 +124,7 @@ switch ($scenario) {
             $_SESSION['admin'] = ['id' => 1, 'username' => 'x', 'role' => $role];
             $seen[$role] = accessibility_staff_can_see();
         }
-        $testCheck = static fn() => [$seen === ['admin' => true, 'security' => true, 'drrm' => true],
+        $testCheck = static fn() => [$seen === ['admin' => true, 'security' => true, 'drrm' => true, 'scanner' => false],
             'assistance details are for the campus safety roles only (Admin, Security, DRRM); got ' . json_encode($seen)];
         break;
     case 'export_has_sex_and_needs':

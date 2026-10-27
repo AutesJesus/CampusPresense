@@ -321,6 +321,19 @@ function require_admin(): void
     $_SESSION['admin']['must_change_password'] = (int) $adminAccount['must_change_password'];
     // The role is read on every request, so a change made on the Roles & access page applies right away.
     $_SESSION['admin']['role'] = (string) $adminAccount['role'];
+    // Scanner accounts (gate stations, IoT devices) reach the scanner and nothing else, whatever the link.
+    $page = basename($_SERVER['SCRIPT_NAME'] ?? '');
+    if ($adminAccount['role'] === 'scanner' && !in_array($page, RBAC_SCANNER_PAGES, true)) {
+        $wantsJson = str_contains($_SERVER['HTTP_ACCEPT'] ?? '', 'json') || str_contains($_SERVER['HTTP_ACCEPT'] ?? '', 'event-stream')
+            || ($_SERVER['HTTP_X_REQUESTED_WITH'] ?? '') !== '' || $_SERVER['REQUEST_METHOD'] !== 'GET';
+        if ($wantsJson) {
+            http_response_code(403);
+            header('Content-Type: application/json');
+            echo json_encode(['ok' => false, 'message' => 'Scanner accounts can only use the RFID scanner.']);
+            exit;
+        }
+        redirect('/CampusPresense_2.0/admin/scanner.php');
+    }
     if (!empty($adminAccount['must_change_password']) && basename($_SERVER['SCRIPT_NAME'] ?? '') !== 'settings.php') {
         redirect('/CampusPresense_2.0/admin/settings.php');
     }

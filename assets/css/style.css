@@ -5747,6 +5747,8 @@ html.is-offline .app-top { top: var(--offline-bar-h, 36px); }
 .osc-result div > span { color: var(--muted); font-size: 13px; }
 .osc-roster { margin: 0; color: var(--muted); font-size: 12px; }
 .osc-log { display: grid; gap: 10px; }
+.osc-log[hidden] { display: none; }
+.osc-main.is-scan-only { grid-template-columns: minmax(0, 640px); justify-content: center; }
 .osc-log-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
 .osc-log-head h2 { margin: 0; font-size: 15px; }
 .osc-filter { position: relative; z-index: 0; display: flex; gap: 2px; border-bottom: 1px solid var(--line); }
