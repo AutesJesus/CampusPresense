@@ -20,6 +20,8 @@
     <h2>1. What we collect</h2>
     <dl class="legal-list">
         <dt>Account details</dt><dd>Username, name, student or employee number, email, phone number, department or course, year level, role, and your password (stored only as a one-way hash we cannot read).</dd>
+        <dt>Sex</dt><dd>Male, female, or "prefer not to say", asked at sign-up.</dd>
+        <dt>Accessibility / special assistance (optional)</dt><dd>Only if you choose to tell us: whether you are a person with disability (and the type of disability), pregnant, a senior citizen, have a temporary mobility limitation, or something else you describe, or "prefer not to say". Disability and pregnancy are <strong>sensitive personal information</strong> under the Data Privacy Act; we collect them only with your consent, when you tick them. You can change or remove them any time in your profile.</dd>
         <dt>Campus ID</dt><dd>Your RFID card number, and any lost or found card reports.</dd>
         <dt>Gate scans</dt><dd>Each time your card is tapped: the date, time, gate reader and whether it was an entry or exit.</dd>
         <dt>Sign-in records</dt><dd>Sign-in attempts with the time and network (IP) address, and email verification codes (stored hashed, expiring after 10 minutes), used to protect your account.</dd>
@@ -33,6 +35,7 @@
     <ul>
         <li>To record campus attendance and know who is on campus.</li>
         <li>To keep people safe: estimating building occupancy and running roll calls during emergencies and drills, and sending campus alerts.</li>
+        <li>If you shared an accessibility or special assistance need: so campus safety staff can prioritise helping you in an emergency or evacuation, and to show <strong>counts</strong> (for example, how many people needing assistance are in a building) on the occupancy and heat maps. Maps never show names.</li>
         <li>To run your account: signing in, verifying your email, resetting your password and blocking lost cards.</li>
         <li>To protect the system: stopping password guessing and automated sign-ups, and keeping an audit log of administrator actions.</li>
         <li>To evaluate the system for our thesis: how well it works, how fast it is and how easy it is to use. Only totals and summaries appear in the thesis paper and presentations, <strong>never your name, ID number, card number or contact details</strong>. Our analytics page shows totals only and merges any group smaller than five people, so no one can be singled out.</li>
@@ -45,7 +48,7 @@
     <ul>
         <li><strong>You</strong> see your own profile, ID number and scan history.</li>
         <li><strong>The developers (thesis group)</strong> manage the system as administrators during the pilot.</li>
-        <li><strong>Campus staff taking part in the pilot</strong> see only what their role needs: security staff work with gate scans and card reports, and DRRM staff see occupancy and roll calls. Staff access is limited by role and recorded in an audit log.</li>
+        <li><strong>Campus staff taking part in the pilot</strong> see only what their role needs: security staff work with gate scans and card reports, and DRRM staff see occupancy and roll calls. Staff access is limited by role and recorded in an audit log. Your accessibility or special assistance details are seen only by campus safety staff (Administrators, DRRM and Security), to help you.</li>
         <li><strong>Our thesis adviser and panel</strong> see only summarized results, not personal data.</li>
         <li>We share data with anyone else only when the law requires it, or with emergency responders when someone's life or safety is at risk.</li>
     </ul>

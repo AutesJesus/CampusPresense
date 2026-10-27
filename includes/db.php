@@ -150,6 +150,11 @@ try {
     if (!isset($existingColumns['email_verified_at'])) {
         $conn->query('ALTER TABLE users ADD COLUMN email_verified_at TIMESTAMP NULL');
     }
+    // Sex (male / female / prefer_not, null = not given) and the free text for "Other" assistance; the assistance
+    // choices themselves are rows in user_accessibility (includes/accessibility.php).
+    if (!isset($existingColumns['sex'])) {
+        $conn->query('ALTER TABLE users ADD COLUMN sex VARCHAR(12) NULL, ADD COLUMN assistance_other VARCHAR(120) NULL, ADD COLUMN accessibility_updated_at DATETIME NULL');
+    }
     if (!isset($existingColumns['account_role'])) {
         $conn->query("ALTER TABLE users ADD COLUMN account_role VARCHAR(24) NOT NULL DEFAULT 'student'");
     }
@@ -685,6 +690,18 @@ try {
         INDEX idx_user_geo_events_user (user_id, started_at),
         INDEX idx_user_geo_events_started (started_at),
         CONSTRAINT fk_user_geo_events_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+    ) ENGINE=InnoDB');
+
+    // Accessibility / special assistance (includes/accessibility.php): one row per need (kind 'need': pwd, pregnant,
+    // senior, mobility_temp, other, prefer_not) and per type of disability (kind 'pwd'). Indexed by kind and code for
+    // counts, e.g. people needing assistance per building on the occupancy and heat maps.
+    $conn->query('CREATE TABLE IF NOT EXISTS user_accessibility (
+        user_id INT UNSIGNED NOT NULL,
+        kind VARCHAR(8) NOT NULL,
+        code VARCHAR(24) NOT NULL,
+        PRIMARY KEY (user_id, kind, code),
+        INDEX idx_user_accessibility_code (kind, code),
+        CONSTRAINT fk_user_accessibility_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
     ) ENGINE=InnoDB');
 
     // Departments and programs for the Department / Course dropdown (includes/programs.php). Filled with the

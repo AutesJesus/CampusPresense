@@ -604,6 +604,13 @@ $statusChips = [
                         <div class="user-form-wide"><label for="manage-rfid">RFID number <span class="optional"><?php echo empty($selectedUser['rfid_supported']) ? 'User marked their ID as not RFID supported' : 'Leave blank to unlink'; ?></span></label><input id="manage-rfid" name="rfid_number" type="text" maxlength="64" autocomplete="off" value="<?php echo e($selectedUser['rfid_number'] ?? ''); ?>" placeholder="No card linked"></div>
                     </div>
                 </fieldset>
+                <?php $selectedAccess = accessibility_load($conn, $selectedId); ?>
+                <fieldset><legend>Sex and assistance <span class="optional">Set by the user in their profile</span></legend>
+                    <div class="user-form-grid">
+                        <div><span class="user-readonly-label">Sex</span><p class="user-readonly"><?php echo e($selectedAccess['sex'] ? SEX_OPTIONS[$selectedAccess['sex']] : 'Not given'); ?></p></div>
+                        <div class="user-form-wide"><span class="user-readonly-label">Accessibility / special assistance</span><p class="user-readonly<?php echo $selectedAccess['needs'] && $selectedAccess['needs'] !== ['prefer_not'] ? ' is-assist' : ''; ?>"><?php echo e(accessibility_summary($selectedAccess)); ?></p></div>
+                    </div>
+                </fieldset>
                 <div class="user-manage-actions"><span class="muted">Passwords are never shown or changed here.</span><button type="submit">Save profile</button></div>
             </form>
         </section>

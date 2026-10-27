@@ -36,6 +36,7 @@ require_once __DIR__ . '/analytics.php';
 require_once __DIR__ . '/system_settings.php';
 require_once __DIR__ . '/data_reset.php';
 require_once __DIR__ . '/programs.php';
+require_once __DIR__ . '/accessibility.php';
 require_once __DIR__ . '/scans.php';
 require_once __DIR__ . '/presence.php';
 require_once __DIR__ . '/remember.php';
