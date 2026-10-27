@@ -8309,6 +8309,9 @@ body.mm-pro .geo-layout:fullscreen { padding: 0; background: var(--surface-soft)
 .an-nav a:hover { color: var(--text); box-shadow: inset 0 -2px 0 var(--line-strong); }
 .an-nav a[aria-current="page"] { color: var(--text); box-shadow: inset 0 -2px 0 var(--accent); }
 .an-section > .an-section-title { display: none; }
+/* The same 12px between everything in a tab (cards, grids, notes), whether or not they sit in a grid. */
+.an-section:not([hidden]) { display: grid; gap: 12px; }
+.an-section > * { margin-top: 0; margin-bottom: 0; }
 .an-section[hidden] { display: none; }
 @media print { .an-section[hidden] { display: block !important; } .an-nav, [data-an-copy] { display: none !important; } }
 .an-findings { margin-bottom: 12px; }
