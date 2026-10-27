@@ -8181,6 +8181,26 @@ body.mm-pro .geo-layout:fullscreen { padding: 0; background: var(--surface-soft)
     .ca-custom-dialog .ca-custom-field:has(.ca-custom-control) > .ca-custom-label { padding-top: 0; }
 }
 
+/* User Management: "Add a user" pop-up (grouped fields, two columns). */
+.add-user-dialog { width: min(640px, calc(100vw - 32px)); }
+.add-user-form { gap: 16px; }
+.add-user-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.add-user-head h2 { margin: 0; font-size: 18px; }
+.add-user-head p { margin: 4px 0 0; color: var(--muted); font-size: 13px; line-height: 1.45; }
+.add-user-role { justify-self: start; }
+.add-user-group { display: grid; gap: 10px; min-width: 0; margin: 0; padding: 14px 0 0; border: 0; border-top: 1px solid var(--line); }
+.add-user-group legend { float: left; width: 100%; margin: 0 0 10px; padding: 0; color: var(--muted); font-size: 11px; font-weight: 800; letter-spacing: .07em; text-transform: uppercase; }
+.add-user-grid { display: grid; clear: both; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.add-user-grid.is-three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.add-user-grid .is-wide { grid-column: 1 / -1; }
+.add-user-grid label { align-content: start; }
+.add-user-grid label small { color: var(--muted); font-weight: 500; }
+.add-user-grid label > small:last-child { font-size: 11.5px; line-height: 1.4; }
+.add-user-password { display: flex; gap: 8px; }
+.add-user-password input { flex: 1; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; letter-spacing: .02em; }
+.add-user-password button { flex: none; width: auto; }
+@media (max-width: 600px) { .add-user-grid, .add-user-grid.is-three { grid-template-columns: minmax(0, 1fr); } }
+
 /* ---------- Anti-flash guard: keep at the very end of the file ---------- */
 :root { --cp-icon: auto; }
 body { opacity: 1; animation: none; }
