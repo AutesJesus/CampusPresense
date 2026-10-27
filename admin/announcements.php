@@ -386,10 +386,16 @@ $recentShown = 6;
                 <p class="ca-custom-group">Who</p>
                 <div class="ca-custom-field">
                     <span class="ca-custom-label">Course / department</span>
-                    <details class="ca-multi" data-multi>
-                        <summary><span data-multi-summary>Any course</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary>
-                        <div class="ca-multi-menu">
-                            <?php if (count($customCourses) > 8): ?><input type="search" class="ca-multi-find" placeholder="Find a course" data-multi-find aria-label="Find a course"><?php endif; ?>
+                    <button type="button" class="ca-multi-button" data-course-open aria-haspopup="dialog"><span data-multi-summary>Any course</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+                    <!-- Its own small pop-up, so a long list never pushes the filters around. -->
+                    <dialog class="report-sheet ca-course-picker" data-multi aria-labelledby="ca-course-title">
+                        <header class="report-sheet-head">
+                            <span class="ca-confirm-icon ca-custom-dialog-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 9.5 12 4l9 5.5-9 5.5-9-5.5Z"/><path d="M7 12v4.5c1.4 1.3 3.1 2 5 2s3.6-.7 5-2V12"/></svg></span>
+                            <div class="report-sheet-title"><h2 id="ca-course-title">Course / department</h2><p>Pick one or more. None picked means every course.</p></div>
+                            <button type="button" class="user-manage-close" data-course-done aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+                        </header>
+                        <div class="report-sheet-body ca-course-body">
+                            <?php if (count($customCourses) > 6): ?><input type="search" class="ca-multi-find" placeholder="Find a course or department" data-multi-find aria-label="Find a course"><?php endif; ?>
                             <div class="ca-multi-list">
                                 <?php foreach ($customCourses as $course): ?>
                                 <label><input type="checkbox" name="custom[courses][]" value="<?php echo e($course); ?>"><span><?php echo e($course); ?></span></label>
@@ -397,7 +403,11 @@ $recentShown = 6;
                                 <?php if (!$customCourses): ?><p class="ca-multi-none">No courses saved on accounts yet.</p><?php endif; ?>
                             </div>
                         </div>
-                    </details>
+                        <footer class="report-sheet-foot">
+                            <button type="button" class="btn-outline" data-course-clear>Clear</button>
+                            <div class="report-sheet-actions"><button type="button" data-course-done data-course-done-main>Done</button></div>
+                        </footer>
+                    </dialog>
                 </div>
                 <div class="ca-custom-field">
                     <span class="ca-custom-label">Year level</span>
@@ -898,6 +908,8 @@ $deliveryIcons = [
         $('[data-custom-match]').textContent = !custom ? '' : count === null ? 'Counting…' : `${number.format(count)} ${count === 1 ? 'person matches' : 'people match'}`;
         const courses = checkedValues('custom[courses][]');
         $('[data-multi-summary]').textContent = !courses.length ? 'Any course' : courses.length <= 2 ? courses.join(', ') : `${courses[0]} and ${courses.length - 1} more`;
+        $('[data-course-open]').classList.toggle('is-set', courses.length > 0);
+        $('[data-course-done-main]').textContent = courses.length ? `Done · ${courses.length} picked` : 'Done';
     }
     // Ask the server how many people the custom choice reaches (by each channel); quick after the last change.
     let customTimer = 0, customRequest = null;
@@ -925,13 +937,21 @@ $deliveryIcons = [
     form.addEventListener('change', (event) => {
         if (event.target.name === 'location_scope' || event.target.name?.startsWith('custom[')) { customCounts = null; refresh(); loadCustomCounts(); }
     });
-    // Course list: open/close, and narrow it by typing.
+    // Course list: its own pop-up (open, Done, click outside), narrowed by typing; Done says how many are picked.
+    const courseButton = $('[data-course-open]');
+    courseButton.addEventListener('click', () => { multi.showModal(); multi.querySelector('[data-multi-find]')?.focus(); });
+    multi.querySelectorAll('[data-course-done]').forEach((button) => button.addEventListener('click', () => multi.close()));
+    multi.addEventListener('click', (event) => { if (event.target === multi) multi.close(); });
+    multi.addEventListener('close', () => courseButton.focus({ preventScroll: true }));
+    $('[data-course-clear]').addEventListener('click', () => {
+        multi.querySelectorAll('input[type="checkbox"]:checked').forEach((input) => { input.checked = false; });
+        multi.querySelector('input[type="checkbox"]')?.dispatchEvent(new Event('change', { bubbles: true })); // recounts like a tick does
+    });
     multi.querySelector('[data-multi-find]')?.addEventListener('keydown', (event) => { if (event.key === 'Enter') event.preventDefault(); });
     multi.querySelector('[data-multi-find]')?.addEventListener('input', (event) => {
         const words = event.target.value.trim().toLowerCase();
         multi.querySelectorAll('.ca-multi-list label').forEach((label) => { label.hidden = words !== '' && !label.textContent.toLowerCase().includes(words); });
     });
-    document.addEventListener('click', (event) => { if (multi.open && !multi.contains(event.target)) multi.open = false; });
 
     // Picking people: search by name or ID number, click (or Enter) to add a chip; × removes it.
     function addPerson(person) {

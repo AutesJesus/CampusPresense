@@ -8174,7 +8174,7 @@ body.mm-pro .geo-layout:fullscreen { padding: 0; background: var(--surface-soft)
 .ca-custom-dialog .ca-custom-field:has(.ca-custom-control) > .ca-custom-label { padding-top: 7px; }
 .ca-custom-control { display: grid; gap: 6px; min-width: 0; }
 .ca-custom-dialog .ca-custom-field .ca-segment { justify-self: start; }
-.ca-custom-dialog .ca-custom-field select, .ca-custom-dialog .ca-multi { max-width: 360px; }
+.ca-custom-dialog .ca-custom-field select { max-width: 420px; }
 .ca-custom-dialog .ca-custom-note { margin-top: 12px; }
 @media (max-width: 600px) {
     .ca-custom-dialog .ca-custom-field { grid-template-columns: minmax(0, 1fr); }
@@ -8222,6 +8222,31 @@ body.mm-pro .geo-layout:fullscreen { padding: 0; background: var(--surface-soft)
     body:not(.is-app) .occ-layout > .occ-side { border: 0; border-left: 1px solid var(--line); border-radius: 0; box-shadow: none; }
     body:not(.is-app) .occ-layout.is-side-hidden > .occ-side { border-left-color: transparent; }
 }
+
+/* Custom audience: picked options are green (a soft tint, green text and outline), options fill their row evenly,
+   and the course list opens in its own pop-up from a select-style button. */
+.ca-custom-dialog { --pick: var(--ok); --pick-soft: color-mix(in srgb, var(--ok) 16%, var(--surface)); }
+.ca-custom-dialog .ca-custom-field .ca-segment { display: flex; width: 100%; justify-self: stretch; }
+.ca-custom-dialog .ca-custom-field .ca-segment label { flex: 1 1 auto; }
+.ca-custom-dialog .ca-custom-field .ca-segment label > span { width: 100%; justify-content: center; }
+.ca-custom-dialog .ca-segment input:checked + span { background: var(--pick-soft); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--pick) 55%, transparent); color: var(--pick); }
+.ca-custom-dialog .ca-segment input:checked + span b { background: var(--pick); color: #fff; }
+.ca-custom-dialog .ca-segment-wrap { flex-wrap: wrap; }
+.ca-custom-dialog .ca-custom-head .ca-segment { width: auto; }
+.ca-multi-button, button.ca-multi-button { display: flex; width: 100%; max-width: 420px; min-height: 40px; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 12px; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--surface); box-shadow: none; color: var(--text); font-size: 13.5px; font-weight: 500; text-align: left; }
+.ca-multi-button span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ca-multi-button svg { width: 16px; height: 16px; flex: 0 0 16px; fill: none; stroke: var(--muted); stroke-width: 2; stroke-linecap: round; }
+.ca-multi-button:hover { border-color: var(--muted); }
+.ca-multi-button.is-set { border-color: color-mix(in srgb, var(--ok) 60%, var(--line)); background: color-mix(in srgb, var(--ok) 10%, var(--surface)); color: var(--ok); font-weight: 600; }
+.ca-course-picker { width: min(560px, calc(100vw - 32px)); --pick: var(--ok); }
+.ca-course-body { display: grid; gap: 10px; }
+.ca-course-picker .ca-multi-find { width: 100%; }
+.ca-course-picker .ca-multi-list { grid-template-columns: repeat(2, minmax(0, 1fr)); max-height: min(52vh, 420px); gap: 6px; }
+.ca-course-picker .ca-multi-list label { padding: 9px 10px; border: 1px solid var(--line); border-radius: 9px; background: var(--surface); }
+.ca-course-picker .ca-multi-list label:has(input:checked) { border-color: color-mix(in srgb, var(--ok) 60%, var(--line)); background: color-mix(in srgb, var(--ok) 12%, var(--surface)); color: var(--ok); font-weight: 600; }
+.ca-course-picker .ca-multi-list input { accent-color: var(--ok); }
+.ca-course-picker .ca-multi-list label[hidden] { display: none; }
+@media (max-width: 520px) { .ca-course-picker .ca-multi-list { grid-template-columns: minmax(0, 1fr); } }
 
 /* ---------- Anti-flash guard: keep at the very end of the file ---------- */
 :root { --cp-icon: auto; }
