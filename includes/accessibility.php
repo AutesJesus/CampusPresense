@@ -191,3 +191,36 @@ function accessibility_fields(array $data, string $base, bool $requireSex): stri
     $html .= '<script src="' . $e($base) . 'assets/js/accessibility-fields.js?v=' . (int) @filemtime(__DIR__ . '/../assets/js/accessibility-fields.js') . '" defer></script>';
     return $html;
 }
+
+/**
+ * Counts by sex and by assistance need for active accounts matching $where (an SQL condition on users u, e.g. "on
+ * campus now"), for the dashboard and analytics. Numbers only, never names. Assistance numbers ($withNeeds) are for
+ * campus safety staff only (accessibility_staff_can_see()).
+ * Returns total, sex (male / female / unspecified), sexAnswered, needsAnswered (said yes or no in their profile), and
+ * with needs: anyNeed (people with at least one need other than "Prefer not to say"), needs (per code) and pwd (per type).
+ */
+function accessibility_mix(mysqli $conn, string $where = '1 = 1', bool $withNeeds = true): array
+{
+    $row = $conn->query("SELECT COUNT(*) AS total, COALESCE(SUM(u.sex = 'male'), 0) AS male, COALESCE(SUM(u.sex = 'female'), 0) AS female,
+            COALESCE(SUM(u.sex IN ('male', 'female', 'prefer_not')), 0) AS sex_answered, COALESCE(SUM(u.accessibility_updated_at IS NOT NULL), 0) AS needs_answered
+        FROM users u WHERE u.deleted_at IS NULL AND ({$where})")->fetch_assoc();
+    $total = (int) $row['total'];
+    $mix = ['total' => $total, 'sex' => ['male' => (int) $row['male'], 'female' => (int) $row['female'], 'unspecified' => max(0, $total - (int) $row['male'] - (int) $row['female'])],
+        'sexAnswered' => (int) $row['sex_answered'], 'needsAnswered' => (int) $row['needs_answered']];
+    if (!$withNeeds) return $mix;
+    $mix['needs'] = array_fill_keys(array_keys(array_diff_key(ASSISTANCE_NEEDS, ['prefer_not' => true])), 0);
+    $mix['pwd'] = array_fill_keys(array_keys(PWD_TYPES), 0);
+    $result = $conn->query("SELECT ua.kind, ua.code, COUNT(DISTINCT u.id) AS people FROM users u INNER JOIN user_accessibility ua ON ua.user_id = u.id
+        WHERE u.deleted_at IS NULL AND ({$where}) GROUP BY ua.kind, ua.code");
+    while ($need = $result->fetch_assoc()) {
+        if ($need['kind'] === 'need' && isset($mix['needs'][$need['code']])) $mix['needs'][$need['code']] = (int) $need['people'];
+        if ($need['kind'] === 'pwd' && isset($mix['pwd'][$need['code']])) $mix['pwd'][$need['code']] = (int) $need['people'];
+    }
+    $mix['anyNeed'] = (int) $conn->query("SELECT COUNT(DISTINCT u.id) AS c FROM users u INNER JOIN user_accessibility ua ON ua.user_id = u.id AND ua.kind = 'need' AND ua.code <> 'prefer_not'
+        WHERE u.deleted_at IS NULL AND ({$where})")->fetch_assoc()['c'];
+    return $mix;
+}
+
+/** Labels for accessibility_mix()'s sex keys. */
+const ACCESSIBILITY_SEX_LABELS = ['male' => 'Male', 'female' => 'Female', 'unspecified' => 'Not given'];
+

@@ -45,6 +45,9 @@ $userCount = (int) $conn->query('SELECT COUNT(*) AS total FROM users WHERE delet
 $rfidCount = (int) $conn->query("SELECT COUNT(*) AS total FROM users WHERE deleted_at IS NULL AND is_banned = 0 AND rfid_number IS NOT NULL AND rfid_number <> ''")->fetch_assoc()['total'];
 $presence = campus_presence_counts($conn);
 $insideCampusCount = $presence['inside'];
+// Who is on campus now, by sex and (campus safety staff only) assistance needs: counts, never names.
+$seeNeeds = accessibility_staff_can_see();
+$mixNow = accessibility_mix($conn, alert_on_campus_sql('u'), $seeNeeds);
 $periodStats = static function (string $from, string $to) use ($conn): array {
     $query = $conn->prepare("SELECT COUNT(*) AS scans, COALESCE(SUM(result = 'recognized'), 0) AS recognized, COALESCE(SUM(result IN ('unrecognized', 'flagged')), 0) AS unrecognized,
         COALESCE(SUM(result = 'flagged'), 0) AS flagged, COUNT(DISTINCT user_id) AS unique_users FROM rfid_scans WHERE source = 'card' AND scanned_at >= ? AND scanned_at < ?");
@@ -394,6 +397,37 @@ $chartTotalExits = array_sum(array_column($chartDays, 'exit'));
         for ($hour = 6; $hour <= 22; $hour++) { $occupancyBars[$hour] = isset($occupancy['series'][$hour]) ? (int) $occupancy['series'][$hour] : null; }
         echo $hourChart($occupancyBars, 'ok', 'People on campus at the end of each hour today', 'on campus', $occupancy['peak'] ? (int) $occupancy['peakHour'] : null, (int) date('G')); ?>
         <p class="dash-footnote">People inside at the end of each hour, using the same rule as “On campus now”.</p>
+    </section>
+
+    <section class="card dash-card dash-card-wide" aria-labelledby="mix-title">
+        <header class="dash-card-head"><div><h3 id="mix-title">Who is on campus now</h3><p><?php echo number_format($mixNow['total']); ?> <?php echo $mixNow['total'] === 1 ? 'person' : 'people'; ?> by sex<?php echo $seeNeeds ? ' and assistance needs' : ''; ?>, from their profiles</p></div><?php if (admin_can('occupancy.view')): ?><a class="btn btn-outline btn-sm" href="occupancy.php">Open occupancy</a><?php endif; ?></header>
+        <div class="dash-mix">
+            <div class="dash-mix-part">
+                <h4>Sex</h4>
+                <?php $mixTotal = max(1, $mixNow['total']); ?>
+                <div class="dash-mix-bar" role="img" aria-label="<?php echo e(implode(', ', array_map(static fn($key) => ACCESSIBILITY_SEX_LABELS[$key] . ' ' . $mixNow['sex'][$key], array_keys($mixNow['sex'])))); ?>">
+                    <?php foreach ($mixNow['sex'] as $key => $count): if (!$count) continue; ?><i class="is-<?php echo $key; ?>" style="width:<?php echo round($count / $mixTotal * 100, 2); ?>%"></i><?php endforeach; ?>
+                </div>
+                <ul class="dash-mix-legend">
+                    <?php foreach ($mixNow['sex'] as $key => $count): ?>
+                    <li><i class="is-<?php echo $key; ?>" aria-hidden="true"></i><span><?php echo e(ACCESSIBILITY_SEX_LABELS[$key]); ?></span><b><?php echo number_format($count); ?></b><small><?php echo $mixNow['total'] ? round($count / $mixNow['total'] * 100) . '%' : '—'; ?></small></li>
+                    <?php endforeach; ?>
+                </ul>
+            </div>
+            <?php if ($seeNeeds): ?>
+            <div class="dash-mix-part">
+                <h4>Needs assistance <span class="dash-chip<?php echo $mixNow['anyNeed'] ? ' is-warn' : ''; ?>"><?php echo number_format($mixNow['anyNeed']); ?></span></h4>
+                <?php if (!$mixNow['anyNeed']): ?><p class="dash-empty">Nobody on campus now said they need assistance.</p><?php else: ?>
+                <ul class="dash-mix-needs">
+                    <?php foreach ($mixNow['needs'] as $code => $count): if (!$count) continue; ?>
+                    <li><span><?php echo e(ASSISTANCE_NEEDS[$code]); ?></span><b><?php echo number_format($count); ?></b></li>
+                    <?php endforeach; ?>
+                </ul>
+                <?php endif; ?>
+                <p class="dash-footnote">Shown to Admin, DRRM and Security only, for emergencies. <?php echo number_format($mixNow['total'] - $mixNow['needsAnswered']); ?> on campus haven't answered in their profile.</p>
+            </div>
+            <?php endif; ?>
+        </div>
     </section>
 </div>
 <script>
