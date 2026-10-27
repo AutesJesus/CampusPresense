@@ -134,13 +134,6 @@ $svg = static fn(string $paths): string => '<svg viewBox="0 0 24 24" aria-hidden
                 <label><input type="radio" name="occ_view" value="heat"><span>Heat map</span></label>
                 <label><input type="radio" name="occ_view" value="area"><span>Area heat <span class="occ-beta">Beta</span></span></label>
             </div>
-            <!-- Heat map and Area heat: who the glow counts (everyone, by sex, or only people needing assistance). -->
-            <div class="ca-segment occ-who" role="radiogroup" aria-label="Who the heat map shows" data-occ-who hidden>
-                <label title="Everyone"><input type="radio" name="occ_who" value="all" checked><span>Everyone</span></label>
-                <label title="Male only"><input type="radio" name="occ_who" value="male"><span><i class="occ-dot" style="--c:#3b82f6"></i>Male</span></label>
-                <label title="Female only"><input type="radio" name="occ_who" value="female"><span><i class="occ-dot" style="--c:#e0559a"></i>Female</span></label>
-                <?php if ($seeNeeds): ?><label title="People who need accessibility or special assistance (PWD, pregnant, senior, temporary mobility, other)"><input type="radio" name="occ_who" value="assist"><span><i class="occ-dot is-ring" style="--c:#7c3aed"></i>Needs assistance</span></label><?php endif; ?>
-            </div>
         </div>
         <!-- Simulation: a floating window with made-up numbers to try the map and heat map. Only in this browser; nothing is saved. -->
         <section class="occ-sim sim-window" data-occ-sim role="dialog" aria-modal="false" aria-labelledby="occ-sim-title" hidden>
@@ -225,9 +218,31 @@ $svg = static fn(string $paths): string => '<svg viewBox="0 0 24 24" aria-hidden
             </div>
             <!-- Heat map settings, shown in the Heat map view. -->
             <div class="occ-heat-tools" data-occ-heat-tools hidden>
-                <button type="button" class="occ-map-btn" data-occ-heat-toggle aria-expanded="false" aria-controls="occ-heat-panel"><?php echo $svg('<path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/>'); ?><span>Heat settings</span></button>
+                <button type="button" class="occ-map-btn" data-occ-heat-toggle aria-expanded="false" aria-controls="occ-heat-panel"><?php echo $svg('<path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/>'); ?><span>Heat settings</span><i class="occ-filtered-dot" data-occ-filtered hidden title="Showing some people only"></i></button>
                 <div class="occ-heat-panel" id="occ-heat-panel" data-occ-heat-panel hidden>
                     <header><strong>Heat mapping</strong><button type="button" class="occ-heat-close" data-occ-heat-close aria-label="Close heat settings"><?php echo $svg('<path d="M6 6l12 12M18 6 6 18"/>'); ?></button></header>
+                    <!-- Who the glow counts: a person shows when their sex is ticked and their kind of assistance is ticked. -->
+                    <fieldset class="occ-show" data-occ-show>
+                        <legend>Show people <small data-occ-show-summary>Everyone</small></legend>
+                        <span class="occ-show-label">Sex</span>
+                        <div class="occ-show-row">
+                            <?php foreach (['male' => ['Male', '#3b82f6'], 'female' => ['Female', '#e0559a'], 'other' => ['Not given', '#8a8f98']] as $key => [$label, $colour]): ?>
+                            <label class="occ-show-check"><input type="checkbox" data-show-sex="<?php echo $key; ?>" checked><i class="occ-dot" style="--c:<?php echo $colour; ?>"></i><span><?php echo $label; ?></span></label>
+                            <?php endforeach; ?>
+                        </div>
+                        <?php if ($seeNeeds): ?>
+                        <span class="occ-show-label">Assistance</span>
+                        <div class="occ-show-row">
+                            <?php foreach (['none' => ['No assistance needed', '#8a8f98', false], 'pwd' => ['PWD', '#7c3aed', true], 'pregnant' => ['Pregnant', '#0d9488', true], 'senior' => ['Senior citizen', '#b45309', true], 'mobility_temp' => ['Temporary mobility', '#ea580c', true], 'other' => ['Other', '#475569', true]] as $key => [$label, $colour, $ring]): ?>
+                            <label class="occ-show-check"><input type="checkbox" data-show-need="<?php echo $key; ?>" checked><i class="occ-dot<?php echo $ring ? ' is-ring' : ''; ?>" style="--c:<?php echo $colour; ?>"></i><span><?php echo $label; ?></span></label>
+                            <?php endforeach; ?>
+                        </div>
+                        <?php endif; ?>
+                        <div class="occ-show-quick">
+                            <button type="button" class="btn-outline btn-sm" data-show-preset="all">Everyone</button>
+                            <?php if ($seeNeeds): ?><button type="button" class="btn-outline btn-sm" data-show-preset="assist">Only needing assistance</button><?php endif; ?>
+                        </div>
+                    </fieldset>
                     <fieldset class="occ-heat-styles"><legend>Colours</legend>
                         <?php foreach (['classic' => ['Classic', '#22c55e, #facc15, #f97316, #dc2626'], 'thermal' => ['Blue to red', '#2c7bb6, #00a6ca, #f9d057, #f29e2e, #d7191c'], 'single' => ['Single colour', 'rgba(220, 38, 38, .15), #dc2626']] as $key => [$label, $stops]): ?>
                         <label><input type="radio" name="occ_heat_style" value="<?php echo $key; ?>" data-heat="style"><i style="background: linear-gradient(90deg, <?php echo $stops; ?>)"></i><span><?php echo $label; ?></span></label>
@@ -344,11 +359,30 @@ $svg = static fn(string $paths): string => '<svg viewBox="0 0 24 24" aria-hidden
     const NEED_INFO = { pwd: ['PWD', '#7c3aed'], pregnant: ['Pregnant', '#0d9488'], senior: ['Senior citizen', '#b45309'], mobility_temp: ['Temporary mobility', '#ea580c'], other: ['Other assistance', '#475569'] };
     const sexOf = (p) => (p.sex === 'male' || p.sex === 'female' ? p.sex : 'other');
     const needsOf = (p) => (p.needs || []).filter((need) => NEED_INFO[need]);
-    // "Show" on the Heat map and Area heat: everyone, one sex, or only people needing assistance.
-    let who = 'all';
-    const matchWho = (p) => who === 'all' || (who === 'assist' ? needsOf(p).length > 0 : sexOf(p) === who);
-    const whoCount = (id) => (who === 'all' ? (snapshot.byBuilding[id] || 0) : (snapshot.people || []).filter((p) => p.buildingId === id && matchWho(p)).length);
-    const whoGrounds = () => (who === 'all' ? snapshot.grounds : (snapshot.people || []).filter((p) => p.buildingId === null && matchWho(p)).length);
+    // Heat settings > Show people (checkmarks): a person counts on the Heat map and Area heat when their sex is ticked
+    // and their kind of assistance is ticked ("No assistance needed" for everyone else). Remembered in this browser.
+    const SHOW_DEFAULT = { sex: { male: true, female: true, other: true }, needs: { none: true, pwd: true, pregnant: true, senior: true, mobility_temp: true, other: true } };
+    let show = JSON.parse(JSON.stringify(SHOW_DEFAULT));
+    try { const saved = JSON.parse(localStorage.getItem('occ-show') || 'null'); if (saved) show = { sex: { ...show.sex, ...saved.sex }, needs: { ...show.needs, ...saved.needs } }; } catch (_) { /* storage blocked or bad data */ }
+    if (!seeNeeds) show.needs = { ...SHOW_DEFAULT.needs }; // assistance filters are for safety staff only
+    const filtered = () => Object.values(show.sex).some((on) => !on) || Object.values(show.needs).some((on) => !on);
+    const showKind = (sex, needs) => show.sex[sex] && (needs.length ? needs.some((need) => show.needs[need]) : show.needs.none);
+    const matchWho = (p) => showKind(sexOf(p), needsOf(p));
+    const whoCount = (id) => (!filtered() ? (snapshot.byBuilding[id] || 0) : (snapshot.people || []).filter((p) => p.buildingId === id && matchWho(p)).length);
+    const whoGrounds = () => (!filtered() ? snapshot.grounds : (snapshot.people || []).filter((p) => p.buildingId === null && matchWho(p)).length);
+    /** One area square's counts ({"sex|needs": n}) narrowed by the checkmarks, plus its breakdown for the tooltip. */
+    function cellCounts(mixByKind) {
+        const out = { shown: 0, male: 0, female: 0, other: 0, assist: 0, needs: {} };
+        Object.entries(mixByKind || {}).forEach(([kind, n]) => {
+            const [sex, list] = kind.split('|');
+            const needs = list ? list.split(',').filter((need) => NEED_INFO[need]) : [];
+            out[sex in SEX_COLOURS ? sex : 'other'] += n;
+            if (needs.length) out.assist += n;
+            needs.forEach((need) => { out.needs[need] = (out.needs[need] || 0) + n; });
+            if (showKind(sex in SEX_COLOURS ? sex : 'other', needs)) out.shown += n;
+        });
+        return out;
+    }
     const csrf = document.querySelector('meta[name="csrf-token"]').content;
     const $ = (selector, root = document) => root.querySelector(selector);
     const esc = (text) => String(text ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -507,7 +541,7 @@ $svg = static fn(string $paths): string => '<svg viewBox="0 0 24 24" aria-hidden
             // The building's spot (its count label, and the centre of its heat glow) can be dragged anywhere inside
             // the building, e.g. to where people actually gather. Remembered in this browser; double-click puts it back.
             const tag = L.marker(buildingSpot(building), { draggable: !setupMode, keyboard: false, title: 'Drag to move within the building · double-click to put back', zIndexOffset: 500,
-                icon: L.divIcon({ className: 'occ-label', html: `<span style="--c:${heat ? (who === 'assist' ? NEED_INFO.pwd[1] : who !== 'all' ? SEX_COLOURS[who] : '#2a292e') : color}">${heat ? whoCount(building.id) : count}</span>`, iconSize: null }) }).addTo(buildingLayer);
+                icon: L.divIcon({ className: 'occ-label', html: `<span style="--c:${heat ? (filtered() ? NEED_INFO.pwd[1] : '#2a292e') : color}">${heat ? whoCount(building.id) : count}</span>`, iconSize: null }) }).addTo(buildingLayer);
             let dragFrom = null, lastInside = null;
             tag.on('dragstart', () => { dragFrom = lastInside = tag.getLatLng(); });
             // It can't leave the building: past the outline it stops at the last spot inside.
@@ -746,7 +780,7 @@ $svg = static fn(string $paths): string => '<svg viewBox="0 0 24 24" aria-hidden
     // ---------- map view: capacity colours or heat map ----------
     const statusText = () => view === 'area'
         ? (areaPoints.length ? `Area heat (Beta): ${areaPoints.length} simulated people. Redder means more people close together; the dashed circle is the most crowded spot.` : areaLiveText())
-        : view === 'heat' ? `Heat map${who === 'all' ? '' : who === 'assist' ? ' of people needing assistance' : ` of ${who} people`}: brighter and redder where more people are. Click a building for the list.` : 'Buildings are coloured by how full they are. Click one for the list of people.';
+        : view === 'heat' ? `Heat map${filtered() ? ` (showing: ${showSummary()})` : ''}: brighter and redder where more people are. Click a building for the list.` : 'Buildings are coloured by how full they are. Click one for the list of people.';
     function areaLiveText() {
         const placed = (snapshot.areaCells || []).reduce((sum, cell) => sum + cell[2], 0);
         const missing = snapshot.areaMissing || 0;
@@ -758,7 +792,6 @@ $svg = static fn(string $paths): string => '<svg viewBox="0 0 24 24" aria-hidden
         try { localStorage.setItem('occ-map-view', view); } catch (_) { /* storage blocked */ }
         document.querySelectorAll('input[name="occ_view"]').forEach((radio) => { radio.checked = radio.value === view; });
         const glowView = view === 'heat' || view === 'area';
-        $('[data-occ-who]').hidden = !glowView;
         $('.occ-heat-legend').hidden = !glowView;
         $('[data-occ-heat-tools]').hidden = !glowView;
         if (!glowView) showHeatPanel(false);
@@ -796,7 +829,8 @@ $svg = static fn(string $paths): string => '<svg viewBox="0 0 24 24" aria-hidden
         heatPrefs = { ...HEAT_DEFAULTS };
         try { localStorage.removeItem('occ-heat-2'); } catch (_) { /* storage blocked */ }
         syncHeatControls();
-        drawMap();
+        show = JSON.parse(JSON.stringify(SHOW_DEFAULT));
+        applyShow(); // redraws the map
     });
     heatToggle.addEventListener('click', () => showHeatPanel(heatPanel.hidden));
     $('[data-occ-heat-close]').addEventListener('click', () => showHeatPanel(false));
@@ -906,21 +940,20 @@ $svg = static fn(string $paths): string => '<svg viewBox="0 0 24 24" aria-hidden
     }
     /** Live Area heat: people per ~25 m square, from phones that opened the app on campus (counts only, no names). */
     function drawRealArea() {
-        // Each cell: [lat, lng, people, [male, female, other, needing assistance]]; "Show" picks one of those counts.
-        const pickCount = (cell) => (who === 'all' ? cell[2] : (cell[3] || [])[{ male: 0, female: 1, assist: 3 }[who]] || 0);
-        const cells = (snapshot.areaCells || []).map((cell) => [cell[0], cell[1], pickCount(cell), cell[3] || [0, 0, 0, 0], cell[2]]).filter((cell) => cell[2] > 0);
+        // Each cell: [lat, lng, people, {"sex|needs": count}]; the Show checkmarks pick which of those count.
+        const cells = (snapshot.areaCells || []).map((cell) => { const counts = cellCounts(cell[3]); return [cell[0], cell[1], filtered() ? counts.shown : cell[2], counts, cell[2]]; }).filter((cell) => cell[2] > 0);
         if (!cells.length) return;
         const radius = heatRadius();
         const most = Math.max(...cells.map((cell) => cell[2]));
         const glow = L.heatLayer(cells.map((cell) => cell.slice(0, 3)), { radius, blur: Math.round(radius * 0.75), max: Math.max(2, most), minOpacity: 0.15, maxZoom: map.getZoom(), gradient: HEAT_STYLES[heatPrefs.style].stops }).addTo(areaLayer);
         if (glow._canvas) glow._canvas.style.opacity = heatPrefs.opacity / 100;
         // Counts only for an area (never who is in it); click one for its breakdown in the window.
-        if (areaDots) cells.forEach(([lat, lng, count, mix, total]) => {
-            const [male, female, other, assist] = mix;
+        if (areaDots) cells.forEach(([lat, lng, count, counts, total]) => {
+            const { male, female, other, assist } = counts;
             const fill = !colourDots ? '#1d1c21' : male > female && male > other ? SEX_COLOURS.male : female > male && female > other ? SEX_COLOURS.female : SEX_COLOURS.other;
             L.circleMarker([lat, lng], { radius: Math.min(9, 3 + count), stroke: colourDots && assist > 0, color: NEED_INFO.pwd[1], weight: 2, fillColor: fill, fillOpacity: colourDots ? 0.85 : 0.5 })
-                .bindTooltip(`${total} ${total === 1 ? 'person' : 'people'} in this area · ${male} male · ${female} female${other ? ` · ${other} not given` : ''}${seeNeeds && assist ? ` · ${assist} needing assistance` : ''}<br><small>Click for details</small>`)
-                .on('click', () => openGroup({ kind: 'area', counts: { total, male, female, other, assist, needs: null } }))
+                .bindTooltip(`${total} ${total === 1 ? 'person' : 'people'} in this area · ${male} male · ${female} female${other ? ` · ${other} not given` : ''}${seeNeeds && assist ? ` · ${assist} needing assistance` : ''}${filtered() ? ` · ${count} shown` : ''}<br><small>Click for details</small>`)
+                .on('click', () => openGroup({ kind: 'area', counts: { total, male, female, other, assist, needs: counts.needs, pwd: {} } }))
                 .addTo(areaLayer);
         });
         const top = cells.find((cell) => cell[2] === most);
@@ -1082,12 +1115,42 @@ $svg = static fn(string $paths): string => '<svg viewBox="0 0 24 24" aria-hidden
     $('[data-mix-colour]').addEventListener('change', (event) => { colourDots = event.target.checked; drawMap(); });
     syncMix();
 
-    // ---------- "Show" on the heat maps: everyone, by sex, or only people needing assistance ----------
-    document.querySelectorAll('input[name="occ_who"]').forEach((radio) => radio.addEventListener('change', () => {
-        who = radio.value;
+    // ---------- Heat settings > Show people: checkmarks for who the heat maps count ----------
+    function showSummary() {
+        const sexes = Object.keys(show.sex).filter((key) => show.sex[key]).map((key) => SEX_LABELS[key].toLowerCase());
+        const needs = Object.keys(show.needs).filter((key) => show.needs[key]);
+        if (!sexes.length || !needs.length) return 'nobody';
+        const sexText = sexes.length === 3 ? '' : sexes.join(' and ');
+        const allNeeds = needs.length === Object.keys(show.needs).length;
+        const needText = allNeeds ? '' : needs.length === Object.keys(show.needs).length - 1 && !show.needs.none ? 'needing assistance'
+            : needs.map((key) => (key === 'none' ? 'no assistance' : NEED_INFO[key][0])).join(', ');
+        return [sexText, needText].filter(Boolean).join(' · ') || 'everyone';
+    }
+    function syncShow() {
+        document.querySelectorAll('[data-show-sex]').forEach((box) => { box.checked = !!show.sex[box.dataset.showSex]; });
+        document.querySelectorAll('[data-show-need]').forEach((box) => { box.checked = !!show.needs[box.dataset.showNeed]; });
+        const text = showSummary();
+        $('[data-occ-show-summary]').textContent = text.charAt(0).toUpperCase() + text.slice(1);
+        $('[data-occ-filtered]').hidden = !filtered();
+    }
+    function applyShow() {
+        try { localStorage.setItem('occ-show', JSON.stringify(show)); } catch (_) { /* storage blocked */ }
+        syncShow();
         drawMap();
         if (!setupMode) say(statusText());
+    }
+    $('[data-occ-show]').addEventListener('change', (event) => {
+        const box = event.target;
+        if (box.dataset.showSex) show.sex[box.dataset.showSex] = box.checked;
+        if (box.dataset.showNeed) show.needs[box.dataset.showNeed] = box.checked;
+        applyShow();
+    });
+    document.querySelectorAll('[data-show-preset]').forEach((button) => button.addEventListener('click', () => {
+        show = JSON.parse(JSON.stringify(SHOW_DEFAULT));
+        if (button.dataset.showPreset === 'assist') show.needs.none = false;
+        applyShow();
     }));
+    syncShow();
 
     // ---------- People window: who is in a building (a list), or the counts for an area ----------
     // Opens from a building (list row, shape or label), "On the grounds", or an Area heat spot. Drag it anywhere;
