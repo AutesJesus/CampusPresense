@@ -323,8 +323,10 @@ $recentShown = 6;
                 <option value="evacuation">Evacuation of a building</option>
             </select></div></header>
 
+        <section class="ca-step" aria-labelledby="ca-step-type">
+        <h4 class="ca-step-title" id="ca-step-type"><span aria-hidden="true">1</span>What kind of alert</h4>
         <fieldset class="ca-field">
-            <legend>Type</legend>
+            <legend class="visually-hidden">Type</legend>
             <div class="ca-types">
                 <?php foreach (ALERT_TYPES as $key => $info): ?>
                 <label class="ca-type is-<?php echo $key; ?>" title="<?php echo e($info['hint']); ?>">
@@ -334,7 +336,10 @@ $recentShown = 6;
                 <?php endforeach; ?>
             </div>
         </fieldset>
+        </section>
 
+        <section class="ca-step" aria-labelledby="ca-step-who">
+        <h4 class="ca-step-title" id="ca-step-who"><span aria-hidden="true">2</span>Who gets it</h4>
         <div class="ca-audience">
             <fieldset class="ca-field">
                 <legend>Where they are</legend>
@@ -442,24 +447,36 @@ $recentShown = 6;
             </footer>
         </dialog>
 
+        </section>
+
+        <section class="ca-step" aria-labelledby="ca-step-message">
+        <h4 class="ca-step-title" id="ca-step-message"><span aria-hidden="true">3</span>Message</h4>
         <div class="ca-field">
             <div class="ca-field-head"><label for="alert-title">Subject</label><span class="char-count" data-count-for="alert-title">0 / 160</span></div>
             <input id="alert-title" name="title" type="text" maxlength="160" required placeholder="e.g. Classes suspended this afternoon" value="<?php echo e($draft['title'] ?? ''); ?>">
         </div>
         <div class="ca-field">
             <div class="ca-field-head"><label for="alert-message">Message</label><span class="char-count" data-count-for="alert-message">0 / 5000</span></div>
-            <textarea id="alert-message" name="message" rows="6" maxlength="5000" required placeholder="Say what is happening, who it affects, and what people should do next."><?php echo e($draft['message'] ?? ''); ?></textarea>
+            <textarea id="alert-message" name="message" rows="4" maxlength="5000" required placeholder="Say what is happening, who it affects, and what people should do next."><?php echo e($draft['message'] ?? ''); ?></textarea>
         </div>
+        </section>
+
+        <section class="ca-step" aria-labelledby="ca-step-send">
+        <h4 class="ca-step-title" id="ca-step-send"><span aria-hidden="true">4</span>Send by</h4>
         <fieldset class="ca-field">
-            <legend>Send by</legend>
+            <legend class="visually-hidden">Send by</legend>
             <div class="ca-channels">
-                <label class="ca-channel is-fixed"><input type="checkbox" checked disabled><span><strong>In the app</strong><small>Always</small></span></label>
-                <label class="ca-channel<?php echo $mailReady ? '' : ' is-unavailable'; ?>" data-channel-label="email"<?php echo $mailReady ? '' : ' data-issue="Not set up: the server\'s private config has no email (SMTP) login yet."'; ?>><input type="checkbox" name="channels[]" value="email" <?php echo $mailReady && in_array('email', $draftChannels, true) ? 'checked' : ''; ?> <?php echo $mailReady ? '' : 'disabled'; ?>><span><strong>Email <em class="ca-optional">Optional</em></strong><small><?php echo $mailReady ? 'People with email alerts on' : 'Not set up'; ?></small></span></label>
-                <label class="ca-channel<?php echo $smsReady ? '' : ' is-unavailable'; ?>" data-channel-label="sms"<?php echo $smsReady ? '' : ' data-issue="Not set up: the server\'s private config has no SMS gateway or Amazon SNS login yet."'; ?>><input type="checkbox" name="channels[]" value="sms" data-sms-channel <?php echo $smsReady && in_array('sms', $draftChannels, true) ? 'checked' : ''; ?> <?php echo $smsReady ? '' : 'disabled'; ?>><span><strong>Text message (SMS) <em class="ca-optional">Optional · costs load</em></strong><small><?php echo $smsReady ? 'Everyone with a mobile number' : 'Not set up'; ?></small></span></label>
-                <label class="ca-channel<?php echo $pushReady ? '' : ' is-unavailable'; ?>" data-channel-label="push"<?php echo $pushReady ? '' : ' data-issue="Not set up: the server\'s private config has no Firebase service account yet."'; ?>><input type="checkbox" name="channels[]" value="push" <?php echo $pushReady && in_array('push', $draftChannels, true) ? 'checked' : ''; ?> <?php echo $pushReady ? '' : 'disabled'; ?>><span><strong>Push notification <em class="ca-optional is-default">Default</em></strong><small><?php echo $pushReady ? 'Phones with the Campus Presense app' : 'Not set up'; ?></small></span></label>
+                <label class="ca-channel is-fixed"><input type="checkbox" checked disabled><span><strong>In the app</strong><small>Always on</small></span></label>
+                <label class="ca-channel<?php echo $mailReady ? '' : ' is-unavailable'; ?>" data-channel-label="email"<?php echo $mailReady ? '' : ' data-issue="Not set up: the server\'s private config has no email (SMTP) login yet."'; ?>><input type="checkbox" name="channels[]" value="email" <?php echo $mailReady && in_array('email', $draftChannels, true) ? 'checked' : ''; ?> <?php echo $mailReady ? '' : 'disabled'; ?>><span><strong>Email</strong><small><?php echo $mailReady ? 'People with email alerts on' : 'Not set up'; ?></small></span></label>
+                <label class="ca-channel<?php echo $smsReady ? '' : ' is-unavailable'; ?>" data-channel-label="sms"<?php echo $smsReady ? '' : ' data-issue="Not set up: the server\'s private config has no SMS gateway or Amazon SNS login yet."'; ?>><input type="checkbox" name="channels[]" value="sms" data-sms-channel <?php echo $smsReady && in_array('sms', $draftChannels, true) ? 'checked' : ''; ?> <?php echo $smsReady ? '' : 'disabled'; ?>><span><strong>Text (SMS)</strong><small><?php echo $smsReady ? 'Mobile numbers · costs load' : 'Not set up'; ?></small></span></label>
+                <label class="ca-channel<?php echo $pushReady ? '' : ' is-unavailable'; ?>" data-channel-label="push"<?php echo $pushReady ? '' : ' data-issue="Not set up: the server\'s private config has no Firebase service account yet."'; ?>><input type="checkbox" name="channels[]" value="push" <?php echo $pushReady && in_array('push', $draftChannels, true) ? 'checked' : ''; ?> <?php echo $pushReady ? '' : 'disabled'; ?>><span><strong>Push</strong><small><?php echo $pushReady ? 'Phones with the app' : 'Not set up'; ?></small></span></label>
             </div>
         </fieldset>
-        <p class="ca-footnote">“On campus now” means the person's latest gate scan is an entry from the last <?php echo (int) ALERT_PRESENCE_HOURS; ?> hours. Everyone in the audience sees the alert in their notifications. Text messages are shortened to fit about two texts, and SMS is ticked automatically for emergencies.</p>
+        <details class="ca-more">
+            <summary>How delivery works</summary>
+            <p>“On campus now” means the person's latest gate scan is an entry from the last <?php echo (int) ALERT_PRESENCE_HOURS; ?> hours. Everyone in the audience sees the alert in their notifications. Text messages are shortened to fit about two texts, and SMS is ticked automatically for emergencies.</p>
+        </details>
+        </section>
     </form>
 
     <aside class="card ca-send" aria-label="Send">
@@ -467,51 +484,52 @@ $recentShown = 6;
         <p class="ca-send-email" data-email-line></p>
         <p class="ca-send-email" data-sms-line></p>
         <p class="ca-send-email" data-push-line></p>
-        <button type="button" class="ca-send-button" data-review-send><?php echo $svg('<path d="M4 12 20 4l-4 16-4-7-8-1Z"/>'); ?>Review &amp; send</button>
+        <button type="button" class="ca-send-button" data-review-send title="Review and send (Ctrl + Enter)"><?php echo $svg('<path d="M4 12 20 4l-4 16-4-7-8-1Z"/>'); ?>Review &amp; send</button>
         <p class="ca-send-hint" data-send-hint></p>
-        <div class="ca-status" data-channel-status aria-live="polite">
-            <p class="ca-status-title">Delivery status <button type="button" class="ca-status-refresh" data-status-refresh title="Check again" aria-label="Check delivery status again"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.6L20 8M20 3v5h-5"/></svg></button></p>
-            <ul>
-                <li data-state="ok"><i aria-hidden="true"></i><span><strong>In the app</strong><small>Ready</small></span></li>
-                <li data-status="email" data-state="<?php echo $mailReady ? 'checking' : 'off'; ?>"><i aria-hidden="true"></i><span><strong>Email</strong><small><?php echo $mailReady ? 'Checking…' : 'Not set up'; ?></small></span></li>
-                <li data-status="sms" data-state="<?php echo $smsReady ? 'checking' : 'off'; ?>"><i aria-hidden="true"></i><span><strong>Text (SMS)</strong><small><?php echo $smsReady ? 'Checking…' : 'Not set up'; ?></small></span></li>
-                <li data-status="push" data-state="<?php echo $pushReady ? 'checking' : 'off'; ?>"><i aria-hidden="true"></i><span><strong>Push (app)</strong><small><?php echo $pushReady ? 'Checking…' : 'Not set up'; ?></small></span></li>
-            </ul>
-        </div>
         <p class="ca-send-warn" data-sms-warning hidden></p>
-        <?php if (!$mailReady): ?><p class="ca-send-warn"><strong>Email is off.</strong> Add the SMTP (Brevo) settings to the server's private config to also send emails.</p><?php endif; ?>
         <div class="ca-preview alert-preview" data-type="<?php echo e($draftType); ?>">
             <p class="ca-preview-label">Preview</p>
             <p class="ca-preview-to">To <span data-preview-audience>everyone</span></p>
             <p class="ca-preview-subject" data-preview-subject></p>
             <div class="ca-preview-body" data-preview-body></div>
         </div>
-        <p class="ca-shortcut"><kbd>Ctrl</kbd> + <kbd>Enter</kbd> to review</p>
-        <?php if ($smsReady): ?>
-        <form class="ca-sms-test" id="ca-sms-test" method="post" action="announcements.php" data-native>
-            <input type="hidden" name="_csrf" value="<?php echo e(csrf_token()); ?>">
-            <input type="hidden" name="action" value="test_sms">
-            <label for="ca-test-phone">Send a test text</label>
-            <div><input id="ca-test-phone" name="test_phone" type="tel" inputmode="tel" autocomplete="off" maxlength="20" required placeholder="09XX XXX XXXX"><button type="submit" class="btn-outline btn-sm">Send test</button></div>
-            <small>Sends one short message through the <?php echo e(strtolower(campus_sms_provider())); ?> to check texts work.</small>
-        </form>
-        <?php endif; ?>
-        <form class="ca-sms-test" id="ca-email-test" method="post" action="announcements.php" data-native>
-            <input type="hidden" name="_csrf" value="<?php echo e(csrf_token()); ?>">
-            <input type="hidden" name="action" value="test_email">
-            <label for="ca-test-email">Send a test email</label>
-            <div><input id="ca-test-email" name="test_email" type="email" autocomplete="off" maxlength="190" required placeholder="you@example.com"><button type="submit" class="btn-outline btn-sm">Send test</button></div>
-            <small>Checks that sign-up codes and email alerts can go out. If it fails, it says which step went wrong.</small>
-        </form>
-        <?php if ($pushReady): ?>
-        <form class="ca-sms-test" id="ca-push-test" method="post" action="announcements.php" data-native>
-            <input type="hidden" name="_csrf" value="<?php echo e(csrf_token()); ?>">
-            <input type="hidden" name="action" value="test_push">
-            <label for="ca-test-user">Send a test push</label>
-            <div><input id="ca-test-user" name="test_user" type="text" autocomplete="off" maxlength="60" required placeholder="Username or ID number"><button type="submit" class="btn-outline btn-sm">Send test</button></div>
-            <small>Sends a short notification to that person's phone app (they must have signed in to it once).</small>
-        </form>
-        <?php endif; ?>
+        <div class="ca-status" data-channel-status aria-live="polite">
+            <p class="ca-status-title">Delivery <button type="button" class="ca-status-refresh" data-status-refresh title="Check again" aria-label="Check delivery status again"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.6L20 8M20 3v5h-5"/></svg></button></p>
+            <ul>
+                <li data-state="ok"><i aria-hidden="true"></i><span><strong>In the app</strong><small>Ready</small></span></li>
+                <li data-status="email" data-state="<?php echo $mailReady ? 'checking' : 'off'; ?>"><i aria-hidden="true"></i><span><strong>Email</strong><small><?php echo $mailReady ? 'Checking…' : 'Not set up'; ?></small></span></li>
+                <li data-status="sms" data-state="<?php echo $smsReady ? 'checking' : 'off'; ?>"><i aria-hidden="true"></i><span><strong>Text (SMS)</strong><small><?php echo $smsReady ? 'Checking…' : 'Not set up'; ?></small></span></li>
+                <li data-status="push" data-state="<?php echo $pushReady ? 'checking' : 'off'; ?>"><i aria-hidden="true"></i><span><strong>Push (app)</strong><small><?php echo $pushReady ? 'Checking…' : 'Not set up'; ?></small></span></li>
+            </ul>
+            <details class="ca-tests" data-ca-tests>
+                <summary>Send a test</summary>
+            <?php if ($smsReady): ?>
+            <form class="ca-sms-test" id="ca-sms-test" method="post" action="announcements.php" data-native>
+                <input type="hidden" name="_csrf" value="<?php echo e(csrf_token()); ?>">
+                <input type="hidden" name="action" value="test_sms">
+                <label for="ca-test-phone">Send a test text</label>
+                <div><input id="ca-test-phone" name="test_phone" type="tel" inputmode="tel" autocomplete="off" maxlength="20" required placeholder="09XX XXX XXXX"><button type="submit" class="btn-outline btn-sm">Send test</button></div>
+                <small>Sends one short message through the <?php echo e(strtolower(campus_sms_provider())); ?> to check texts work.</small>
+            </form>
+            <?php endif; ?>
+            <form class="ca-sms-test" id="ca-email-test" method="post" action="announcements.php" data-native>
+                <input type="hidden" name="_csrf" value="<?php echo e(csrf_token()); ?>">
+                <input type="hidden" name="action" value="test_email">
+                <label for="ca-test-email">Send a test email</label>
+                <div><input id="ca-test-email" name="test_email" type="email" autocomplete="off" maxlength="190" required placeholder="you@example.com"><button type="submit" class="btn-outline btn-sm">Send test</button></div>
+                <small>Checks that sign-up codes and email alerts can go out. If it fails, it says which step went wrong.</small>
+            </form>
+            <?php if ($pushReady): ?>
+            <form class="ca-sms-test" id="ca-push-test" method="post" action="announcements.php" data-native>
+                <input type="hidden" name="_csrf" value="<?php echo e(csrf_token()); ?>">
+                <input type="hidden" name="action" value="test_push">
+                <label for="ca-test-user">Send a test push</label>
+                <div><input id="ca-test-user" name="test_user" type="text" autocomplete="off" maxlength="60" required placeholder="Username or ID number"><button type="submit" class="btn-outline btn-sm">Send test</button></div>
+                <small>Sends a short notification to that person's phone app (they must have signed in to it once).</small>
+            </form>
+            <?php endif; ?>
+            </details>
+        </div>
     </aside>
 </div>
 
@@ -1120,6 +1138,8 @@ $deliveryIcons = [
     const selectHistoryTab = (tab) => historyTabs.forEach((other) => other.setAttribute('aria-selected', String(other === tab)));
     document.querySelectorAll('[data-history-view]').forEach((tab) => tab.addEventListener('click', () => { selectHistoryTab(tab); showHistoryView('tests'); }));
     if (location.hash === '#test-history') document.querySelector('[data-history-view]')?.click();
+    // Back from sending a test: open "Send a test" so the result sits next to its form.
+    if (/^#ca-(sms|email|push)-test$/.test(location.hash)) { const tests = document.querySelector('[data-ca-tests]'); if (tests) tests.open = true; }
     document.querySelectorAll('[data-history-filter]').forEach((tab) => tab.addEventListener('click', () => {
         historyFilter = tab.dataset.historyFilter;
         selectHistoryTab(tab);

@@ -8089,6 +8089,52 @@ body.mm-pro .geo-layout:fullscreen { padding: 0; background: var(--surface-soft)
 }
 @media (max-width: 1000px) { .mm-ui-switch { display: none; } }
 
+/* ---------- Campus Alerts: a calmer layout ----------
+   The form is four numbered steps; the side column is the count, Review & send, the preview and one Delivery card
+   (status per channel, with the test forms folded into "Send a test"). */
+.ca-compose { gap: 0; align-self: start; }
+.ca-compose-head { padding-bottom: 4px; }
+.ca-step { display: grid; gap: 12px; min-width: 0; padding: 18px 0; border-top: 1px solid var(--line); }
+.ca-compose-head + .ca-step { border-top: 0; padding-top: 10px; }
+.ca-step:last-of-type { padding-bottom: 0; }
+.ca-step-title { display: flex; align-items: center; gap: 9px; margin: 0; font-size: 14px; font-weight: 700; }
+.ca-step-title > span { display: grid; width: 22px; height: 22px; flex: none; place-items: center; border-radius: 50%; background: var(--accent-soft); color: var(--accent); font-size: 11.5px; font-weight: 800; }
+.ca-step .ca-field legend:not(.visually-hidden), .ca-step .ca-field-head label { color: var(--muted); font-size: 12.5px; font-weight: 600; }
+.ca-step .ca-audience { gap: 12px 16px; }
+.ca-field textarea { min-height: 104px; field-sizing: content; max-height: 380px; }
+/* Send by: four even tiles. */
+.ca-step .ca-channels { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.ca-step .ca-channel { min-width: 0; padding: 9px 10px; border-radius: 10px; }
+.ca-step .ca-channel strong { font-size: 13px; }
+.ca-step .ca-channel small { font-size: 11.5px; line-height: 1.35; }
+@media (max-width: 700px) { .ca-step .ca-channels { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.ca-more { color: var(--muted); font-size: 12px; }
+.ca-more summary { width: max-content; cursor: pointer; font-weight: 600; list-style: none; }
+.ca-more summary::-webkit-details-marker { display: none; }
+.ca-more summary::before { display: inline-block; margin-right: 6px; content: "i"; width: 15px; height: 15px; border: 1.5px solid currentColor; border-radius: 50%; font: 800 10px/12px inherit; text-align: center; }
+.ca-more summary:hover { color: var(--text); }
+.ca-more p { margin: 6px 0 0; line-height: 1.5; }
+/* Side column. */
+.ca-send { gap: 12px; }
+.ca-send-total + .ca-send-email { margin-top: -4px; }
+.ca-send-email + .ca-send-email { margin-top: -10px; }
+.ca-send-email:empty { display: none; }
+.ca-send .ca-preview { margin-top: 0; }
+.ca-send .ca-status { margin: 0; }
+.ca-status li { align-items: center; }
+.ca-status li > i { margin-top: 0; }
+.ca-status li span { display: flex; flex: 1; align-items: baseline; justify-content: space-between; gap: 10px; }
+.ca-status li small { text-align: right; }
+.ca-tests { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--line); }
+.ca-tests summary { display: flex; align-items: center; justify-content: space-between; cursor: pointer; color: var(--text); font-size: 12.5px; font-weight: 700; list-style: none; }
+.ca-tests summary::-webkit-details-marker { display: none; }
+.ca-tests summary::after { width: 7px; height: 7px; border-right: 2px solid var(--muted); border-bottom: 2px solid var(--muted); content: ""; transform: rotate(45deg) translateY(-2px); transition: transform .2s ease; }
+.ca-tests[open] summary::after { transform: rotate(-135deg) translateY(-2px); }
+.ca-tests .ca-sms-test { margin-top: 10px; padding-top: 10px; }
+.ca-tests .ca-sms-test:first-of-type { padding-top: 0; border-top: 0; }
+.ca-tests .ca-sms-test label { font-size: 12.5px; }
+.ca-tests .ca-sms-test small { font-size: 11.5px; }
+
 /* ---------- Anti-flash guard: keep at the very end of the file ---------- */
 :root { --cp-icon: auto; }
 body { opacity: 1; animation: none; }
