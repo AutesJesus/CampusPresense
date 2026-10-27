@@ -182,6 +182,14 @@ $kindOf = static fn(array $s): string => $s['result'] === 'recognized' ? (($s['d
         </nav>
     </div>
 </section>
+<?php if (!sus_load($conn, 'user', (int) current_user()['id'])): ?>
+<!-- Until they answer: the usability survey that the system's evaluation uses (Rate Campus Presense). -->
+<a class="card sus-prompt" href="feedback.php">
+    <span class="sus-prompt-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1 6.2-5.5-2.9-5.5 2.9 1-6.2L3 9.6l6.2-.9Z"/></svg></span>
+    <span><strong>Rate Campus Presense</strong><small>Ten quick statements, about two minutes. It helps us evaluate and improve the system.</small></span>
+    <span class="sus-prompt-go" aria-hidden="true">›</span>
+</a>
+<?php endif; ?>
 
 <section class="history-stats me-stats" aria-label="Your attendance summary">
     <div class="history-stat"><span class="history-stat-icon tone-ok" aria-hidden="true"><?php echo $svg($paths['calendar']); ?></span><div><small>Days on campus</small><strong><?php echo $daysThisMonth; ?></strong><em>This month</em></div></div>

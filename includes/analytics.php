@@ -526,6 +526,7 @@ function analytics_report(mysqli $conn, array $range, bool $withNeeds = false): 
         'delivery' => analytics_delivery($conn, $from, $to),
         'features' => analytics_features($conn, $from, $to),
         'people' => analytics_people($conn, $from, $to, $withNeeds),
+        'usability' => sus_summary($conn, $from, $to),
     ];
 }
 
@@ -575,6 +576,21 @@ function analytics_csv_rows(array $range, array $report): array
         $add('Alert reading by group', $group['label'], 'alerts delivered in the app', $group['delivered']);
         $add('Alert reading by group', $group['label'], 'alerts read', $group['read']);
         $add('Alert reading by group', $group['label'], 'median minutes until read', $group['medianReadSeconds'] !== null ? round($group['medianReadSeconds'] / 60, 1) : null);
+    }
+    $u = $report['usability'];
+    $add('Usability (SUS)', 'All answers', 'responses', $u['responses']);
+    if ($u['responses']) {
+        $add('Usability (SUS)', 'All answers', 'mean score (0-100)', round($u['mean'], 1));
+        $add('Usability (SUS)', 'All answers', 'median score', round($u['median'], 1));
+        $add('Usability (SUS)', 'All answers', 'standard deviation', $u['sd'] !== null ? round($u['sd'], 1) : null);
+        $add('Usability (SUS)', 'All answers', 'grade', sus_grade($u['mean']));
+        $add('Usability (SUS)', 'All answers', 'responses at or above 68 (average)', $u['aboveAverage']);
+        foreach ($u['bands'] as $band => $count) $add('Usability (SUS)', 'Grade ' . $band, 'responses', $count);
+        foreach ($u['groups'] as $group) {
+            $add('Usability (SUS)', $group['label'], 'responses', $group['small'] ? '<' . ANALYTICS_MIN_GROUP : $group['responses']);
+            if (!$group['small']) $add('Usability (SUS)', $group['label'], 'mean score', round($group['mean'], 1));
+        }
+        foreach ($u['items'] as $item) $add('Usability (SUS) statements', 'Q' . $item['number'] . ': ' . $item['text'], 'average answer (1-5)', round($item['mean'], 2));
     }
     foreach (['registered' => 'Registered accounts', 'verified' => 'Verified their email', 'cardLinked' => 'Linked an RFID card', 'tapped' => 'Tapped at a gate at least once',
               'active' => 'Active in this period', 'students' => 'Student accounts', 'employees' => 'Employee accounts', 'pendingRoles' => 'Role requests waiting'] as $key => $label) $add('Adoption', $label, 'count', $report['adoption'][$key]);

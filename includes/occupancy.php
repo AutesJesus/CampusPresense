@@ -42,7 +42,7 @@ function occupancy_readers(mysqli $conn, array $buildings): array
             SUM(scanned_at >= CURDATE() AND result = 'recognized' AND COALESCE(direction, 'entry') = 'entry') AS entries_today,
             SUM(scanned_at >= CURDATE() AND result = 'recognized' AND direction = 'exit') AS exits_today,
             MAX(scanned_at) AS last_scan
-        FROM rfid_scans WHERE scanned_at >= NOW() - INTERVAL 90 DAY GROUP BY reader ORDER BY reader")->fetch_all(MYSQLI_ASSOC);
+        FROM rfid_scans WHERE source = 'card' AND scanned_at >= NOW() - INTERVAL 90 DAY GROUP BY reader ORDER BY reader")->fetch_all(MYSQLI_ASSOC); // card readers only: phone presence isn't a reader
     $readers = [];
     foreach ($rows as $row) $readers[mb_strtolower($row['reader'])] = ['name' => $row['reader'], 'entriesToday' => (int) $row['entries_today'], 'exitsToday' => (int) $row['exits_today'], 'lastScan' => $row['last_scan']];
     foreach ($buildings as $building) foreach ($building['readers'] as $reader) {

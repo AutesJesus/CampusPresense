@@ -137,6 +137,29 @@ $staySection = static function (string $title, array $groups) use ($num): string
     return $html . '</article>';
 };
 
+// ---------- key findings: the period in plain sentences (for reports and the defense) ----------
+$findings = [];
+if ($summary['taps']) {
+    $findings[] = ['people', $num($summary['people']) . ' different ' . ($summary['people'] === 1 ? 'person' : 'people') . ' came to campus, with ' . $num($summary['taps']) . ' gate taps over ' . $num($range['days']) . ' day' . ($range['days'] === 1 ? '' : 's') . '.'];
+    $findings[] = ['check', analytics_percent($summary['recognized'], $summary['taps']) . ' of taps were recognized' . ($summary['scanMedianMs'] !== null ? '; a tap was saved in ' . $ms($summary['scanMedianMs']) . ' (95% within ' . $ms($summary['scanP95Ms']) . ').' : '.')];
+}
+if ($visits['visits']) $findings[] = ['clock', 'The average visit lasted ' . analytics_duration($visits['avgStay']) . ' (median ' . analytics_duration($visits['medianStay']) . '); ' . analytics_percent($visits['missingExits'], $visits['entries']) . ' of visits had no exit tap.'];
+$busiest = null;
+foreach ($report['heatmap'] as $dayIndex => $hours) foreach ($hours as $hour => $count) if ($count && (!$busiest || $count > $busiest[2])) $busiest = [$dayIndex, $hour, $count];
+if ($busiest) $findings[] = ['calendar', 'Busiest arrival time: ' . ['Mondays', 'Tuesdays', 'Wednesdays', 'Thursdays', 'Fridays', 'Saturdays', 'Sundays'][$busiest[0]] . ' around ' . date('g A', mktime($busiest[1], 0)) . '.'];
+if ($summary['alerts']) $findings[] = ['bell', $num($summary['alerts']) . ' alert' . ($summary['alerts'] === 1 ? ' was' : 's were') . ' sent; ' . ($alertTotals['app'] ? analytics_percent($alertTotals['read'], $alertTotals['app']) . ' were read in the app' . ($alerts['medianReadSeconds'] !== null ? ', typically within ' . analytics_duration($alerts['medianReadSeconds']) : '') . '.' : 'none were delivered in the app.')];
+if ($report['offline']['scans']) $findings[] = ['cloud', $num($report['offline']['scans']) . ' taps were saved offline on a device and synced; ' . analytics_percent($report['offline']['withinMinute'], $report['offline']['scans']) . ' reached the database within a minute.'];
+if ($report['usability']['responses']) $findings[] = ['star', 'Usability (SUS): ' . number_format($report['usability']['mean'], 1) . ' out of 100, "' . sus_grade($report['usability']['mean']) . '", from ' . $num($report['usability']['responses']) . ' response' . ($report['usability']['responses'] === 1 ? '' : 's') . '.'];
+$adoptionShare = $adoption['registered'] ? analytics_percent($adoption['active'], $adoption['registered']) : null;
+if ($adoptionShare !== null) $findings[] = ['user', $adoptionShare . ' of the ' . $num($adoption['registered']) . ' accounts were active in this period.'];
+$findingIcons = [
+    'people' => '<path d="M16 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2m6-10a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm12 10v-2a4 4 0 0 0-3-3.9m-1-12a4 4 0 0 1 0 7.8"/>',
+    'check' => '<path d="m5 12.5 4.5 4.5L19 7.5"/>', 'clock' => '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+    'calendar' => '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/>', 'bell' => '<path d="M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.9 1.9 0 0 0 3.4 0"/>',
+    'cloud' => '<path d="M7 18a5 5 0 1 1 1-9.9A6 6 0 0 1 19.5 10 4 4 0 0 1 18 18Z"/>', 'star' => '<path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1 6.2-5.5-2.9-5.5 2.9 1-6.2L3 9.6l6.2-.9Z"/>',
+    'user' => '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
+];
+
 $activeNav = 'analytics';
 $pageTitle = 'Analytics | Campus Presense';
 $pageHeading = 'Analytics';
@@ -169,12 +192,24 @@ require __DIR__ . '/../includes/admin_layout_start.php';
     <p class="an-period"><strong><?php echo e($range['label']); ?></strong> · <?php echo $num($range['days']); ?> day<?php echo $range['days'] === 1 ? '' : 's'; ?><?php echo $range['weekly'] ? ' · charts grouped by week' : ''; ?></p>
 </form>
 
-<nav class="an-nav" aria-label="Sections">
-    <a href="#an-overview">Overview</a><a href="#an-attendance">Attendance</a><a href="#an-people">People</a><a href="#an-adoption">Adoption</a><a href="#an-gates">Gate readers</a><a href="#an-alerts">Alerts &amp; safety</a><a href="#an-features">Feature use</a>
+<!-- One section at a time (tabs); printing shows them all. -->
+<nav class="an-nav" aria-label="Sections" data-an-tabs>
+    <?php foreach (['an-overview' => 'Overview', 'an-attendance' => 'Attendance', 'an-people' => 'People', 'an-usability' => 'Usability', 'an-adoption' => 'Adoption', 'an-gates' => 'Gate readers', 'an-alerts' => 'Alerts &amp; safety', 'an-features' => 'Feature use'] as $id => $label): ?>
+    <a href="#<?php echo $id; ?>" data-an-tab="<?php echo $id; ?>"><?php echo $label; ?></a>
+    <?php endforeach; ?>
 </nav>
 
 <section class="an-section" id="an-overview" aria-labelledby="an-overview-title">
     <h3 class="an-section-title" id="an-overview-title">Overview</h3>
+    <article class="card an-card an-findings">
+        <header class="an-card-head"><h3>Key findings</h3><p>This period in plain sentences, ready to quote. Details are in the other tabs.</p></header>
+        <?php if (!$findings): ?><p class="an-empty">Nothing recorded in this period yet.</p><?php else: ?>
+        <ul>
+            <?php foreach ($findings as [$iconKey, $sentence]): ?><li><span class="an-finding-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><?php echo $findingIcons[$iconKey]; ?></svg></span><span><?php echo e($sentence); ?></span></li><?php endforeach; ?>
+        </ul>
+        <button type="button" class="btn-outline btn-sm" data-an-copy>Copy findings</button>
+        <?php endif; ?>
+    </article>
     <div class="an-kpis">
         <?php foreach ([
             ['People on campus', $num($summary['people']), 'different people tapped in'],
@@ -269,6 +304,53 @@ require __DIR__ . '/../includes/admin_layout_start.php';
             </table></div>
             <?php endif; ?>
         </article>
+    </div>
+</section>
+
+<section class="an-section" id="an-usability" aria-labelledby="an-usability-title">
+    <h3 class="an-section-title" id="an-usability-title">Usability</h3>
+    <?php $sus = $report['usability']; ?>
+    <div class="an-grid">
+        <article class="card an-card an-span-2 an-sus">
+            <header class="an-card-head"><h3>System Usability Scale (SUS)</h3><p>Ten statements people answer from 1 (strongly disagree) to 5 (strongly agree), scored 0 to 100; 68 is the usual average. Students and employees answer under <b>Rate Campus Presense</b> in the portal, staff in the admin portal. Latest answer per person, given in this period.</p></header>
+            <?php if (!$sus['responses']): ?><p class="an-empty">No answers in this period yet. Ask testers to open <b>Rate Campus Presense</b> in the portal.</p><?php else: ?>
+            <div class="an-sus-top">
+                <div class="an-sus-score"><strong><?php echo number_format($sus['mean'], 1); ?></strong><span>out of 100</span><em class="is-<?php echo strtolower(sus_grade($sus['mean'])); ?>"><?php echo e(sus_grade($sus['mean'])); ?></em></div>
+                <dl class="an-sus-facts">
+                    <div><dt>Responses</dt><dd><?php echo $num($sus['responses']); ?></dd></div>
+                    <div><dt>Median</dt><dd><?php echo number_format($sus['median'], 1); ?></dd></div>
+                    <div><dt>Standard deviation</dt><dd><?php echo $sus['sd'] !== null ? number_format($sus['sd'], 1) : '—'; ?></dd></div>
+                    <div><dt>At or above average (68)</dt><dd><?php echo e(analytics_percent($sus['aboveAverage'], $sus['responses'])); ?></dd></div>
+                </dl>
+                <div class="an-sus-scale" aria-label="Where the score sits on the 0 to 100 scale"><span class="an-sus-bands"><i style="width:38%">Awful</i><i style="width:14%">Poor</i><i style="width:20%">OK</i><i style="width:13%">Good</i><i style="width:15%">Excellent</i></span><b style="left:<?php echo round(max(0, min(100, $sus['mean'])), 1); ?>%"></b><small style="left:68%">68</small></div>
+            </div>
+            <?php endif; ?>
+        </article>
+        <?php if ($sus['responses']): ?>
+        <article class="card an-card">
+            <header class="an-card-head"><h3>By group and grade</h3><p>Average score per group; groups under <?php echo ANALYTICS_MIN_GROUP; ?> answers are hidden.</p></header>
+            <div class="an-table-wrap"><table class="an-table">
+                <thead><tr><th>Group</th><th class="num">Responses</th><th>Average score</th></tr></thead>
+                <tbody>
+                <?php foreach ($sus['groups'] as $group): ?>
+                    <tr><td><?php echo e($group['label']); ?></td><td class="num"><?php echo e($group['small'] ? analytics_small($group['responses']) : $num($group['responses'])); ?></td>
+                    <td><?php if ($group['small']): ?><span class="an-muted">Too few answers to show</span><?php else: ?><span class="an-meter"><i style="width:<?php echo round($group['mean'], 1); ?>%"></i></span><b><?php echo number_format($group['mean'], 1); ?></b><?php endif; ?></td></tr>
+                <?php endforeach; ?>
+                </tbody>
+            </table></div>
+            <ul class="an-sus-bandlist">
+                <?php foreach ($sus['bands'] as $band => $count): ?><li class="is-<?php echo strtolower($band); ?>"><span><?php echo e($band); ?></span><b><?php echo $num($count); ?></b></li><?php endforeach; ?>
+            </ul>
+        </article>
+        <article class="card an-card">
+            <header class="an-card-head"><h3>Each statement</h3><p>Average answer (1 to 5). For odd statements higher is better; for even ones (negative wording) lower is better.</p></header>
+            <ol class="an-sus-items">
+                <?php foreach ($sus['items'] as $item): $good = $item['positive'] ? ($item['mean'] - 1) / 4 : (5 - $item['mean']) / 4; ?>
+                <li><span class="an-sus-q"><b>Q<?php echo $item['number']; ?></b><?php echo e($item['text']); ?></span><span class="an-meter"><i class="<?php echo $good >= .6 ? 'is-good' : ($good < .4 ? 'is-bad' : ''); ?>" style="width:<?php echo round(($item['mean'] - 1) / 4 * 100, 1); ?>%"></i></span><b><?php echo number_format($item['mean'], 2); ?></b></li>
+                <?php endforeach; ?>
+            </ol>
+        </article>
+        <?php endif; ?>
     </div>
 </section>
 
@@ -429,10 +511,34 @@ require __DIR__ . '/../includes/admin_layout_start.php';
 
 <p class="an-privacy"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22s8-4 8-11V5l-8-3-8 3v6c0 7 8 11 8 11Z"/></svg>Totals only. Groups with fewer than <?php echo ANALYTICS_MIN_GROUP; ?> people are merged or hidden so nobody can be singled out, as promised in the Privacy Notice.</p>
 <script>
-    // One listener for the whole document, so the button keeps working after the period form refreshes the page content.
+    // One listener for the whole document, so the buttons keep working after the period form refreshes the page content.
     if (!window.campusAnalyticsPrint) {
         window.campusAnalyticsPrint = true;
-        document.addEventListener('click', (event) => { if (event.target.closest('[data-an-print]')) window.print(); });
+        document.addEventListener('click', (event) => {
+            if (event.target.closest('[data-an-print]')) window.print();
+            const tab = event.target.closest('[data-an-tab]');
+            if (tab) { event.preventDefault(); window.campusAnalyticsShow(tab.dataset.anTab, true); }
+            const copy = event.target.closest('[data-an-copy]');
+            if (copy) {
+                const text = [...document.querySelectorAll('.an-findings li')].map((item) => '• ' + item.textContent.trim()).join('\n');
+                navigator.clipboard?.writeText(text).then(() => { copy.textContent = 'Copied'; setTimeout(() => { copy.textContent = 'Copy findings'; }, 1500); });
+            }
+        });
+        // Tabs: one section at a time, kept in the address (#an-people) so a link or refresh opens the same tab.
+        window.campusAnalyticsShow = (id, user) => {
+            const sections = [...document.querySelectorAll('.an-section')];
+            if (!sections.some((section) => section.id === id)) id = 'an-overview';
+            sections.forEach((section) => { section.hidden = section.id !== id; });
+            document.querySelectorAll('[data-an-tab]').forEach((tab) => {
+                const on = tab.dataset.anTab === id;
+                if (on) tab.setAttribute('aria-current', 'page'); else tab.removeAttribute('aria-current');
+            });
+            if (user) {
+                history.replaceState(history.state, '', '#' + id);
+                document.querySelector('[data-an-tabs]')?.scrollIntoView({ block: 'nearest' });
+            }
+        };
     }
+    window.campusAnalyticsShow(location.hash.slice(1) || 'an-overview', false);
 </script>
 <?php require __DIR__ . '/../includes/admin_layout_end.php'; ?>
