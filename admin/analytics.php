@@ -211,7 +211,7 @@ $lastHour = max(20, $heatHours ? max($heatHours) : 20);
 $heatMax = max(1, ...array_map('max', $report['heatmap']));
 $weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 $hourLabel = static fn(int $h): string => $h === 0 ? '12a' : ($h < 12 ? $h . 'a' : ($h === 12 ? '12p' : ($h - 12) . 'p'));
-$alertTotals = ['app' => array_sum(array_column($alerts['types'], 'delivered')), 'read' => array_sum(array_column($alerts['types'], 'read')),
+$alertTotals = ['app' => array_sum(array_column($alerts['types'], 'delivered')), 'seen' => array_sum(array_column($alerts['types'], 'seen')), 'opened' => array_sum(array_column($alerts['types'], 'opened')),
     'emails' => array_sum(array_column($alerts['types'], 'emails')), 'sent' => array_sum(array_column($alerts['types'], 'sent')), 'failed' => array_sum(array_column($alerts['types'], 'failed'))];
 $funnel = [
     ['Registered', $adoption['registered'], 'Accounts created (not deleted)'],
@@ -248,7 +248,8 @@ if ($visits['visits']) $findings[] = ['clock', 'The average visit lasted ' . ana
 $busiest = null;
 foreach ($report['heatmap'] as $dayIndex => $hours) foreach ($hours as $hour => $count) if ($count && (!$busiest || $count > $busiest[2])) $busiest = [$dayIndex, $hour, $count];
 if ($busiest) $findings[] = ['calendar', 'Busiest arrival time: ' . ['Mondays', 'Tuesdays', 'Wednesdays', 'Thursdays', 'Fridays', 'Saturdays', 'Sundays'][$busiest[0]] . ' around ' . date('g A', mktime($busiest[1], 0)) . '.'];
-if ($summary['alerts']) $findings[] = ['bell', $num($summary['alerts']) . ' alert' . ($summary['alerts'] === 1 ? ' was' : 's were') . ' sent; ' . ($alertTotals['app'] ? analytics_percent($alertTotals['read'], $alertTotals['app']) . ' were read in the app' . ($alerts['medianReadSeconds'] !== null ? ', typically within ' . analytics_duration($alerts['medianReadSeconds']) : '') . '.' : 'none were delivered in the app.')];
+if ($summary['alerts']) $findings[] = ['bell', $num($summary['alerts']) . ' alert' . ($summary['alerts'] === 1 ? ' was' : 's were') . ' sent; ' . ($alertTotals['app'] ? analytics_percent($alertTotals['seen'], $alertTotals['app']) . ' were seen in the app' . ($alerts['medianSeenSeconds'] !== null ? ' (typically within ' . analytics_duration($alerts['medianSeenSeconds']) . ')' : '')
+        . ' and ' . analytics_percent($alertTotals['opened'], $alertTotals['app']) . ' were opened' . ($alerts['medianOpenSeconds'] !== null ? ' (typically within ' . analytics_duration($alerts['medianOpenSeconds']) . ')' : '') . '.' : 'none were delivered in the app.')];
 if ($report['offline']['scans']) $findings[] = ['cloud', $num($report['offline']['scans']) . ' taps were saved offline on a device and synced; ' . analytics_percent($report['offline']['withinMinute'], $report['offline']['scans']) . ' reached the database within a minute.'];
 if ($report['usability']['responses']) $findings[] = ['star', 'Usability (SUS): ' . number_format($report['usability']['mean'], 1) . ' out of 100, "' . sus_grade($report['usability']['mean']) . '", from ' . $num($report['usability']['responses']) . ' response' . ($report['usability']['responses'] === 1 ? '' : 's') . '.'];
 $adoptionShare = $adoption['registered'] ? analytics_percent($adoption['active'], $adoption['registered']) : null;
@@ -326,7 +327,7 @@ require __DIR__ . '/../includes/admin_layout_start.php';
             ['Active accounts', $num($adoption['active']), 'signed in or used the portal'],
             ['New sign-ups', $num($summary['signups']), $num($adoption['registered']) . ' accounts in total'],
             ['Scan save time', $ms($summary['scanMedianMs']), $summary['scanP95Ms'] !== null ? '95% saved within ' . $ms($summary['scanP95Ms']) : 'no timed scans yet'],
-            ['Alerts sent', $num($summary['alerts']), $alertTotals['app'] ? analytics_percent($alertTotals['read'], $alertTotals['app']) . ' read in the app' : 'none delivered in the app'],
+            ['Alerts sent', $num($summary['alerts']), $alertTotals['app'] ? analytics_percent($alertTotals['seen'], $alertTotals['app']) . ' seen · ' . analytics_percent($alertTotals['opened'], $alertTotals['app']) . ' opened' : 'none delivered in the app'],
         ] as [$label, $value, $hint]): ?>
             <article class="card an-kpi"><span><?php echo e($label); ?></span><strong><?php echo e($value); ?></strong><small><?php echo e($hint); ?></small></article>
         <?php endforeach; ?>
@@ -424,17 +425,18 @@ require __DIR__ . '/../includes/admin_layout_start.php';
             <p class="an-chips"><span><?php echo $num($people['accounts']['sexAnswered']); ?> of <?php echo $num($people['accounts']['total']); ?> answered sex (<?php echo e(analytics_percent($people['accounts']['sexAnswered'], $people['accounts']['total'])); ?>)</span><span><?php echo $num($people['accounts']['needsAnswered']); ?> answered the assistance question (<?php echo e(analytics_percent($people['accounts']['needsAnswered'], $people['accounts']['total'])); ?>)</span></p>
         </article>
         <article class="card an-card an-span-2">
-            <header class="an-card-head"><h3>Reading alerts, by group</h3><p>In-app alerts sent in this period: how many each group read and how fast. Useful to see if anyone is being missed.</p></header>
+            <header class="an-card-head"><h3>Seeing alerts, by group</h3><p>In-app alerts sent in this period: how many each group saw (in the notification list or bell) and opened, and how fast they saw them. Useful to see if anyone is being missed.</p></header>
             <?php if (!$people['reading']): ?><p class="an-empty">No alerts were sent in this period.</p><?php else: ?>
             <div class="an-table-wrap"><table class="an-table">
-                <thead><tr><th>Group</th><th class="num">People</th><th class="num">Delivered</th><th>Read</th><th class="num">Typical time to read</th></tr></thead>
+                <thead><tr><th>Group</th><th class="num">People</th><th class="num">Delivered</th><th>Seen</th><th class="num">Opened</th><th class="num">Typical time to see</th></tr></thead>
                 <tbody>
                 <?php foreach ($people['reading'] as $group): ?>
                     <tr><td><?php echo e($group['label']); ?></td>
-                    <?php if ($group['small']): ?><td class="num"><?php echo e(analytics_small($group['people'])); ?></td><td colspan="3" class="an-muted">Too few people to show without identifying anyone</td>
+                    <?php if ($group['small']): ?><td class="num"><?php echo e(analytics_small($group['people'])); ?></td><td colspan="4" class="an-muted">Too few people to show without identifying anyone</td>
                     <?php else: ?><td class="num"><?php echo $num($group['people']); ?></td><td class="num"><?php echo $num($group['delivered']); ?></td>
-                        <td><span class="an-meter"><i style="width:<?php echo $group['delivered'] ? round($group['read'] / $group['delivered'] * 100, 1) : 0; ?>%"></i></span><b><?php echo e(analytics_percent($group['read'], $group['delivered'])); ?></b></td>
-                        <td class="num"><?php echo $group['medianReadSeconds'] !== null ? e(analytics_duration($group['medianReadSeconds'])) : '—'; ?></td><?php endif; ?></tr>
+                        <td><span class="an-meter"><i style="width:<?php echo $group['delivered'] ? round($group['seen'] / $group['delivered'] * 100, 1) : 0; ?>%"></i></span><b><?php echo e(analytics_percent($group['seen'], $group['delivered'])); ?></b></td>
+                        <td class="num"><?php echo e(analytics_percent($group['opened'], $group['delivered'])); ?></td>
+                        <td class="num"><?php echo $group['medianSeenSeconds'] !== null ? e(analytics_duration($group['medianSeenSeconds'])) : '—'; ?></td><?php endif; ?></tr>
                 <?php endforeach; ?>
                 </tbody>
             </table></div>
@@ -581,14 +583,14 @@ require __DIR__ . '/../includes/admin_layout_start.php';
     <h3 class="an-section-title" id="an-alerts-title">Alerts &amp; safety</h3>
     <div class="an-grid">
         <article class="card an-card an-span-2">
-            <header class="an-card-head"><h3>Campus alerts</h3><p>In-app delivery and reading, and email and text delivery.<?php if ($alerts['medianReadSeconds'] !== null): ?> Half of the alerts that were read were opened within <?php echo e(analytics_duration($alerts['medianReadSeconds'])); ?>.<?php endif; ?></p></header>
+            <header class="an-card-head"><h3>Campus alerts</h3><p>In the app: <b>seen</b> = shown to the person in their notification list or bell, <b>opened</b> = they clicked it. "Mark all as read" counts as neither. Email and text delivery too.</p></header>
             <?php if ($alerts['types']): ?>
                 <div class="an-table-wrap"><table class="an-table">
-                    <thead><tr><th>Type</th><th class="num">Alerts</th><th class="num">In the app</th><th class="num">Read</th><th class="num">Emails</th><th class="num">Sent</th><th class="num">Texts</th><th class="num">Sent</th><th class="num">Failed</th></tr></thead>
+                    <thead><tr><th>Type</th><th class="num">Alerts</th><th class="num">In the app</th><th class="num">Seen</th><th class="num">Opened</th><th class="num">Emails</th><th class="num">Sent</th><th class="num">Texts</th><th class="num">Sent</th><th class="num">Failed</th></tr></thead>
                     <tbody>
                     <?php foreach ($alerts['types'] as $type): $typeFailed = $type['failed'] + $type['textsFailed']; ?>
                         <tr><td><?php echo e($type['label']); ?></td><td class="num"><?php echo $num($type['alerts']); ?></td><td class="num"><?php echo $num($type['delivered']); ?></td>
-                            <td class="num"><?php echo e(analytics_percent($type['read'], $type['delivered'])); ?></td><td class="num"><?php echo $num($type['emails']); ?></td>
+                            <td class="num"><?php echo e(analytics_percent($type['seen'], $type['delivered'])); ?></td><td class="num"><?php echo e(analytics_percent($type['opened'], $type['delivered'])); ?></td><td class="num"><?php echo $num($type['emails']); ?></td>
                             <td class="num"><?php echo e(analytics_percent($type['sent'], $type['emails'])); ?></td><td class="num"><?php echo $num($type['texts']); ?></td>
                             <td class="num"><?php echo e(analytics_percent($type['textsSent'], $type['texts'])); ?></td><td class="num<?php echo $typeFailed ? ' is-bad' : ''; ?>"><?php echo $num($typeFailed); ?></td></tr>
                     <?php endforeach; ?>
@@ -623,14 +625,22 @@ require __DIR__ . '/../includes/admin_layout_start.php';
         </article>
         <?php $cov = $delivery['coverage']; ?>
         <article class="card an-card">
-            <header class="an-card-head"><h3>Share of alerts read, by type</h3><p>In-app alerts opened by the people they were sent to.</p></header>
-            <?php $readTypes = array_filter($alerts['types'], static fn($t) => $t['delivered'] > 0); ?>
-            <?php if (!$readTypes): ?><p class="an-empty">No alerts were delivered in the app in this period.</p><?php else: ?>
-            <ul class="an-bars">
-                <?php foreach ($readTypes as $type): $rate = $type['read'] / $type['delivered'] * 100; ?>
-                <li><span class="an-bars-label"><?php echo e($type['label']); ?></span><span class="an-bars-track"><i style="width: <?php echo round($rate, 1); ?>%"></i></span><span class="an-bars-value"><b><?php echo round($rate); ?>%</b><small><?php echo $num($type['read']); ?> of <?php echo $num($type['delivered']); ?></small></span></li>
+            <header class="an-card-head"><h3>How fast people see and open alerts</h3><p>Timed from sending to the moment the alert was first shown to the person (notification list or bell) and to when they clicked it. "Typical" is the middle value.</p></header>
+            <?php $seenTypes = array_filter($alerts['types'], static fn($t) => $t['delivered'] > 0); ?>
+            <?php if (!$seenTypes): ?><p class="an-empty">No alerts were delivered in the app in this period.</p><?php else: ?>
+            <div class="an-timers">
+                <div><span>Typical time to see</span><strong><?php echo $alerts['medianSeenSeconds'] !== null ? e(analytics_duration($alerts['medianSeenSeconds'])) : '—'; ?></strong><small><?php echo e(analytics_percent($alertTotals['seen'], $alertTotals['app'])); ?> of <?php echo $num($alertTotals['app']); ?> seen</small></div>
+                <div><span>Typical time to open</span><strong><?php echo $alerts['medianOpenSeconds'] !== null ? e(analytics_duration($alerts['medianOpenSeconds'])) : '—'; ?></strong><small><?php echo e(analytics_percent($alertTotals['opened'], $alertTotals['app'])); ?> of <?php echo $num($alertTotals['app']); ?> opened</small></div>
+            </div>
+            <ul class="an-legend-keys"><li><i class="is-s1"></i>Seen</li><li><i class="is-s2"></i>Opened</li></ul>
+            <ul class="an-bars an-bars-pair">
+                <?php foreach ($seenTypes as $type): $seenRate = $type['seen'] / $type['delivered'] * 100; $openRate = $type['opened'] / $type['delivered'] * 100; ?>
+                <li><span class="an-bars-label"><?php echo e($type['label']); ?></span>
+                    <span class="an-bars-stack"><span class="an-bars-track" title="Seen: <?php echo $num($type['seen']); ?> of <?php echo $num($type['delivered']); ?>"><i class="is-s1" style="width: <?php echo round($seenRate, 1); ?>%"></i></span><span class="an-bars-track" title="Opened: <?php echo $num($type['opened']); ?> of <?php echo $num($type['delivered']); ?>"><i class="is-s2" style="width: <?php echo round($openRate, 1); ?>%"></i></span></span>
+                    <span class="an-bars-value"><b><?php echo round($seenRate); ?>% · <?php echo round($openRate); ?>%</b><small>of <?php echo $num($type['delivered']); ?></small></span></li>
                 <?php endforeach; ?>
             </ul>
+            <p class="an-note">Seen and opened are recorded from Oct 28, 2026. Alerts sent before then count as not seen.</p>
             <?php endif; ?>
         </article>
         <article class="card an-card an-span-2">

@@ -12,7 +12,7 @@ $notification = $stmt->get_result()->fetch_assoc();
 $stmt->close();
 if (!$notification) redirect('notifications.php');
 
-$markRead = $conn->prepare('UPDATE user_notifications SET read_at = COALESCE(read_at, CURRENT_TIMESTAMP) WHERE id = ? AND user_id = ?');
+$markRead = $conn->prepare('UPDATE user_notifications SET read_at = COALESCE(read_at, CURRENT_TIMESTAMP), opened_at = COALESCE(opened_at, CURRENT_TIMESTAMP), seen_at = COALESCE(seen_at, CURRENT_TIMESTAMP) WHERE id = ? AND user_id = ?');
 $markRead->bind_param('ii', $notificationId, $userId);
 $markRead->execute();
 $markRead->close();
