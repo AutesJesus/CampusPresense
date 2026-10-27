@@ -8,7 +8,7 @@ if (PHP_SAPI !== 'cli') {
     exit;
 }
 
-$scenarios = ['audience_rules', 'app_audience_rules', 'counts_match_recipients', 'deliver_in_app_and_email', 'render_page', 'invalid_type_rejected', 'missing_subject_keeps_draft',
+$scenarios = ['custom_sex_and_needs', 'audience_rules', 'app_audience_rules', 'counts_match_recipients', 'deliver_in_app_and_email', 'render_page', 'invalid_type_rejected', 'missing_subject_keeps_draft',
     'custom_filters', 'custom_people', 'custom_counts_match', 'custom_deliver_and_history', 'custom_people_required', 'custom_endpoints'];
 $scenario = $argv[1] ?? null;
 
@@ -244,6 +244,25 @@ switch ($scenario) {
             if ($got !== $names) $problems[] = "#{$index}: got " . implode(',', $got);
         }
         $testCheck = static fn() => [!$problems, 'custom filters (course, year, role, on/off campus, building) combine, skip banned users and handle quotes' . ($problems ? ' — ' . implode('; ', $problems) : '')];
+        break;
+    case 'custom_sex_and_needs':
+        [$courseA] = $setCourses();
+        $conn->query("UPDATE users SET sex = 'male' WHERE id = " . (int) $userIds['inside']);
+        $conn->query("UPDATE users SET sex = 'female' WHERE id = " . (int) $userIds['left']);
+        $conn->query("INSERT INTO user_accessibility (user_id, kind, code) VALUES (" . (int) $userIds['left'] . ", 'need', 'pwd'), (" . (int) $userIds['inside'] . ", 'need', 'prefer_not')");
+        $base = ['mode' => 'filters', 'courses' => [$courseA]];
+        $male = $customReached($base + ['sex' => ['male']]);
+        $notGiven = $customReached($base + ['sex' => ['unspecified']]);
+        $needAny = $customReached($base + ['needs' => ['any']]);
+        $needPregnant = $customReached($base + ['needs' => ['pregnant']]);
+        // Someone outside campus safety (here a Scanner account) can't filter by assistance needs: it is dropped.
+        $_SESSION['admin']['role'] = 'scanner';
+        $parsedForOthers = alert_custom_parse($base + ['needs' => ['any'], 'sex' => ['female']]);
+        $_SESSION['admin']['role'] = 'admin';
+        $label = alert_custom_label($conn, alert_custom_parse($base + ['sex' => ['female'], 'needs' => ['pwd']]));
+        $testCheck = static fn() => [$male === ['inside'] && $notGiven === [] && $needAny === ['left'] && $needPregnant === [] && $parsedForOthers['needs'] === [] && $parsedForOthers['sex'] === ['female']
+            && str_contains($label, 'female') && str_contains($label, 'needing assistance (PWD)'),
+            'custom audiences filter by sex and assistance needs ("prefer not to say" is not a need), only for safety staff; got ' . json_encode([$male, $notGiven, $needAny, $needPregnant, $parsedForOthers['needs'], $label])];
         break;
     case 'custom_people':
         $picked = $customReached(['mode' => 'people', 'people' => [$userIds['inside'], $userIds['banned'], $userIds['never'], 'junk']]);

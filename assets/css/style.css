@@ -4661,7 +4661,7 @@ body[data-theme="dark"] .hotline-type { color: color-mix(in srgb, var(--hotline)
 .alert-info { border-color: color-mix(in srgb, var(--info) 28%, transparent); background: color-mix(in srgb, var(--info) 10%, var(--surface)); color: var(--text); }
 
 /* ---------- Roles & access ---------- */
-.rbac-roles { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; margin-bottom: 16px; }
+.rbac-roles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-bottom: 16px; }
 .rbac-role { display: flex; align-items: flex-start; gap: 12px; padding: 14px; border: 1px solid var(--line); border-top: 3px solid var(--role); border-radius: 14px; background: var(--surface); box-shadow: var(--shadow); }
 .rbac-role h3 { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; margin: 0; font-size: 15px; }
 .rbac-role h3 small { color: var(--muted); font-size: 11px; font-weight: 600; letter-spacing: .03em; text-transform: uppercase; }
@@ -4670,8 +4670,10 @@ body[data-theme="dark"] .hotline-type { color: color-mix(in srgb, var(--hotline)
 .rbac-role-stats strong { color: var(--text); font-size: 15px; }
 .rbac-role-icon { display: grid; width: 38px; height: 38px; flex: 0 0 38px; place-items: center; border-radius: 11px; background: color-mix(in srgb, var(--role) 14%, transparent); color: var(--role); }
 body[data-theme="dark"] .rbac-role-icon { background: color-mix(in srgb, var(--role) 24%, transparent); color: color-mix(in srgb, var(--role) 70%, #fff); }
+.rbac-role > div { display: flex; min-width: 0; align-self: stretch; flex-direction: column; }
+.rbac-role > div > .rbac-role-stats { margin-top: auto !important; padding-top: 8px; }
 .rbac-role-icon svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-@media (max-width: 1250px) { .rbac-roles { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 1100px) { .rbac-roles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 700px) { .rbac-roles { grid-template-columns: 1fr; } }
 
 .rbac-card { padding-top: 0; }
@@ -8092,7 +8094,7 @@ body.mm-pro .geo-layout:fullscreen { padding: 0; background: var(--surface-soft)
 /* ---------- Campus Alerts: a calmer layout ----------
    The form is four numbered steps; the side column is the count, Review & send, the preview and one Delivery card
    (status per channel, with the test forms folded into "Send a test"). */
-.ca-compose { gap: 0; align-self: start; }
+.ca-compose { gap: 0; align-self: stretch; }
 .ca-compose-head { padding-bottom: 4px; }
 .ca-step { display: grid; gap: 12px; min-width: 0; padding: 18px 0; border-top: 1px solid var(--line); }
 .ca-compose-head + .ca-step { border-top: 0; padding-top: 10px; }
@@ -8101,7 +8103,7 @@ body.mm-pro .geo-layout:fullscreen { padding: 0; background: var(--surface-soft)
 .ca-step-title > span { display: grid; width: 22px; height: 22px; flex: none; place-items: center; border-radius: 50%; background: var(--accent-soft); color: var(--accent); font-size: 11.5px; font-weight: 800; }
 .ca-step .ca-field legend:not(.visually-hidden), .ca-step .ca-field-head label { color: var(--muted); font-size: 12.5px; font-weight: 600; }
 .ca-step .ca-audience { gap: 12px 16px; }
-.ca-field textarea { min-height: 104px; field-sizing: content; max-height: 380px; }
+.ca-field textarea { min-height: 104px; field-sizing: content; max-height: 380px; resize: none; }
 /* Send by: four even tiles. */
 .ca-step .ca-channels { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
 .ca-step .ca-channel { min-width: 0; padding: 9px 10px; border-radius: 10px; }
@@ -8125,6 +8127,32 @@ body.mm-pro .geo-layout:fullscreen { padding: 0; background: var(--surface-soft)
 .ca-status li > i { margin-top: 0; }
 .ca-status li span { display: flex; flex: 1; align-items: baseline; justify-content: space-between; gap: 10px; }
 .ca-status li small { text-align: right; }
+/* Both cards share height and header style; the Delivery card sits at the bottom of the Send card. */
+@media (min-width: 1101px) {
+    .ca-workspace { align-items: stretch; }
+    .ca-send { position: static; display: flex; flex-direction: column; }
+    .ca-send .ca-preview { flex: 1 1 auto; align-content: start; }
+    .ca-send .ca-preview .ca-preview-body { max-height: none; }
+}
+.ca-send-head { padding-bottom: 0; }
+.ca-tests-open, button.ca-tests-open { display: flex; width: 100%; min-height: 34px; align-items: center; justify-content: center; gap: 7px; margin-top: 10px; border: 1px solid var(--line); border-radius: 9px; background: var(--surface); box-shadow: none; color: var(--text); font-size: 12.5px; font-weight: 700; }
+.ca-tests-open:hover { border-color: var(--line-strong); background: var(--surface-soft); }
+.ca-tests-open svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linejoin: round; }
+.ca-tests-dialog { width: min(480px, calc(100vw - 32px)); }
+.ca-tests-body { display: grid; gap: 4px; }
+.ca-tests-body .ca-sms-test:first-of-type { margin-top: 0; padding-top: 0; border-top: 0; }
+/* Kind of alert: even tiles, the type's colour in a small icon chip, a soft tint when picked. */
+.ca-step .ca-type > span { min-height: 46px; justify-content: flex-start; gap: 10px; padding: 0 12px; border-color: var(--line); background: var(--surface); color: var(--text); }
+.ca-step .ca-type svg { width: 28px; height: 28px; flex-basis: 28px; padding: 6px; border-radius: 8px; background: color-mix(in srgb, var(--ca) 15%, transparent); }
+.ca-step .ca-type input:checked + span { border-color: color-mix(in srgb, var(--ca) 65%, var(--line)); background: color-mix(in srgb, var(--ca) 9%, var(--surface)); box-shadow: none; }
+@media (max-width: 700px) { .ca-step .ca-types { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+/* Who gets it: two full-width pickers with even options. */
+.ca-step .ca-audience { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.ca-step .ca-audience > .ca-field { gap: 6px; }
+.ca-step .ca-audience .ca-segment { display: flex; width: 100%; flex-wrap: nowrap; }
+.ca-step .ca-audience .ca-segment label { flex: 1 1 0; min-width: 0; }
+.ca-step .ca-audience .ca-segment label > span { width: 100%; justify-content: center; padding: 0 10px; white-space: nowrap; }
+@media (max-width: 800px) { .ca-step .ca-audience { grid-template-columns: minmax(0, 1fr); } .ca-step .ca-audience .ca-segment { flex-wrap: wrap; } }
 .ca-tests { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--line); }
 .ca-tests summary { display: flex; align-items: center; justify-content: space-between; cursor: pointer; color: var(--text); font-size: 12.5px; font-weight: 700; list-style: none; }
 .ca-tests summary::-webkit-details-marker { display: none; }
@@ -8134,6 +8162,24 @@ body.mm-pro .geo-layout:fullscreen { padding: 0; background: var(--surface-soft)
 .ca-tests .ca-sms-test:first-of-type { padding-top: 0; border-top: 0; }
 .ca-tests .ca-sms-test label { font-size: 12.5px; }
 .ca-tests .ca-sms-test small { font-size: 11.5px; }
+
+/* Custom audience pop-up: one row per filter (label left, choice right), grouped under Who and Where. */
+.ca-custom-dialog .ca-custom-filters { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; }
+.ca-custom-group { margin: 6px 0 2px; color: var(--muted); font-size: 11px; font-weight: 800; letter-spacing: .07em; text-transform: uppercase; }
+.ca-custom-group:not(:first-child) { margin-top: 16px; }
+.ca-custom-dialog .ca-custom-field { grid-template-columns: 150px minmax(0, 1fr); align-items: center; gap: 6px 16px; padding: 10px 0; border-top: 1px solid var(--line); }
+.ca-custom-dialog .ca-custom-group + .ca-custom-field { border-top: 0; }
+.ca-custom-dialog .ca-custom-field > .ca-custom-label { font-size: 13px; font-weight: 600; letter-spacing: 0; color: var(--text); }
+.ca-custom-dialog .ca-custom-field:has(.ca-custom-control) { align-items: start; }
+.ca-custom-dialog .ca-custom-field:has(.ca-custom-control) > .ca-custom-label { padding-top: 7px; }
+.ca-custom-control { display: grid; gap: 6px; min-width: 0; }
+.ca-custom-dialog .ca-custom-field .ca-segment { justify-self: start; }
+.ca-custom-dialog .ca-custom-field select, .ca-custom-dialog .ca-multi { max-width: 360px; }
+.ca-custom-dialog .ca-custom-note { margin-top: 12px; }
+@media (max-width: 600px) {
+    .ca-custom-dialog .ca-custom-field { grid-template-columns: minmax(0, 1fr); }
+    .ca-custom-dialog .ca-custom-field:has(.ca-custom-control) > .ca-custom-label { padding-top: 0; }
+}
 
 /* ---------- Anti-flash guard: keep at the very end of the file ---------- */
 :root { --cp-icon: auto; }
