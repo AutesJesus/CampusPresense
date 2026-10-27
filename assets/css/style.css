@@ -3236,7 +3236,7 @@ body[data-theme="dark"] .safety-quick-start, body[data-theme="dark"] button.safe
 body[data-theme="dark"] .geo-emergency-chip.is-active { background: #a8404a; }
 .geo-emergency-chip.is-active .geo-emergency-chip-dot { background: #fff; animation: safety-pulse 1.6s ease-in-out infinite; }
 
-.geo-layout { grid-template-columns: 340px minmax(0, 1fr); align-items: stretch; height: calc(100vh - 186px); min-height: 560px; }
+.geo-layout { grid-template-columns: var(--geo-panel-w, 340px) minmax(0, 1fr); align-items: stretch; height: calc(100vh - 186px); min-height: 560px; }
 .geo-panel.card { position: static; display: flex; height: 100%; max-height: none; flex-direction: column; overflow: hidden; }
 .geo-tabs { position: static; flex: 0 0 auto; }
 .geo-tabs button { gap: 6px; }
@@ -6934,7 +6934,7 @@ body:not(.is-app) .occ-stats .history-stat em { overflow: hidden; font-size: 11p
 .occ-map-card .occ-view { border: 1px solid var(--line); background: var(--surface); box-shadow: 0 6px 18px rgba(20, 18, 24, .14); }
 .occ-heat-tools { top: 58px; }
 @media (min-width: 1001px) {
-    body:not(.is-app) .occ-layout { grid-template-columns: minmax(0, 1fr) 340px; align-items: stretch; gap: 12px; }
+    body:not(.is-app) .occ-layout { grid-template-columns: minmax(0, 1fr) var(--occ-side-w, 340px); align-items: stretch; gap: 12px; }
     body:not(.is-app) .occ-layout .occ-map.geo-map { height: calc(100vh - 228px); min-height: 380px; }
     /* The side panel takes the map's height and scrolls inside. */
     body:not(.is-app) .occ-side { position: static; max-height: none; contain: size; }
@@ -8028,7 +8028,7 @@ body.mm-pro .geo-layout:fullscreen { padding: 0; background: var(--surface-soft)
         --accent: #e0868d; --accent-soft: #3d272b; --primary: #b9575f; --primary-hover: #c9666e; --danger: #ec8a92;
         --ok: #7cc7a2; --ok-soft: #1e3329; --warn: #e2b56a; --warn-soft: #3a2f1c; --info: #9db4d3; --info-soft: #232c38;
         --shadow: 0 1px 2px rgba(0, 0, 0, .3); --shadow-lg: 0 18px 48px rgba(0, 0, 0, .5);
-        grid-template-columns: 46px minmax(0, 1fr) 300px; gap: 0; height: calc(100vh - var(--mm-top, 170px) - 16px); min-height: 520px; overflow: hidden;
+        grid-template-columns: 46px minmax(0, 1fr) var(--mm-panel-w, 300px); gap: 0; height: calc(100vh - var(--mm-top, 170px) - 16px); min-height: 520px; overflow: hidden;
         border: 1px solid #39373e; border-radius: 12px; background: var(--surface-soft); color: var(--text);
     }
     body.mm-pro .geo-layout.is-panel-hidden { grid-template-columns: 46px minmax(0, 1fr) 0px; }
@@ -8200,6 +8200,28 @@ body.mm-pro .geo-layout:fullscreen { padding: 0; background: var(--surface-soft)
 .add-user-password input { flex: 1; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; letter-spacing: .02em; }
 .add-user-password button { flex: none; width: auto; }
 @media (max-width: 600px) { .add-user-grid, .add-user-grid.is-three { grid-template-columns: minmax(0, 1fr); } }
+
+/* Side panels that can be dragged wider or narrower (Map Manager, Occupancy): a thin handle on the inner edge. */
+.panel-resize { display: none; }
+@media (min-width: 1001px) {
+    .geo-layout > .geo-panel.card, body:not(.is-app) .occ-layout > .occ-side { position: relative; top: auto; }
+    .panel-resize { position: absolute; top: 0; bottom: 0; z-index: 6; display: block; width: 10px; cursor: col-resize; touch-action: none; }
+    .panel-resize::after { position: absolute; top: 0; bottom: 0; left: 4px; width: 2px; border-radius: 2px; background: var(--accent); content: ""; opacity: 0; transition: opacity .15s ease; }
+    .panel-resize:hover::after, .panel-resize:focus-visible::after, .is-resizing .panel-resize::after { opacity: .8; }
+    .panel-resize:focus-visible { outline: none; }
+    .geo-panel > .panel-resize { right: 0; }
+    body.mm-pro .geo-panel > .panel-resize, .occ-side > .panel-resize { left: 0; }
+    /* No sliding while dragging: the column follows the pointer. */
+    .is-resizing, .is-resizing > * { transition: none !important; }
+    .is-resizing { cursor: col-resize; user-select: none; }
+    .is-panel-hidden .panel-resize, .is-side-hidden .panel-resize { display: none; }
+
+    /* Occupancy: the list is joined to the map in one frame, like Map Manager's panel. */
+    body:not(.is-app) .occ-layout { gap: 0; overflow: hidden; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); box-shadow: var(--shadow); }
+    body:not(.is-app) .occ-layout > .occ-map-card { border: 0; border-radius: 0; box-shadow: none; }
+    body:not(.is-app) .occ-layout > .occ-side { border: 0; border-left: 1px solid var(--line); border-radius: 0; box-shadow: none; }
+    body:not(.is-app) .occ-layout.is-side-hidden > .occ-side { border-left-color: transparent; }
+}
 
 /* ---------- Anti-flash guard: keep at the very end of the file ---------- */
 :root { --cp-icon: auto; }

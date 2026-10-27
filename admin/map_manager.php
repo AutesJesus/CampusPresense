@@ -326,6 +326,7 @@ try { if (localStorage.getItem('mm-ui') !== 'classic') document.body.classList.a
         </div>
     </nav>
     <aside class="card geo-panel" id="geo-panel">
+        <div class="panel-resize" data-panel-resize role="separator" aria-orientation="vertical" aria-label="Resize the panel (drag, or use the arrow keys; double-click to reset)" title="Drag to resize · double-click to reset" tabindex="0"></div>
         <div class="geo-tabs" role="tablist" aria-label="Map Manager sections">
             <button type="button" role="tab" id="geo-tab-setup" aria-controls="geo-panel-setup" aria-selected="<?php echo $openTab === 'setup' ? 'true' : 'false'; ?>" data-geo-tab="setup">Campus<span class="geo-tab-dot" id="geo-tab-dirty" title="Unsaved changes" hidden></span></button>
             <button type="button" role="tab" id="geo-tab-places" aria-controls="geo-panel-places" aria-selected="<?php echo $openTab === 'places' ? 'true' : 'false'; ?>" data-geo-tab="places">Places<span class="geo-tab-count" id="geo-tab-places-count"><?php echo count($safetyMarkers) ?: ''; ?></span></button>
@@ -678,6 +679,7 @@ try { if (localStorage.getItem('mm-ui') !== 'classic') document.body.classList.a
 <script src="../assets/js/safety-map.js?v=<?php echo (int) filemtime(__DIR__ . '/../assets/js/safety-map.js'); ?>"></script>
 <script src="../assets/js/evac-route.js?v=<?php echo (int) filemtime(__DIR__ . '/../assets/js/evac-route.js'); ?>"></script>
 <script src="../assets/js/sim-window.js?v=<?php echo (int) filemtime(__DIR__ . '/../assets/js/sim-window.js'); ?>"></script>
+<script src="../assets/js/panel-resize.js?v=<?php echo (int) filemtime(__DIR__ . '/../assets/js/panel-resize.js'); ?>"></script>
 <script src="../assets/js/evac-sim.js?v=<?php echo (int) filemtime(__DIR__ . '/../assets/js/evac-sim.js'); ?>"></script>
 <script>
 (() => {
@@ -707,6 +709,14 @@ try { if (localStorage.getItem('mm-ui') !== 'classic') document.body.classList.a
         if (mapApi) mapApi.resize();
     }
     panelToggle.addEventListener('click', () => setPanelHidden(!geoLayout.classList.contains('is-panel-hidden')));
+    // The panel's inner edge can be dragged wider or narrower; Compact and Classic each remember their own width.
+    const panelHandle = document.querySelector('[data-panel-resize]');
+    const compactUi = () => document.body.classList.contains('mm-pro');
+    const panelSize = window.panelResize({ handle: panelHandle, layout: geoLayout, panel: $('geo-panel'), max: 560, onResize: () => mapApi?.invalidate(),
+        cssVar: () => (compactUi() ? '--mm-panel-w' : '--geo-panel-w'), storageKey: () => (compactUi() ? 'mm-panel-w' : 'mm-classic-panel-w'),
+        min: () => (compactUi() ? 240 : 260), edge: () => (compactUi() ? 'left' : 'right') });
+    panelSize?.restore('--mm-panel-w', 'mm-panel-w');
+    panelSize?.restore('--geo-panel-w', 'mm-classic-panel-w');
     try { if (localStorage.getItem('mapManagerToolsHidden') === '1') setPanelHidden(true); } catch (_) { /* storage unavailable */ }
 
     document.querySelectorAll('[data-geo-tab]').forEach((tab) => tab.addEventListener('click', () => openTab(tab.dataset.geoTab)));
@@ -1939,7 +1949,7 @@ try { if (localStorage.getItem('mm-ui') !== 'classic') document.body.classList.a
     });
     if (cachedOsmFeatures) renderOsmFeatures(cachedOsmFeatures);
     // Leaflet must re-measure the map when the tools panel is hidden or shown.
-    mapApi = { refresh: () => { renderHazards(); renderMarkers(); }, resize: () => {
+    mapApi = { refresh: () => { renderHazards(); renderMarkers(); }, invalidate: () => map.invalidateSize({ pan: false }), resize: () => {
         // Panels slide (CSS, about 0.35 s): keep the map filling its space every frame until they settle.
         const until = performance.now() + 420;
         const follow = () => { map.invalidateSize({ pan: false }); if (performance.now() < until) requestAnimationFrame(follow); };
