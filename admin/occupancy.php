@@ -546,7 +546,7 @@ $svg = static fn(string $paths): string => '<svg viewBox="0 0 24 24" aria-hidden
             if (isSetUp(item.polygon)) return;
             const layer = L.geoJSON(item.polygon, { style: { color: '#8f98a3', weight: 1, dashArray: setupMode ? '4 3' : null, fillColor: '#c9ced4', fillOpacity: setupMode ? 0.45 : 0.18 }, interactive: setupMode });
             if (setupMode) {
-                layer.bindTooltip(`${esc(item.name || 'Unnamed building')} · click to set up`, { sticky: true });
+                layer.bindTooltip(`${esc(item.name || 'Unnamed building')} · click to set up`, { sticky: true, direction: 'top', offset: [0, -14] });
                 layer.on('click', () => openSetup({ id: 0, name: item.name, capacity: 0, readers: [], polygon: item.polygon }));
             }
             layer.addTo(osmLayer);
@@ -555,7 +555,7 @@ $svg = static fn(string $paths): string => '<svg viewBox="0 0 24 24" aria-hidden
             const count = snapshot.byBuilding[building.id] || 0;
             const { color, label } = level(count, building.capacity);
             const layer = L.geoJSON(building.polygon, { style: heat ? { color: '#5b6470', weight: heatPrefs.hideOutlines ? 0 : 1.5, fillOpacity: 0 } : { color, weight: 2.5, fillColor: color, fillOpacity: count ? 0.55 : 0.22 } });
-            layer.bindTooltip(() => buildingTip(building), { sticky: true, className: 'occ-building-tip' });
+            layer.bindTooltip(() => buildingTip(building), { sticky: true, direction: 'top', offset: [0, -14], className: 'occ-building-tip' });
             layer.on('click', () => setupMode ? openSetup(building) : focusBuilding(building.id));
             layer.addTo(buildingLayer);
             if (heat && (heatPrefs.hideLabels || view === 'area')) return;
