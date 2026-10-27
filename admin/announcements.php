@@ -383,7 +383,8 @@ $recentShown = 6;
                 <p class="ca-custom-match" data-custom-match aria-live="polite"></p>
             </div>
             <div class="ca-custom-filters" data-custom-filters>
-                <div class="ca-custom-field ca-custom-wide">
+                <p class="ca-custom-group">Who</p>
+                <div class="ca-custom-field">
                     <span class="ca-custom-label">Course / department</span>
                     <details class="ca-multi" data-multi>
                         <summary><span data-multi-summary>Any course</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary>
@@ -414,7 +415,29 @@ $recentShown = 6;
                     </div>
                 </div>
                 <div class="ca-custom-field">
-                    <span class="ca-custom-label">Where</span>
+                    <span class="ca-custom-label">Sex</span>
+                    <div class="ca-segment" role="group" aria-label="Sex">
+                        <?php foreach (ALERT_CUSTOM_SEX as $key => $label): ?>
+                        <label><input type="checkbox" name="custom[sex][]" value="<?php echo $key; ?>"><span><?php echo e($label); ?></span></label>
+                        <?php endforeach; ?>
+                    </div>
+                </div>
+                <?php if (accessibility_staff_can_see()): ?>
+                <div class="ca-custom-field">
+                    <span class="ca-custom-label">Needs assistance</span>
+                    <div class="ca-custom-control">
+                        <div class="ca-segment ca-segment-wrap" role="group" aria-label="Needs assistance">
+                            <?php foreach (ALERT_CUSTOM_NEEDS as $key => $label): ?>
+                            <label><input type="checkbox" name="custom[needs][]" value="<?php echo $key; ?>"<?php echo $key === 'any' ? ' data-needs-any' : ''; ?>><span><?php echo e($key === 'any' ? 'Anyone' : $label); ?></span></label>
+                            <?php endforeach; ?>
+                        </div>
+                        <small>From what people chose in their profile. Kept for campus safety staff only.</small>
+                    </div>
+                </div>
+                <?php endif; ?>
+                <p class="ca-custom-group">Where</p>
+                <div class="ca-custom-field">
+                    <span class="ca-custom-label">Where they are</span>
                     <div class="ca-segment" role="radiogroup" aria-label="Where they are">
                         <label><input type="radio" name="custom[where]" value="all" checked><span>Anywhere</span></label>
                         <label><input type="radio" name="custom[where]" value="on_campus"><span>On campus now</span></label>
@@ -423,13 +446,15 @@ $recentShown = 6;
                 </div>
                 <div class="ca-custom-field">
                     <label class="ca-custom-label" for="ca-custom-building">In a building now</label>
-                    <select id="ca-custom-building" name="custom[building]">
-                        <option value="0">Any building</option>
-                        <?php foreach ($customBuildings as $building): ?><option value="<?php echo (int) $building['id']; ?>"><?php echo e($building['name']); ?></option><?php endforeach; ?>
-                    </select>
-                    <small>Placed there by their phone app in the last <?php echo (int) PRESENCE_AREA_MINUTES; ?> minutes</small>
+                    <div class="ca-custom-control">
+                        <select id="ca-custom-building" name="custom[building]">
+                            <option value="0">Any building</option>
+                            <?php foreach ($customBuildings as $building): ?><option value="<?php echo (int) $building['id']; ?>"><?php echo e($building['name']); ?></option><?php endforeach; ?>
+                        </select>
+                        <small>Placed there by their phone app in the last <?php echo (int) PRESENCE_AREA_MINUTES; ?> minutes</small>
+                    </div>
                 </div>
-                <p class="ca-custom-note">Leave a filter empty to include everyone for it. Filters combine: a course and a year level means people in both.</p>
+                <p class="ca-custom-note">Leave a filter empty to include everyone. Filters combine: a course and a year level means people in both.</p>
             </div>
             <div class="ca-custom-people" data-custom-people hidden>
                 <div class="ca-people-find">
@@ -479,7 +504,8 @@ $recentShown = 6;
         </section>
     </form>
 
-    <aside class="card ca-send" aria-label="Send">
+    <aside class="card ca-send" aria-labelledby="ca-send-title">
+        <header class="ca-compose-head ca-send-head"><h3 id="ca-send-title">Send</h3></header>
         <div class="ca-send-total"><strong data-recipient-total>0</strong><span>people will see this in the app</span></div>
         <p class="ca-send-email" data-email-line></p>
         <p class="ca-send-email" data-sms-line></p>
@@ -501,37 +527,45 @@ $recentShown = 6;
                 <li data-status="sms" data-state="<?php echo $smsReady ? 'checking' : 'off'; ?>"><i aria-hidden="true"></i><span><strong>Text (SMS)</strong><small><?php echo $smsReady ? 'Checking…' : 'Not set up'; ?></small></span></li>
                 <li data-status="push" data-state="<?php echo $pushReady ? 'checking' : 'off'; ?>"><i aria-hidden="true"></i><span><strong>Push (app)</strong><small><?php echo $pushReady ? 'Checking…' : 'Not set up'; ?></small></span></li>
             </ul>
-            <details class="ca-tests" data-ca-tests>
-                <summary>Send a test</summary>
-            <?php if ($smsReady): ?>
-            <form class="ca-sms-test" id="ca-sms-test" method="post" action="announcements.php" data-native>
-                <input type="hidden" name="_csrf" value="<?php echo e(csrf_token()); ?>">
-                <input type="hidden" name="action" value="test_sms">
-                <label for="ca-test-phone">Send a test text</label>
-                <div><input id="ca-test-phone" name="test_phone" type="tel" inputmode="tel" autocomplete="off" maxlength="20" required placeholder="09XX XXX XXXX"><button type="submit" class="btn-outline btn-sm">Send test</button></div>
-                <small>Sends one short message through the <?php echo e(strtolower(campus_sms_provider())); ?> to check texts work.</small>
-            </form>
-            <?php endif; ?>
-            <form class="ca-sms-test" id="ca-email-test" method="post" action="announcements.php" data-native>
-                <input type="hidden" name="_csrf" value="<?php echo e(csrf_token()); ?>">
-                <input type="hidden" name="action" value="test_email">
-                <label for="ca-test-email">Send a test email</label>
-                <div><input id="ca-test-email" name="test_email" type="email" autocomplete="off" maxlength="190" required placeholder="you@example.com"><button type="submit" class="btn-outline btn-sm">Send test</button></div>
-                <small>Checks that sign-up codes and email alerts can go out. If it fails, it says which step went wrong.</small>
-            </form>
-            <?php if ($pushReady): ?>
-            <form class="ca-sms-test" id="ca-push-test" method="post" action="announcements.php" data-native>
-                <input type="hidden" name="_csrf" value="<?php echo e(csrf_token()); ?>">
-                <input type="hidden" name="action" value="test_push">
-                <label for="ca-test-user">Send a test push</label>
-                <div><input id="ca-test-user" name="test_user" type="text" autocomplete="off" maxlength="60" required placeholder="Username or ID number"><button type="submit" class="btn-outline btn-sm">Send test</button></div>
-                <small>Sends a short notification to that person's phone app (they must have signed in to it once).</small>
-            </form>
-            <?php endif; ?>
-            </details>
+            <button type="button" class="ca-tests-open" data-tests-open><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12 20 4l-4 16-4-7-8-1Z"/></svg>Send a test…</button>
         </div>
     </aside>
 </div>
+        <!-- Test messages: one text, email or push to check a channel works (pop-up, so the column stays short). -->
+        <dialog class="report-sheet ca-tests-dialog" data-tests-dialog aria-labelledby="ca-tests-title">
+            <header class="report-sheet-head">
+                <span class="ca-confirm-icon ca-custom-dialog-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 12 20 4l-4 16-4-7-8-1Z"/></svg></span>
+                <div class="report-sheet-title"><h2 id="ca-tests-title">Send a test</h2><p>Check that a delivery channel works before a real alert. Only the person you enter gets it.</p></div>
+                <button type="button" class="user-manage-close" data-tests-close aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+            </header>
+            <div class="report-sheet-body ca-tests-body">
+        <?php if ($smsReady): ?>
+        <form class="ca-sms-test" id="ca-sms-test" method="post" action="announcements.php" data-native>
+            <input type="hidden" name="_csrf" value="<?php echo e(csrf_token()); ?>">
+            <input type="hidden" name="action" value="test_sms">
+            <label for="ca-test-phone">Send a test text</label>
+            <div><input id="ca-test-phone" name="test_phone" type="tel" inputmode="tel" autocomplete="off" maxlength="20" required placeholder="09XX XXX XXXX"><button type="submit" class="btn-outline btn-sm">Send test</button></div>
+            <small>Sends one short message through the <?php echo e(strtolower(campus_sms_provider())); ?> to check texts work.</small>
+        </form>
+        <?php endif; ?>
+        <form class="ca-sms-test" id="ca-email-test" method="post" action="announcements.php" data-native>
+            <input type="hidden" name="_csrf" value="<?php echo e(csrf_token()); ?>">
+            <input type="hidden" name="action" value="test_email">
+            <label for="ca-test-email">Send a test email</label>
+            <div><input id="ca-test-email" name="test_email" type="email" autocomplete="off" maxlength="190" required placeholder="you@example.com"><button type="submit" class="btn-outline btn-sm">Send test</button></div>
+            <small>Checks that sign-up codes and email alerts can go out. If it fails, it says which step went wrong.</small>
+        </form>
+        <?php if ($pushReady): ?>
+        <form class="ca-sms-test" id="ca-push-test" method="post" action="announcements.php" data-native>
+            <input type="hidden" name="_csrf" value="<?php echo e(csrf_token()); ?>">
+            <input type="hidden" name="action" value="test_push">
+            <label for="ca-test-user">Send a test push</label>
+            <div><input id="ca-test-user" name="test_user" type="text" autocomplete="off" maxlength="60" required placeholder="Username or ID number"><button type="submit" class="btn-outline btn-sm">Send test</button></div>
+            <small>Sends a short notification to that person's phone app (they must have signed in to it once).</small>
+        </form>
+        <?php endif; ?>
+            </div>
+        </dialog>
 
 <?php
 // Sent alerts: the same alert (title, type and audience) sent again within 15 minutes is shown once, "×N".
@@ -807,8 +841,14 @@ $deliveryIcons = [
     // Choosing Custom (or clicking it again while chosen) opens the pop-up.
     form.querySelector('input[name="location_scope"][value="custom"]').addEventListener('click', () => setTimeout(openCustom));
     $('[data-custom-clear]').addEventListener('click', () => {
-        setCustom({ mode: customMode(), courses: [], years: [], roles: [], where: 'all', building: 0, peopleList: [] });
+        setCustom({ mode: customMode(), courses: [], years: [], roles: [], sex: [], needs: [], where: 'all', building: 0, peopleList: [] });
         refresh();
+    });
+    // Needs assistance: "Anyone" or specific needs, not both.
+    form.addEventListener('change', (event) => {
+        if (event.target.name !== 'custom[needs][]' || !event.target.checked) return;
+        const any = event.target.matches('[data-needs-any]');
+        form.querySelectorAll('input[name="custom[needs][]"]').forEach((input) => { if (input !== event.target && input.matches('[data-needs-any]') !== any) input.checked = false; });
     });
     const peopleFind = $('[data-people-find]'), peopleResults = $('[data-people-results]'), peopleChips = $('[data-people-chips]');
     const multi = $('[data-multi]');
@@ -826,6 +866,10 @@ $deliveryIcons = [
         const courses = checkedValues('custom[courses][]'), years = checkedValues('custom[years][]'), roleList = checkedValues('custom[roles][]');
         if (courses.length) parts.push(courses.length <= 3 ? courses.join(', ') : `${courses.length} courses`);
         if (years.length) parts.push(`${years.map(ordinal).join(', ')} year`);
+        const sexList = checkedValues('custom[sex][]'), needList = checkedValues('custom[needs][]');
+        const sexNames = { male: 'male', female: 'female', unspecified: 'not given' };
+        if (sexList.length) parts.push(sexList.map((key) => sexNames[key]).join(' or '));
+        if (needList.length) parts.push(needList.includes('any') ? 'needing assistance' : `needing assistance (${needList.map((key) => form.querySelector(`input[name="custom[needs][]"][value="${key}"]`).nextElementSibling.textContent).join(', ')})`);
         let who = roleList.length === 1 ? (roleList[0] === 'student' ? 'students' : 'employees') : 'everyone';
         const where = form.querySelector('input[name="custom[where]"]:checked')?.value;
         if (where === 'on_campus') who += ' on campus now';
@@ -969,6 +1013,8 @@ $deliveryIcons = [
         set('custom[courses][]', custom.courses || []);
         set('custom[years][]', (custom.years || []).map(String));
         set('custom[roles][]', custom.roles || []);
+        set('custom[sex][]', custom.sex || []);
+        set('custom[needs][]', custom.needs || []);
         check('custom[where]', custom.where || 'all');
         const building = form.elements['custom[building]'];
         building.value = String(custom.building || 0);
@@ -1138,8 +1184,12 @@ $deliveryIcons = [
     const selectHistoryTab = (tab) => historyTabs.forEach((other) => other.setAttribute('aria-selected', String(other === tab)));
     document.querySelectorAll('[data-history-view]').forEach((tab) => tab.addEventListener('click', () => { selectHistoryTab(tab); showHistoryView('tests'); }));
     if (location.hash === '#test-history') document.querySelector('[data-history-view]')?.click();
-    // Back from sending a test: open "Send a test" so the result sits next to its form.
-    if (/^#ca-(sms|email|push)-test$/.test(location.hash)) { const tests = document.querySelector('[data-ca-tests]'); if (tests) tests.open = true; }
+    // "Send a test" pop-up; it opens again when coming back from a test, so the result sits next to its form.
+    const testsDialog = document.querySelector('[data-tests-dialog]');
+    document.querySelector('[data-tests-open]').addEventListener('click', () => testsDialog.showModal());
+    document.querySelector('[data-tests-close]').addEventListener('click', () => testsDialog.close());
+    testsDialog.addEventListener('click', (event) => { if (event.target === testsDialog) testsDialog.close(); });
+    if (/^#ca-(sms|email|push)-test$/.test(location.hash)) testsDialog.showModal();
     document.querySelectorAll('[data-history-filter]').forEach((tab) => tab.addEventListener('click', () => {
         historyFilter = tab.dataset.historyFilter;
         selectHistoryTab(tab);

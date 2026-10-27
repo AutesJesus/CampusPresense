@@ -84,6 +84,10 @@ function alert_role_group_sql(string $userAlias = 'u'): string
  * role, on/off campus and the building a phone last placed them in) or a hand-picked list of people.
  * Empty filters mean "anyone", so a filter left blank never shrinks the audience.
  */
+/** Custom audience: sex (users.sex; "not given" is Prefer not to say or blank) and assistance needs (user_accessibility). */
+const ALERT_CUSTOM_SEX = ['male' => 'Male', 'female' => 'Female', 'unspecified' => 'Not given'];
+const ALERT_CUSTOM_NEEDS = ['any' => 'Anyone needing assistance', 'pwd' => 'PWD', 'pregnant' => 'Pregnant', 'senior' => 'Senior citizen', 'mobility_temp' => 'Temporary mobility', 'other' => 'Other'];
+
 function alert_custom_parse(array $input): array
 {
     $list = static fn($value): array => array_values(array_filter(array_map('strval', is_array($value) ? $value : []), static fn($item) => trim($item) !== ''));
@@ -93,8 +97,11 @@ function alert_custom_parse(array $input): array
     $roles = array_values(array_intersect(['student', 'employee'], $list($input['roles'] ?? [])));
     $where = in_array($input['where'] ?? '', ['on_campus', 'off_campus'], true) ? $input['where'] : 'all';
     $people = array_slice(array_values(array_unique(array_filter(array_map('intval', $list($input['people'] ?? [])), static fn($id) => $id > 0))), 0, ALERT_CUSTOM_MAX_PEOPLE);
+    $sex = array_values(array_intersect(array_keys(ALERT_CUSTOM_SEX), $list($input['sex'] ?? [])));
+    // Assistance needs are sensitive (Privacy notice): only campus safety staff may filter by them.
+    $needs = accessibility_staff_can_see() ? array_values(array_intersect(array_keys(ALERT_CUSTOM_NEEDS), $list($input['needs'] ?? []))) : [];
     return ['mode' => ($input['mode'] ?? '') === 'people' ? 'people' : 'filters', 'courses' => $courses, 'years' => $years, 'roles' => $roles,
-        'where' => $where, 'building' => max(0, (int) ($input['building'] ?? 0)), 'people' => $people];
+        'sex' => $sex, 'needs' => $needs, 'where' => $where, 'building' => max(0, (int) ($input['building'] ?? 0)), 'people' => $people];
 }
 
 /** SQL conditions for a parsed custom audience (see alert_custom_parse). Values are numbers or hex literals, never raw text. */
@@ -110,6 +117,18 @@ function alert_custom_where(array $custom, string $userAlias = 'u'): string
         $where[] = "{$userAlias}.department_course IN (" . implode(',', array_map(static fn($course) => "_utf8mb4 X'" . bin2hex((string) $course) . "'", $custom['courses'])) . ')';
     }
     if (!empty($custom['years'])) $where[] = "{$userAlias}.year_level IN (" . implode(',', array_map('intval', $custom['years'])) . ')';
+    $sex = array_values(array_intersect(array_keys(ALERT_CUSTOM_SEX), $custom['sex'] ?? []));
+    if ($sex && count($sex) < count(ALERT_CUSTOM_SEX)) {
+        $sexParts = [];
+        foreach ($sex as $key) $sexParts[] = $key === 'unspecified' ? "({$userAlias}.sex IS NULL OR {$userAlias}.sex NOT IN ('male', 'female'))" : "{$userAlias}.sex = '{$key}'";
+        $where[] = '(' . implode(' OR ', $sexParts) . ')';
+    }
+    $needs = array_values(array_intersect(array_keys(ALERT_CUSTOM_NEEDS), $custom['needs'] ?? []));
+    if ($needs) {
+        // Codes come from the fixed list above, never from the request. "Anyone" means any need except "Prefer not to say".
+        $codes = in_array('any', $needs, true) ? array_keys(array_diff_key(ASSISTANCE_NEEDS, ['prefer_not' => true])) : $needs;
+        $where[] = "EXISTS (SELECT 1 FROM user_accessibility ua WHERE ua.user_id = {$userAlias}.id AND ua.kind = 'need' AND ua.code IN ('" . implode("', '", $codes) . "'))";
+    }
     $roles = $custom['roles'] ?? [];
     if ($roles === ['student']) $where[] = "{$userAlias}.account_role = 'student'";
     if ($roles === ['employee']) $where[] = "{$userAlias}.account_role IN ('employee', 'instructor', 'professor')";
@@ -158,6 +177,8 @@ function alert_custom_label(mysqli $conn, array $custom): string
     $parts = [];
     if ($custom['courses']) $parts[] = count($custom['courses']) <= 3 ? implode(', ', $custom['courses']) : count($custom['courses']) . ' courses';
     if ($custom['years']) $parts[] = implode(', ', array_map(static fn($year) => $year . ([1 => 'st', 2 => 'nd', 3 => 'rd'][$year] ?? 'th'), $custom['years'])) . ' year';
+    if (!empty($custom['sex'])) $parts[] = implode(' or ', array_map(static fn($key) => strtolower(ALERT_CUSTOM_SEX[$key]), $custom['sex']));
+    if (!empty($custom['needs'])) $parts[] = in_array('any', $custom['needs'], true) ? 'needing assistance' : 'needing assistance (' . implode(', ', array_map(static fn($key) => ALERT_CUSTOM_NEEDS[$key], $custom['needs'])) . ')';
     $who = $custom['roles'] === ['student'] ? 'students' : ($custom['roles'] === ['employee'] ? 'employees' : 'everyone');
     if ($custom['where'] === 'on_campus') $who .= ' on campus now';
     if ($custom['where'] === 'off_campus') $who .= ' off campus';
