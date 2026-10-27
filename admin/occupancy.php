@@ -6,27 +6,31 @@ require_permission('occupancy.view');
 $adminId = (int) current_admin()['id'];
 $canSetup = admin_can('map.manage');
 $buildings = occupancy_buildings($conn);
+// Accessibility / special assistance needs: campus safety staff only (Admin, DRRM, Security).
+$seeNeeds = accessibility_staff_can_see();
 
 // ---------- live data for the page script ----------
 if (isset($_GET['data'])) {
     header('Content-Type: application/json');
     header('Cache-Control: no-store');
-    $snapshot = occupancy_snapshot($conn, $buildings);
+    $snapshot = occupancy_snapshot($conn, $buildings, null, $seeNeeds);
     echo json_encode(['snapshot' => $snapshot, 'readers' => occupancy_readers($conn, $buildings), 'emergency' => safety_emergency($conn)['active']], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT);
     exit;
 }
 
 // ---------- roll call export ----------
 if (($_GET['export'] ?? '') === 'csv') {
-    $snapshot = occupancy_snapshot($conn, $buildings);
+    $snapshot = occupancy_snapshot($conn, $buildings, null, $seeNeeds);
     $names = array_column($buildings, 'name', 'id');
-    admin_audit_log($conn, 'occupancy_roll_call_exported', 'campus_building', null, ['people' => $snapshot['total']]);
+    admin_audit_log($conn, 'occupancy_roll_call_exported', 'campus_building', null, ['people' => $snapshot['total'], 'with_assistance' => $seeNeeds]);
     header('Content-Type: text/csv; charset=utf-8');
     header('Content-Disposition: attachment; filename="on-campus-roll-call-' . date('Y-m-d-Hi') . '.csv"');
     $out = fopen('php://output', 'w');
-    fputcsv($out, ['Name', 'Username', 'Student / employee number', 'Role', 'Department / course', 'Where', 'Last scan', 'Reader']);
+    fputcsv($out, array_merge(['Name', 'Username', 'Student / employee number', 'Role', 'Department / course', 'Sex', 'Where', 'Last scan', 'Reader'], $seeNeeds ? ['Needs assistance'] : []));
     foreach ($snapshot['people'] as $person) {
-        fputcsv($out, [$person['name'], $person['username'], $person['idNumber'], $person['role'], $person['department'], $person['buildingId'] ? ($names[$person['buildingId']] ?? 'Building') : 'On the grounds', date('Y-m-d H:i', strtotime($person['seenAt'])), $person['reader']]);
+        fputcsv($out, array_merge([$person['name'], $person['username'], $person['idNumber'], $person['role'], $person['department'], $person['sex'] ? SEX_OPTIONS[$person['sex']] : 'Not given',
+            $person['buildingId'] ? ($names[$person['buildingId']] ?? 'Building') : 'On the grounds', date('Y-m-d H:i', strtotime($person['seenAt'])), $person['reader']],
+            $seeNeeds ? [$person['needs'] ? accessibility_summary(['needs' => $person['needs'], 'pwd' => $person['pwd'], 'other' => '']) : ''] : []));
     }
     fclose($out);
     exit;
@@ -89,7 +93,7 @@ foreach ((json_decode((string) ($setup['osm_features_geojson'] ?? ''), true)['fe
         $osmBuildings[] = ['name' => (string) ($feature['properties']['name'] ?? ''), 'polygon' => $feature['geometry']];
     }
 }
-$snapshot = occupancy_snapshot($conn, $buildings);
+$snapshot = occupancy_snapshot($conn, $buildings, null, $seeNeeds);
 $readers = occupancy_readers($conn, $buildings);
 $emergency = safety_emergency($conn);
 $jsonFlags = JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
@@ -130,6 +134,13 @@ $svg = static fn(string $paths): string => '<svg viewBox="0 0 24 24" aria-hidden
                 <label><input type="radio" name="occ_view" value="heat"><span>Heat map</span></label>
                 <label><input type="radio" name="occ_view" value="area"><span>Area heat <span class="occ-beta">Beta</span></span></label>
             </div>
+            <!-- Heat map and Area heat: who the glow counts (everyone, by sex, or only people needing assistance). -->
+            <div class="ca-segment occ-who" role="radiogroup" aria-label="Who the heat map shows" data-occ-who hidden>
+                <label title="Everyone"><input type="radio" name="occ_who" value="all" checked><span>Everyone</span></label>
+                <label title="Male only"><input type="radio" name="occ_who" value="male"><span><i class="occ-dot" style="--c:#3b82f6"></i>Male</span></label>
+                <label title="Female only"><input type="radio" name="occ_who" value="female"><span><i class="occ-dot" style="--c:#e0559a"></i>Female</span></label>
+                <?php if ($seeNeeds): ?><label title="People who need accessibility or special assistance (PWD, pregnant, senior, temporary mobility, other)"><input type="radio" name="occ_who" value="assist"><span><i class="occ-dot is-ring" style="--c:#7c3aed"></i>Needs assistance</span></label><?php endif; ?>
+            </div>
         </div>
         <!-- Simulation: a floating window with made-up numbers to try the map and heat map. Only in this browser; nothing is saved. -->
         <section class="occ-sim sim-window" data-occ-sim role="dialog" aria-modal="false" aria-labelledby="occ-sim-title" hidden>
@@ -142,6 +153,19 @@ $svg = static fn(string $paths): string => '<svg viewBox="0 0 24 24" aria-hidden
             </header>
             <div class="occ-sim-body" id="occ-sim-body">
                 <p class="occ-sim-note"><?php echo $svg('<circle cx="12" cy="12" r="9"/><path d="M12 8h.01M11 12h1v5h1"/>'); ?><span>Made-up numbers only. Nothing is saved and nobody is notified; live updates pause until you stop.</span></p>
+                <section class="occ-sim-group" aria-labelledby="occ-sim-mix-title">
+                    <h4 class="occ-sim-group-head" id="occ-sim-mix-title"><?php echo $svg('<circle cx="8" cy="7" r="3"/><circle cx="16" cy="7" r="3"/><path d="M2.5 20a5.5 5.5 0 0 1 11 0M10.5 20a5.5 5.5 0 0 1 11 0"/>'); ?>People mix</h4>
+                    <p class="occ-sim-hint">Each simulated person gets a random sex and, for some, a need for assistance. Click a building to see the list.</p>
+                    <div class="occ-mix-rows">
+                        <label class="occ-mix-row"><span><i class="occ-dot" style="--c:#e0559a"></i>Female <small>the rest are male</small></span><input type="range" min="0" max="100" step="5" data-mix="female" aria-label="Female percent"><b data-mix-out="female"></b></label>
+                        <label class="occ-mix-row"><span><i class="occ-dot" style="--c:#8a8f98"></i>Prefer not to say</span><input type="range" min="0" max="30" step="1" data-mix="preferNot" aria-label="Prefer not to say percent"><b data-mix-out="preferNot"></b></label>
+                        <label class="occ-mix-row"><span><i class="occ-dot is-ring" style="--c:#7c3aed"></i>Needs assistance <small>PWD, pregnant, senior…</small></span><input type="range" min="0" max="50" step="1" data-mix="assist" aria-label="Needs assistance percent"><b data-mix-out="assist"></b></label>
+                    </div>
+                    <div class="occ-sim-actions">
+                        <button type="button" class="occ-sim-btn" data-mix-reroll title="Give everyone a new random profile with these shares"><?php echo $svg('<path d="M20 12a8 8 0 1 1-2.3-5.6L20 8M20 3v5h-5"/>'); ?>Re-roll profiles</button>
+                        <label class="occ-sim-toggle" title="Colour the Area heat dots by sex, with a ring for people needing assistance"><input type="checkbox" data-mix-colour checked><span><?php echo $svg('<circle cx="8" cy="12" r="4"/><circle cx="16" cy="12" r="4"/>'); ?>Colour dots</span></label>
+                    </div>
+                </section>
                 <section class="occ-sim-group" aria-labelledby="occ-sim-area-title">
                     <h4 class="occ-sim-group-head" id="occ-sim-area-title"><?php echo $svg('<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5"/>'); ?>Area crowd <span class="occ-beta">Beta</span></h4>
                     <p class="occ-sim-hint">Random people inside the campus fence, for the Area heat view.</p>
@@ -169,6 +193,20 @@ $svg = static fn(string $paths): string => '<svg viewBox="0 0 24 24" aria-hidden
                     <div class="occ-sim-rows" data-occ-sim-rows></div>
                 </section>
                 <footer class="occ-sim-foot"><button type="button" class="occ-sim-btn is-stop" data-occ-sim-stop><?php echo $svg('<rect x="6" y="6" width="12" height="12" rx="2"/>'); ?>Stop simulation</button></footer>
+            </div>
+        </section>
+        <!-- People in a building (or counts for an area): a floating window, drag it anywhere. -->
+        <section class="sim-window occ-group" data-occ-group role="dialog" aria-modal="false" aria-labelledby="occ-group-title" hidden>
+            <header class="occ-sim-bar occ-group-bar" data-sim-drag title="Drag to move">
+                <span class="occ-group-icon" aria-hidden="true"><?php echo $svg('<path d="M16 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2m6-10a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm12 10v-2a4 4 0 0 0-3-3.9m-1-12a4 4 0 0 1 0 7.8"/>'); ?></span>
+                <span class="occ-group-titles"><strong id="occ-group-title" data-occ-group-title>People</strong><small data-occ-group-sub></small></span>
+                <button type="button" class="occ-sim-win" data-sim-hide aria-expanded="true" title="Hide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h12"/></svg><span class="visually-hidden">Hide</span></button>
+                <button type="button" class="occ-sim-win is-close" data-occ-group-close title="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg><span class="visually-hidden">Close</span></button>
+            </header>
+            <div class="occ-sim-body occ-group-body">
+                <div class="occ-group-summary" data-occ-group-summary></div>
+                <div class="occ-group-filter" role="group" aria-label="Show" data-occ-group-filter></div>
+                <ul class="occ-group-list" data-occ-group-list></ul>
             </div>
         </section>
         <div class="occ-map-stage">
@@ -206,6 +244,11 @@ $svg = static fn(string $paths): string => '<svg viewBox="0 0 24 24" aria-hidden
                 </div>
             </div>
             <div class="occ-legend occ-heat-legend" aria-label="Heat map legend" hidden><span>Fewer people</span><i class="occ-heat-scale" aria-hidden="true"></i><span>Most people</span></div>
+            <!-- Area heat dots: colour by sex, a ring for people needing assistance. -->
+            <div class="occ-legend occ-mix-legend" aria-label="Dot colours" hidden>
+                <span><i style="--c:#3b82f6"></i>Male</span><span><i style="--c:#e0559a"></i>Female</span><span><i style="--c:#8a8f98"></i>Not given</span>
+                <span><i class="is-ring" style="--c:#7c3aed"></i>Needs assistance</span>
+            </div>
             <div class="occ-legend occ-status-legend" aria-label="Legend">
                 <span><i style="--c:#8f98a3"></i>Empty</span><span><i style="--c:#1f8a4c"></i>Under 50%</span><span><i style="--c:#c98500"></i>50–80%</span><span><i style="--c:#e2531e"></i>80–100%</span><span><i style="--c:#b3261e"></i>Over</span><span><i style="--c:#2f5fd0"></i>No limit set</span>
             </div>
@@ -292,6 +335,20 @@ $svg = static fn(string $paths): string => '<svg viewBox="0 0 24 24" aria-hidden
     let snapshot = <?php echo json_encode($snapshot, $jsonFlags); ?>;
     let readers = <?php echo json_encode($readers, $jsonFlags); ?>;
     const canSetup = <?php echo $canSetup ? 'true' : 'false'; ?>;
+    // Sex and accessibility / special assistance (includes/accessibility.php). Assistance needs only reach campus
+    // safety staff (seeNeeds); colours tell the groups apart in lists, windows and on the Area heat dots.
+    const seeNeeds = <?php echo $seeNeeds ? 'true' : 'false'; ?>;
+    const pwdTypes = <?php echo json_encode(PWD_TYPES, $jsonFlags); ?>;
+    const SEX_COLOURS = { male: '#3b82f6', female: '#e0559a', other: '#8a8f98' };
+    const SEX_LABELS = { male: 'Male', female: 'Female', other: 'Not given' };
+    const NEED_INFO = { pwd: ['PWD', '#7c3aed'], pregnant: ['Pregnant', '#0d9488'], senior: ['Senior citizen', '#b45309'], mobility_temp: ['Temporary mobility', '#ea580c'], other: ['Other assistance', '#475569'] };
+    const sexOf = (p) => (p.sex === 'male' || p.sex === 'female' ? p.sex : 'other');
+    const needsOf = (p) => (p.needs || []).filter((need) => NEED_INFO[need]);
+    // "Show" on the Heat map and Area heat: everyone, one sex, or only people needing assistance.
+    let who = 'all';
+    const matchWho = (p) => who === 'all' || (who === 'assist' ? needsOf(p).length > 0 : sexOf(p) === who);
+    const whoCount = (id) => (who === 'all' ? (snapshot.byBuilding[id] || 0) : (snapshot.people || []).filter((p) => p.buildingId === id && matchWho(p)).length);
+    const whoGrounds = () => (who === 'all' ? snapshot.grounds : (snapshot.people || []).filter((p) => p.buildingId === null && matchWho(p)).length);
     const csrf = document.querySelector('meta[name="csrf-token"]').content;
     const $ = (selector, root = document) => root.querySelector(selector);
     const esc = (text) => String(text ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -354,7 +411,8 @@ $svg = static fn(string $paths): string => '<svg viewBox="0 0 24 24" aria-hidden
     const saveLabelSpots = () => { try { localStorage.setItem('occ-label-spots', JSON.stringify(labelSpots)); } catch (_) { /* storage blocked */ } };
     // Simulation: made-up counts (only in this browser). realSnapshot holds the live data meanwhile.
     let simulating = false, realSnapshot = null, simCounts = {}, simGrounds = 0;
-    let areaPoints = [], areaLayer = null, areaDots = true; // Area heat (Beta): simulated positions
+    let areaPoints = [], areaLayer = null, areaDots = true; // Area heat (Beta): simulated positions [lat, lng, person]
+    let colourDots = true; // Area heat dots coloured by sex, ringed when needing assistance
     if (map) {
         // A quiet base map (OpenStreetMap, toned down in CSS: .occ-map .leaflet-tile-pane), so building colours and the heat glow stand out.
         const theme = document.body.dataset.theme;
@@ -403,6 +461,7 @@ $svg = static fn(string $paths): string => '<svg viewBox="0 0 24 24" aria-hidden
         osmLayer.clearLayers();
         buildingLayer.clearLayers();
         const heat = (view === 'heat' || view === 'area') && !setupMode; // buildings as quiet outlines
+        $('.occ-mix-legend').hidden = !(view === 'area' && !setupMode && areaDots && colourDots && (areaPoints.length || (snapshot.areaCells || []).length));
         if (heatLayer) { map.removeLayer(heatLayer); heatLayer = null; }
         if (areaLayer) { map.removeLayer(areaLayer); areaLayer = null; }
         if (view === 'area' && !setupMode && window.L && L.heatLayer) drawArea();
@@ -410,17 +469,17 @@ $svg = static fn(string $paths): string => '<svg viewBox="0 0 24 24" aria-hidden
             // Each building glows as strongly as its crowd compared with the busiest building, spread over its outline.
             const zoom = map.getZoom();
             const radius = heatRadius();
-            const busiest = Math.max(1, ...buildings.map((b) => snapshot.byBuilding[b.id] || 0));
+            const busiest = Math.max(1, ...buildings.map((b) => whoCount(b.id)));
             const points = [];
             buildings.forEach((b) => {
-                const weight = (snapshot.byBuilding[b.id] || 0) / busiest;
+                const weight = whoCount(b.id) / busiest;
                 if (!weight || weight * 100 < heatPrefs.threshold) return;
                 (heatPrefs.spread ? spreadPoints(b.polygon, radius * 0.8) : [buildingSpot(b)]).forEach(([lat, lng]) => points.push([lat, lng, weight]));
             });
             // People on campus but not placed in a building (gate scans only): a soft glow over the campus grounds,
             // so the map shows that people are here even without building readers or phone areas.
-            if (snapshot.grounds > 0 && fence) {
-                const groundsWeight = 0.45 * Math.min(1, snapshot.grounds / Math.max(5, busiest));
+            if (whoGrounds() > 0 && fence) {
+                const groundsWeight = 0.45 * Math.min(1, whoGrounds() / Math.max(5, busiest));
                 const polygons = fence.type === 'MultiPolygon' ? fence.coordinates.map((rings) => ({ coordinates: rings })) : [{ coordinates: fence.coordinates }];
                 polygons.forEach((polygon) => spreadPoints(polygon, radius * 1.1).forEach(([lat, lng]) => points.push([lat, lng, groundsWeight])));
             }
@@ -448,7 +507,7 @@ $svg = static fn(string $paths): string => '<svg viewBox="0 0 24 24" aria-hidden
             // The building's spot (its count label, and the centre of its heat glow) can be dragged anywhere inside
             // the building, e.g. to where people actually gather. Remembered in this browser; double-click puts it back.
             const tag = L.marker(buildingSpot(building), { draggable: !setupMode, keyboard: false, title: 'Drag to move within the building · double-click to put back', zIndexOffset: 500,
-                icon: L.divIcon({ className: 'occ-label', html: `<span style="--c:${heat ? '#2a292e' : color}">${count}</span>`, iconSize: null }) }).addTo(buildingLayer);
+                icon: L.divIcon({ className: 'occ-label', html: `<span style="--c:${heat ? (who === 'assist' ? NEED_INFO.pwd[1] : who !== 'all' ? SEX_COLOURS[who] : '#2a292e') : color}">${heat ? whoCount(building.id) : count}</span>`, iconSize: null }) }).addTo(buildingLayer);
             let dragFrom = null, lastInside = null;
             tag.on('dragstart', () => { dragFrom = lastInside = tag.getLatLng(); });
             // It can't leave the building: past the outline it stops at the last spot inside.
@@ -474,7 +533,8 @@ $svg = static fn(string $paths): string => '<svg viewBox="0 0 24 24" aria-hidden
         map.flyToBounds(L.geoJSON(building.polygon).getBounds(), { padding: [80, 80], maxZoom: 19, duration: 0.6 });
         document.querySelectorAll('[data-building-row]').forEach((row) => row.classList.toggle('is-focused', Number(row.dataset.buildingRow) === id));
         const count = snapshot.byBuilding[id] || 0;
-        say(`${building.name}: ${count}${building.capacity ? ` of ${building.capacity}` : ''} people inside. ${count ? 'See them in Roll call.' : ''}`);
+        say(`${building.name}: ${count}${building.capacity ? ` of ${building.capacity}` : ''} people inside.`);
+        openGroup({ kind: 'building', id });
     }
 
     // ---------- lists ----------
@@ -509,7 +569,14 @@ $svg = static fn(string $paths): string => '<svg viewBox="0 0 24 24" aria-hidden
                 <span class="occ-building-main"><strong>${esc(b.name)}</strong><small>${label}${b.readers.length ? '' : ' · no door readers yet'}</small></span>
                 <span class="occ-building-count"><b>${b.count}</b>${b.capacity ? `<small>/ ${b.capacity}</small>` : ''}</span>
                 <span class="occ-bar" aria-hidden="true"><i style="width:${width}%"></i></span></button></li>`;
-        }).join('');
+        }).join('') + `<li><button type="button" class="occ-building is-grounds" data-grounds-row style="--c:#8a8f98">
+                <span class="occ-building-main"><strong>On the grounds</strong><small>On campus, not in a building</small></span>
+                <span class="occ-building-count"><b>${snapshot.grounds || 0}</b></span></button></li>`;
+        list.querySelector('[data-grounds-row]').addEventListener('click', () => {
+            $('[data-occ-where]').value = 'grounds';
+            renderPeople();
+            openGroup({ kind: 'grounds' });
+        });
         list.querySelectorAll('[data-building-row]').forEach((row) => row.addEventListener('click', () => {
             focusBuilding(Number(row.dataset.buildingRow));
             const where = $('[data-occ-where]');
@@ -534,7 +601,7 @@ $svg = static fn(string $paths): string => '<svg viewBox="0 0 24 24" aria-hidden
         list.innerHTML = shown.slice(0, 300).map((p) => {
             const initials = p.name.split(/\s+/).map((part) => part[0] || '').join('').slice(0, 2).toUpperCase();
             return `<li class="occ-person"><span class="occ-avatar is-${p.role.toLowerCase()}">${esc(initials)}</span>
-                <span class="occ-person-main"><strong>${esc(p.name)}</strong><small>${p.idNumber ? `${esc(p.idNumber)} · ` : ''}${esc(p.role)}${p.department ? ` · ${esc(p.department)}` : ''}</small></span>
+                <span class="occ-person-main"><strong><i class="occ-dot" style="--c:${SEX_COLOURS[sexOf(p)]}" title="${SEX_LABELS[sexOf(p)]}"></i>${esc(p.name)}${needBadges(p)}</strong><small>${p.idNumber ? `${esc(p.idNumber)} · ` : ''}${esc(p.role)}${p.department ? ` · ${esc(p.department)}` : ''}</small></span>
                 <span class="occ-person-where"><b class="${p.buildingId ? 'is-building' : ''}">${esc(p.buildingId ? nameOf(p.buildingId) : 'On the grounds')}</b><small>${ago(p.seenAt)} · ${esc(p.reader)}</small></span></li>`;
         }).join('') + (shown.length > 300 ? `<li class="occ-empty"><span>Showing 300 of ${shown.length}. Search or filter to narrow down, or export the CSV.</span></li>` : '');
     }
@@ -558,7 +625,7 @@ $svg = static fn(string $paths): string => '<svg viewBox="0 0 24 24" aria-hidden
                 <span class="occ-col-bar" style="height:${future ? 0 : Math.max(value ? 4 : 0, value / peak * 100)}%"><b>${future || !value ? '' : value}</b></span><small>${h % 3 === 0 ? label(h) : ''}</small></div>`;
         }).join('');
     }
-    function renderAll() { renderTiles(); renderBuildings(); renderPeople(); renderReaders(); renderChart(); drawMap(); }
+    function renderAll() { renderTiles(); renderBuildings(); renderPeople(); renderReaders(); renderChart(); drawMap(); renderGroup(); }
     ['input', 'change'].forEach((type) => document.querySelector('#occ-panel-people').addEventListener(type, renderPeople));
 
     // ---------- tabs ----------
@@ -679,7 +746,7 @@ $svg = static fn(string $paths): string => '<svg viewBox="0 0 24 24" aria-hidden
     // ---------- map view: capacity colours or heat map ----------
     const statusText = () => view === 'area'
         ? (areaPoints.length ? `Area heat (Beta): ${areaPoints.length} simulated people. Redder means more people close together; the dashed circle is the most crowded spot.` : areaLiveText())
-        : view === 'heat' ? 'Heat map: brighter and redder where more people are. Click a building for details.' : 'Buildings are coloured by how full they are. Click one for details.';
+        : view === 'heat' ? `Heat map${who === 'all' ? '' : who === 'assist' ? ' of people needing assistance' : ` of ${who} people`}: brighter and redder where more people are. Click a building for the list.` : 'Buildings are coloured by how full they are. Click one for the list of people.';
     function areaLiveText() {
         const placed = (snapshot.areaCells || []).reduce((sum, cell) => sum + cell[2], 0);
         const missing = snapshot.areaMissing || 0;
@@ -691,6 +758,7 @@ $svg = static fn(string $paths): string => '<svg viewBox="0 0 24 24" aria-hidden
         try { localStorage.setItem('occ-map-view', view); } catch (_) { /* storage blocked */ }
         document.querySelectorAll('input[name="occ_view"]').forEach((radio) => { radio.checked = radio.value === view; });
         const glowView = view === 'heat' || view === 'area';
+        $('[data-occ-who]').hidden = !glowView;
         $('.occ-heat-legend').hidden = !glowView;
         $('[data-occ-heat-tools]').hidden = !glowView;
         if (!glowView) showHeatPanel(false);
@@ -812,14 +880,24 @@ $svg = static fn(string $paths): string => '<svg viewBox="0 0 24 24" aria-hidden
         areaLayer = L.layerGroup().addTo(map);
         if (!areaPoints.length) { drawRealArea(); return; }
         const radius = heatRadius();
+        // "Show" narrows the crowd to one group (by sex, or needing assistance); the glow is that group only.
+        const shown = areaPoints.filter((p) => matchWho(p[2] || {}));
         // Density, relative to the most crowded spot: it is full red, and everywhere else is shaded against it
         // (so a big crowd doesn't turn the whole campus red). At least 3 people close together are needed for red.
-        const spot = busiestSpot(areaPoints);
-        const glow = L.heatLayer(areaPoints.map(([lat, lng]) => [lat, lng, 1]), { radius, blur: Math.round(radius * 0.75), max: Math.max(3, (spot ? spot.count : 3) * 0.8), minOpacity: 0.12, maxZoom: map.getZoom(), gradient: HEAT_STYLES[heatPrefs.style].stops }).addTo(areaLayer);
+        const spot = busiestSpot(shown);
+        const glow = L.heatLayer(shown.map(([lat, lng]) => [lat, lng, 1]), { radius, blur: Math.round(radius * 0.75), max: Math.max(3, (spot ? spot.count : 3) * 0.8), minOpacity: 0.12, maxZoom: map.getZoom(), gradient: HEAT_STYLES[heatPrefs.style].stops }).addTo(areaLayer);
         if (glow._canvas) glow._canvas.style.opacity = heatPrefs.opacity / 100;
         if (areaDots) {
+            // Coloured by sex, with a ring in the need's colour for someone needing assistance (or plain dark dots).
             const dots = L.canvas({ padding: 0.2 });
-            areaPoints.forEach((p) => L.circleMarker(p, { renderer: dots, radius: 2, stroke: false, fillColor: '#1d1c21', fillOpacity: 0.55, interactive: false }).addTo(areaLayer));
+            shown.forEach((p) => {
+                const person = p[2] || {};
+                const need = needsOf(person)[0];
+                const style = colourDots
+                    ? { renderer: dots, radius: need ? 3.6 : 2.6, stroke: !!need, color: need ? NEED_INFO[need][1] : undefined, weight: 2, fillColor: SEX_COLOURS[sexOf(person)], fillOpacity: 0.9, interactive: false }
+                    : { renderer: dots, radius: 2, stroke: false, fillColor: '#1d1c21', fillOpacity: 0.55, interactive: false };
+                L.circleMarker([p[0], p[1]], style).addTo(areaLayer);
+            });
         }
         if (spot) {
             L.circle(spot.at, { radius: 20, color: '#b3261e', weight: 2, dashArray: '5 5', fill: false, interactive: false }).addTo(areaLayer)
@@ -828,13 +906,23 @@ $svg = static fn(string $paths): string => '<svg viewBox="0 0 24 24" aria-hidden
     }
     /** Live Area heat: people per ~25 m square, from phones that opened the app on campus (counts only, no names). */
     function drawRealArea() {
-        const cells = (snapshot.areaCells || []).filter((cell) => cell[2] > 0);
+        // Each cell: [lat, lng, people, [male, female, other, needing assistance]]; "Show" picks one of those counts.
+        const pickCount = (cell) => (who === 'all' ? cell[2] : (cell[3] || [])[{ male: 0, female: 1, assist: 3 }[who]] || 0);
+        const cells = (snapshot.areaCells || []).map((cell) => [cell[0], cell[1], pickCount(cell), cell[3] || [0, 0, 0, 0], cell[2]]).filter((cell) => cell[2] > 0);
         if (!cells.length) return;
         const radius = heatRadius();
         const most = Math.max(...cells.map((cell) => cell[2]));
-        const glow = L.heatLayer(cells, { radius, blur: Math.round(radius * 0.75), max: Math.max(2, most), minOpacity: 0.15, maxZoom: map.getZoom(), gradient: HEAT_STYLES[heatPrefs.style].stops }).addTo(areaLayer);
+        const glow = L.heatLayer(cells.map((cell) => cell.slice(0, 3)), { radius, blur: Math.round(radius * 0.75), max: Math.max(2, most), minOpacity: 0.15, maxZoom: map.getZoom(), gradient: HEAT_STYLES[heatPrefs.style].stops }).addTo(areaLayer);
         if (glow._canvas) glow._canvas.style.opacity = heatPrefs.opacity / 100;
-        if (areaDots) cells.forEach(([lat, lng, count]) => L.circleMarker([lat, lng], { radius: Math.min(9, 3 + count), stroke: false, fillColor: '#1d1c21', fillOpacity: 0.5 }).bindTooltip(`${count} ${count === 1 ? 'person' : 'people'} in this area`).addTo(areaLayer));
+        // Counts only for an area (never who is in it); click one for its breakdown in the window.
+        if (areaDots) cells.forEach(([lat, lng, count, mix, total]) => {
+            const [male, female, other, assist] = mix;
+            const fill = !colourDots ? '#1d1c21' : male > female && male > other ? SEX_COLOURS.male : female > male && female > other ? SEX_COLOURS.female : SEX_COLOURS.other;
+            L.circleMarker([lat, lng], { radius: Math.min(9, 3 + count), stroke: colourDots && assist > 0, color: NEED_INFO.pwd[1], weight: 2, fillColor: fill, fillOpacity: colourDots ? 0.85 : 0.5 })
+                .bindTooltip(`${total} ${total === 1 ? 'person' : 'people'} in this area · ${male} male · ${female} female${other ? ` · ${other} not given` : ''}${seeNeeds && assist ? ` · ${assist} needing assistance` : ''}<br><small>Click for details</small>`)
+                .on('click', () => openGroup({ kind: 'area', counts: { total, male, female, other, assist, needs: null } }))
+                .addTo(areaLayer);
+        });
         const top = cells.find((cell) => cell[2] === most);
         if (most >= 2) {
             L.circle([top[0], top[1]], { radius: 20, color: '#b3261e', weight: 2, dashArray: '5 5', fill: false, interactive: false }).addTo(areaLayer)
@@ -844,7 +932,7 @@ $svg = static fn(string $paths): string => '<svg viewBox="0 0 24 24" aria-hidden
     const areaCount = $('[data-area-count]');
     $('[data-area-scatter]').addEventListener('click', () => {
         const count = Math.max(0, Math.min(3000, Math.round(Number(areaCount.value) || 0)));
-        areaPoints = scatterPeople(count, document.querySelector('input[name="occ_area_pattern"]:checked').value);
+        areaPoints = scatterPeople(count, document.querySelector('input[name="occ_area_pattern"]:checked').value).map(([lat, lng]) => [lat, lng, newSimPerson('area')]);
         if (!fence) say('Draw the campus fence in the Map Manager first: people are placed inside it.');
         if (view !== 'area') setView('area'); else { drawMap(); say(statusText()); }
     });
@@ -854,18 +942,66 @@ $svg = static fn(string $paths): string => '<svg viewBox="0 0 24 24" aria-hidden
     // ---------- simulation: try made-up crowds on the map (nothing is saved) ----------
     const simButton = $('[data-occ-simulate]'), simPanel = $('[data-occ-sim]'), simRows = $('[data-occ-sim-rows]');
     const simMax = (b) => Math.max(20, Math.ceil((b.capacity || 60) * 1.5));
+    const SIM_LIMIT = 5000; // people per building or area in a simulation
+    // People mix: shares used when making simulated people (sex, and how many need assistance). Remembered here.
+    let mix = { female: 50, preferNot: 5, assist: 8 };
+    try { mix = { ...mix, ...JSON.parse(localStorage.getItem('occ-sim-mix') || '{}') }; } catch (_) { /* storage blocked or bad data */ }
+    const FIRST_NAMES = {
+        male: ['Juan', 'Jose', 'Mark', 'John', 'Paolo', 'Carlo', 'Miguel', 'Rafael', 'Kenneth', 'Jerome', 'Christian', 'Angelo', 'Ramon', 'Luis', 'Noel', 'Adrian'],
+        female: ['Maria', 'Ana', 'Kristine', 'Angela', 'Joy', 'Camille', 'Patricia', 'Bea', 'Erika', 'Jasmine', 'Grace', 'Nicole', 'Liza', 'Rose', 'Hannah', 'Mae'],
+    };
+    const LAST_NAMES = ['Santos', 'Reyes', 'Cruz', 'Bautista', 'Garcia', 'Mendoza', 'Torres', 'Flores', 'Gonzales', 'Ramos', 'Villanueva', 'Castillo', 'Aquino', 'Navarro', 'Dela Cruz', 'Tan', 'Lim', 'Pascual', 'Morales', 'Rivera'];
+    const SIM_COURSES = ['BSIT', 'BSEd – Mathematics', 'BSEd – Science', 'BEEd', 'BSHM', 'BSCE', 'BSEE', 'BSME', 'BIT – Electronics', 'BPEd'];
+    const pick = (list) => list[Math.floor(Math.random() * list.length)];
+    const weighted = (options) => { let roll = Math.random() * options.reduce((sum, [, w]) => sum + w, 0); for (const [value, w] of options) { if ((roll -= w) <= 0) return value; } return options[0][0]; };
+    /** A random sex and, for some, a need for assistance (PWD with a type or two, pregnant for women, senior…). */
+    function randomProfile() {
+        const sex = Math.random() * 100 < mix.preferNot ? 'prefer_not' : (Math.random() * 100 < mix.female ? 'female' : 'male');
+        const needs = [], pwd = [];
+        if (Math.random() * 100 < mix.assist) {
+            const options = [['pwd', 45], ['senior', 18], ['mobility_temp', 20], ['other', 6], ...(sex === 'female' ? [['pregnant', 14]] : [])];
+            needs.push(weighted(options));
+            if (Math.random() < 0.15) { const extra = weighted(options); if (!needs.includes(extra)) needs.push(extra); }
+            if (needs.includes('pwd')) {
+                const types = Object.keys(pwdTypes);
+                pwd.push(pick(types));
+                if (Math.random() < 0.2) { const extra = pick(types); if (!pwd.includes(extra)) pwd.push(extra); }
+            }
+        }
+        return { sex, needs, pwd };
+    }
+    let simSerial = 0;
+    function newSimPerson(key) {
+        const profile = randomProfile();
+        const first = pick(FIRST_NAMES[profile.sex === 'prefer_not' ? pick(['male', 'female']) : profile.sex]);
+        const student = Math.random() < 0.85;
+        return { id: -(++simSerial), name: `${first} ${pick(LAST_NAMES)}`, username: '', idNumber: '', role: student ? 'Student' : 'Employee',
+            department: student ? pick(SIM_COURSES) : 'Campus offices & administration', buildingId: key === 'grounds' || key === 'area' ? null : Number(key),
+            seenAt: new Date().toISOString(), reader: 'Simulation', ...profile };
+    }
+    // Simulated people per building ('grounds' for the rest): the list grows or shrinks with the count, keeping who
+    // was already there, so a building's window doesn't reshuffle at every slider step.
+    let simPeopleBy = {};
+    function simPeopleFor(key, count) {
+        const list = simPeopleBy[key] || (simPeopleBy[key] = []);
+        const wanted = Math.min(SIM_LIMIT, count);
+        while (list.length < wanted) list.push(newSimPerson(key));
+        list.length = wanted;
+        return list;
+    }
     function simSnapshot() {
         const byBuilding = {};
         buildings.forEach((b) => { byBuilding[b.id] = simCounts[b.id] || 0; });
         const inBuildings = Object.values(byBuilding).reduce((sum, n) => sum + n, 0);
+        const people = [...buildings.flatMap((b) => simPeopleFor(b.id, byBuilding[b.id])), ...simPeopleFor('grounds', simGrounds)];
         return { ...realSnapshot, byBuilding, inBuildings, grounds: simGrounds, total: inBuildings + simGrounds,
-            overCapacity: buildings.filter((b) => b.capacity && byBuilding[b.id] > b.capacity).length, people: [], phones: 0 };
+            overCapacity: buildings.filter((b) => b.capacity && byBuilding[b.id] > b.capacity).length, people, phones: 0 };
     }
     function applySim() { snapshot = simSnapshot(); renderAll(); $('[data-occ-sim-total]').textContent = `${snapshot.total} people`; }
     function renderSimRows() {
         const row = (key, name, note, value, max) => `<label class="occ-sim-row"><span class="occ-sim-name"><strong>${esc(name)}</strong><small>${esc(note)}</small></span>
             <input type="range" min="0" max="${max}" value="${value}" data-sim-key="${key}" aria-label="${esc(name)} people">
-            <input type="number" min="0" max="100000" value="${value}" data-sim-key="${key}" aria-label="${esc(name)} people (number)"></label>`;
+            <input type="number" min="0" max="${SIM_LIMIT}" value="${value}" data-sim-key="${key}" aria-label="${esc(name)} people (number)"></label>`;
         simRows.innerHTML = buildings.length
             ? buildings.map((b) => row(b.id, b.name, b.capacity ? `Capacity ${b.capacity}` : 'No limit set', simCounts[b.id] || 0, simMax(b))).join('')
                 + row('grounds', 'On the grounds', 'Entered campus, not in a building', simGrounds, 500)
@@ -874,7 +1010,7 @@ $svg = static fn(string $paths): string => '<svg viewBox="0 0 24 24" aria-hidden
     simRows.addEventListener('input', (event) => {
         const key = event.target.dataset.simKey;
         if (key === undefined) return;
-        const value = Math.max(0, Math.min(100000, Math.round(Number(event.target.value) || 0)));
+        const value = Math.max(0, Math.min(SIM_LIMIT, Math.round(Number(event.target.value) || 0)));
         if (key === 'grounds') simGrounds = value; else simCounts[Number(key)] = value;
         simRows.querySelectorAll(`[data-sim-key="${key}"]`).forEach((input) => { if (input !== event.target) input.value = value; });
         applySim();
@@ -912,6 +1048,7 @@ $svg = static fn(string $paths): string => '<svg viewBox="0 0 24 24" aria-hidden
             snapshot = realSnapshot;
             realSnapshot = null;
             areaPoints = [];
+            simPeopleBy = {};
             renderAll();
             say(statusText());
             refresh();
@@ -923,6 +1060,110 @@ $svg = static fn(string $paths): string => '<svg viewBox="0 0 24 24" aria-hidden
     // The window: drag by its title bar, Hide folds it (the simulation keeps running), resize from the corner.
     const simWindow = SimWindow.attach(simPanel);
     if (setupButton) setupButton.addEventListener('click', () => { if (setupMode && simulating) setSimulating(false); });
+
+    // ---------- People mix (simulation) ----------
+    const mixInputs = [...document.querySelectorAll('[data-mix]')];
+    function syncMix() {
+        mixInputs.forEach((input) => { input.value = mix[input.dataset.mix]; });
+        document.querySelectorAll('[data-mix-out]').forEach((out) => { out.textContent = `${mix[out.dataset.mixOut]}%`; });
+    }
+    mixInputs.forEach((input) => input.addEventListener('input', () => {
+        mix[input.dataset.mix] = Number(input.value);
+        try { localStorage.setItem('occ-sim-mix', JSON.stringify(mix)); } catch (_) { /* storage blocked */ }
+        syncMix();
+    }));
+    // New shares apply to people added from now on; Re-roll gives everyone a fresh profile with them.
+    $('[data-mix-reroll]').addEventListener('click', () => {
+        simPeopleBy = {};
+        areaPoints = areaPoints.map(([lat, lng]) => [lat, lng, newSimPerson('area')]);
+        if (simulating) applySim(); else drawMap();
+        say('Profiles re-rolled with the new mix.');
+    });
+    $('[data-mix-colour]').addEventListener('change', (event) => { colourDots = event.target.checked; drawMap(); });
+    syncMix();
+
+    // ---------- "Show" on the heat maps: everyone, by sex, or only people needing assistance ----------
+    document.querySelectorAll('input[name="occ_who"]').forEach((radio) => radio.addEventListener('change', () => {
+        who = radio.value;
+        drawMap();
+        if (!setupMode) say(statusText());
+    }));
+
+    // ---------- People window: who is in a building (a list), or the counts for an area ----------
+    // Opens from a building (list row, shape or label), "On the grounds", or an Area heat spot. Drag it anywhere;
+    // it follows live updates and the simulation while open.
+    const groupWin = $('[data-occ-group]');
+    const groupWindow = SimWindow.attach(groupWin);
+    let group = null, groupFilter = 'all';
+    function needBadges(p) {
+        return needsOf(p).map((need) => `<i class="occ-need" style="--c:${NEED_INFO[need][1]}" title="${need === 'pwd' && p.pwd?.length ? esc(p.pwd.map((type) => pwdTypes[type] || type).join(', ')) : NEED_INFO[need][0]}">${NEED_INFO[need][0]}</i>`).join('');
+    }
+    function tally(people) {
+        const counts = { total: people.length, male: 0, female: 0, other: 0, assist: 0, needs: {}, pwd: {} };
+        people.forEach((p) => {
+            counts[sexOf(p)]++;
+            const needs = needsOf(p);
+            if (needs.length) counts.assist++;
+            needs.forEach((need) => { counts.needs[need] = (counts.needs[need] || 0) + 1; });
+            (p.pwd || []).forEach((type) => { counts.pwd[type] = (counts.pwd[type] || 0) + 1; });
+        });
+        return counts;
+    }
+    function openGroup(spec) {
+        group = spec;
+        groupFilter = 'all';
+        if (spec.kind === 'area' && spec.points) group.counts = tally(spec.points);
+        groupWindow.open();
+        renderGroup();
+    }
+    $('[data-occ-group-close]').addEventListener('click', () => { group = null; groupWindow.close(); });
+    function renderGroup() {
+        if (!group || groupWin.hidden) return;
+        const building = group.kind === 'building' ? buildings.find((b) => b.id === group.id) : null;
+        if (group.kind === 'building' && !building) { group = null; groupWindow.close(); return; }
+        const people = group.kind === 'area' ? null : (snapshot.people || []).filter((p) => (building ? p.buildingId === building.id : p.buildingId === null));
+        const counts = people ? tally(people) : group.counts;
+        const total = building ? (snapshot.byBuilding[building.id] || 0) : group.kind === 'grounds' ? (snapshot.grounds || 0) : counts.total;
+        $('[data-occ-group-title]').textContent = building ? building.name : group.kind === 'grounds' ? 'On the grounds' : 'Area';
+        $('[data-occ-group-sub]').textContent = `${total}${building && building.capacity ? ` of ${building.capacity}` : ''} ${total === 1 ? 'person' : 'people'}${simulating ? ' · simulated' : ''}`;
+        // Summary: counts by sex, then by kind of assistance (and PWD types), each in its colour.
+        const pct = (n) => (counts.total ? ` <small>${Math.round(n / counts.total * 100)}%</small>` : '');
+        const showNeeds = seeNeeds || simulating;
+        const needChips = Object.entries(NEED_INFO).filter(([key]) => counts.needs && counts.needs[key]).map(([key, [label, colour]]) => `<span class="occ-chip is-ring" style="--c:${colour}"><i></i>${label} <b>${counts.needs[key]}</b></span>`).join('');
+        const pwdLine = counts.pwd && Object.keys(counts.pwd).length ? `<p class="occ-group-pwd"><strong>PWD types:</strong> ${Object.entries(counts.pwd).map(([type, n]) => `${esc(pwdTypes[type] || type)} (${n})`).join(', ')}</p>` : '';
+        $('[data-occ-group-summary]').innerHTML = `<div class="occ-chip-row">${['male', 'female', 'other'].map((key) => `<span class="occ-chip" style="--c:${SEX_COLOURS[key]}"><i></i>${SEX_LABELS[key]} <b>${counts[key]}</b>${pct(counts[key])}</span>`).join('')}</div>`
+            + (showNeeds ? `<div class="occ-chip-row"><span class="occ-chip is-ring is-total" style="--c:${NEED_INFO.pwd[1]}"><i></i>Needs assistance <b>${counts.assist}</b>${pct(counts.assist)}</span>${needChips}</div>${pwdLine}` : '');
+        const filterBox = $('[data-occ-group-filter]'), list = $('[data-occ-group-list]');
+        if (!people) {
+            filterBox.innerHTML = '';
+            list.innerHTML = '<li class="occ-empty"><span>Counts only: for an area of the grounds, names are never shown, so where each person is stays private.</span></li>';
+            return;
+        }
+        const filters = [['all', 'All', counts.total], ['male', 'Male', counts.male], ['female', 'Female', counts.female], ['other', 'Not given', counts.other], ...(showNeeds ? [['assist', 'Needs assistance', counts.assist]] : [])];
+        filterBox.innerHTML = filters.map(([key, label, n]) => `<button type="button" class="occ-filter-chip" data-group-filter="${key}" aria-pressed="${groupFilter === key}">${label} <b>${n}</b></button>`).join('');
+        const shown = people.filter((p) => groupFilter === 'all' || (groupFilter === 'assist' ? needsOf(p).length > 0 : sexOf(p) === groupFilter));
+        // People needing assistance first, so responders see them at the top.
+        shown.sort((a, b) => needsOf(b).length - needsOf(a).length || a.name.localeCompare(b.name));
+        list.innerHTML = !shown.length ? `<li class="occ-empty"><strong>${people.length ? 'Nobody in this group' : 'Nobody here right now'}</strong></li>`
+            : shown.slice(0, 300).map((p) => {
+                const initials = p.name.split(/\s+/).map((part) => part[0] || '').join('').slice(0, 2).toUpperCase();
+                return `<li class="occ-group-person"><span class="occ-avatar" style="background:color-mix(in srgb, ${SEX_COLOURS[sexOf(p)]} 16%, transparent);color:${SEX_COLOURS[sexOf(p)]}" title="${SEX_LABELS[sexOf(p)]}">${esc(initials)}</span>
+                    <span class="occ-person-main"><strong>${esc(p.name)}</strong><small>${p.idNumber ? `${esc(p.idNumber)} · ` : ''}${esc(p.role)}${p.department ? ` · ${esc(p.department)}` : ''}</small>
+                    ${needsOf(p).length ? `<span class="occ-need-row">${needBadges(p)}${p.pwd?.length ? `<small>${esc(p.pwd.map((type) => pwdTypes[type] || type).join(', '))}</small>` : ''}</span>` : ''}</span></li>`;
+            }).join('') + (shown.length > 300 ? `<li class="occ-empty"><span>Showing 300 of ${shown.length}. Use the filters to narrow down.</span></li>` : '');
+    }
+    $('[data-occ-group-filter]').addEventListener('click', (event) => {
+        const chip = event.target.closest('[data-group-filter]');
+        if (!chip) return;
+        groupFilter = chip.dataset.groupFilter;
+        renderGroup();
+    });
+    // Simulated Area heat: click near the dots for the counts of the people within about 25 m.
+    if (map) map.on('click', (event) => {
+        if (view !== 'area' || !areaPoints.length) return;
+        const near = areaPoints.filter((p) => matchWho(p[2] || {}) && event.latlng.distanceTo([p[0], p[1]]) <= 25).map((p) => p[2]);
+        if (near.length) openGroup({ kind: 'area', points: near });
+    });
 
     renderAll();
     setView(view);

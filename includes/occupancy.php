@@ -63,9 +63,11 @@ function occupancy_readers(mysqli $conn, array $buildings): array
 
 /**
  * Who is on campus at $at (default now) and where. Also returns an hourly on-campus count for today.
- * People: user id, name, role, department, buildingId (null = on the grounds), last seen time and reader.
+ * People: user id, name, role, department, buildingId (null = on the grounds), last seen time and reader, and sex.
+ * $withNeeds (campus safety staff only, accessibility_staff_can_see) adds each person's assistance needs and PWD types,
+ * and the number needing assistance per ~25 m area; otherwise those stay empty.
  */
-function occupancy_snapshot(mysqli $conn, array $buildings, ?int $at = null): array
+function occupancy_snapshot(mysqli $conn, array $buildings, ?int $at = null, bool $withNeeds = false): array
 {
     $at ??= time();
     $readerMap = occupancy_reader_map($buildings);
@@ -152,7 +154,11 @@ function occupancy_snapshot(mysqli $conn, array $buildings, ?int $at = null): ar
             FROM users WHERE id IN ({$ids}) AND deleted_at IS NULL")->fetch_all(MYSQLI_ASSOC);
         $knownBuildings = array_flip(array_column($buildings, 'id'));
         $grid = presence_grid($conn);
+        $profiles = accessibility_for_users($conn, array_column($users, 'id'));
+        $mix = []; // per area square: [male, female, other / not given, needs assistance]
         foreach ($users as $user) {
+            $profile = $profiles[(int) $user['id']] ?? ['sex' => null, 'needs' => [], 'pwd' => []];
+            $needs = $withNeeds ? array_values(array_diff($profile['needs'], ['prefer_not'])) : [];
             $person = $present[(int) $user['id']];
             // No building door scan: the phone's building (if it reported one recently) places them.
             if ($person['buildingId'] === null && $user['fresh_area'] && $user['presence_building_id'] && isset($knownBuildings[(int) $user['presence_building_id']])) {
@@ -162,6 +168,9 @@ function occupancy_snapshot(mysqli $conn, array $buildings, ?int $at = null): ar
             if ($user['fresh_area'] && $user['presence_cell'] && ($centre = presence_cell_centre($grid, $user['presence_cell']))) {
                 $key = implode(',', $centre);
                 $cells[$key] = ($cells[$key] ?? 0) + 1;
+                $mix[$key] ??= [0, 0, 0, 0];
+                $mix[$key][$profile['sex'] === 'male' ? 0 : ($profile['sex'] === 'female' ? 1 : 2)]++;
+                if ($needs) $mix[$key][3]++;
             }
             $people[] = [
                 'id' => (int) $user['id'],
@@ -173,11 +182,15 @@ function occupancy_snapshot(mysqli $conn, array $buildings, ?int $at = null): ar
                 'buildingId' => $person['buildingId'],
                 'seenAt' => date('c', $person['seenAt']),
                 'reader' => $person['reader'],
+                'sex' => $profile['sex'],
+                'needs' => $needs,
+                'pwd' => $withNeeds && in_array('pwd', $needs, true) ? $profile['pwd'] : [],
             ];
         }
         foreach ($cells as $key => $count) {
             [$lat, $lng] = array_map('floatval', explode(',', $key));
-            $areaCells[] = [$lat, $lng, $count];
+            // [lat, lng, people, [male, female, other, needing assistance]]: counts only, never who.
+            $areaCells[] = [$lat, $lng, $count, $mix[$key]];
         }
         usort($people, static fn($a, $b) => strcmp($b['seenAt'], $a['seenAt']));
     }

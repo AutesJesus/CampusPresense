@@ -113,6 +113,36 @@ function accessibility_load(mysqli $conn, int $userId): array
     return $data;
 }
 
+/** Assistance details are for campus safety staff only (Privacy notice): Admin, DRRM and Security, whatever else a role may open. */
+function accessibility_staff_can_see(): bool
+{
+    return in_array(staff_role(), ['admin', 'drrm', 'security'], true);
+}
+
+/** Sex and assistance for many people at once: [user id => ['sex' => key|null, 'needs' => [...], 'pwd' => [...]]]. */
+function accessibility_for_users(mysqli $conn, array $ids): array
+{
+    $ids = array_values(array_unique(array_filter(array_map('intval', $ids))));
+    if (!$ids) return [];
+    $list = implode(',', $ids);
+    $out = [];
+    foreach ($conn->query("SELECT id, sex FROM users WHERE id IN ({$list})") as $row) {
+        $out[(int) $row['id']] = ['sex' => isset(SEX_OPTIONS[$row['sex'] ?? '']) ? $row['sex'] : null, 'needs' => [], 'pwd' => []];
+    }
+    foreach ($conn->query("SELECT user_id, kind, code FROM user_accessibility WHERE user_id IN ({$list})") as $row) {
+        $id = (int) $row['user_id'];
+        if (!isset($out[$id])) continue;
+        if ($row['kind'] === 'need' && isset(ASSISTANCE_NEEDS[$row['code']])) $out[$id]['needs'][] = $row['code'];
+        if ($row['kind'] === 'pwd' && isset(PWD_TYPES[$row['code']])) $out[$id]['pwd'][] = $row['code'];
+    }
+    foreach ($out as &$person) {
+        $person['needs'] = array_values(array_intersect(array_keys(ASSISTANCE_NEEDS), $person['needs']));
+        $person['pwd'] = array_values(array_intersect(array_keys(PWD_TYPES), $person['pwd']));
+    }
+    unset($person);
+    return $out;
+}
+
 /** One line for staff, e.g. "PWD: Visual disability, Deaf or hard of hearing · Pregnant", or "None given". */
 function accessibility_summary(array $data): string
 {

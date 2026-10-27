@@ -7730,6 +7730,58 @@ button.emergency-banner-link { border: 0; box-shadow: none; cursor: pointer; }
 .bell-item-action.bell-keep { border-color: var(--line-strong); background: var(--surface); color: var(--text); }
 .bell-item-action.bell-end { border-color: var(--danger); background: var(--danger); color: #fff; align-items: center; }
 .bell-item-action.bell-end:hover { background: color-mix(in srgb, var(--danger) 86%, #000); color: #fff; }
+/* ---------- Occupancy: people by sex and assistance (People window, People mix, coloured dots) ---------- */
+.occ-dot { display: inline-block; width: 9px; height: 9px; flex: 0 0 9px; margin-right: 6px; border-radius: 50%; background: var(--c); vertical-align: 1px; }
+.occ-dot.is-ring { box-sizing: border-box; border: 2.5px solid var(--c); background: transparent; }
+.occ-legend i.is-ring { box-sizing: border-box; border: 2.5px solid var(--c); background: transparent; }
+.occ-who { flex: none; }
+/* On the map, under the Heat settings button (the toolbar's left side holds the Campus and Layers buttons). */
+.occ-map-card .geo-map-toolbar .occ-who { position: absolute; top: 90px; right: 0; box-shadow: 0 6px 18px rgba(20, 18, 24, .16); }
+.occ-who[hidden] { display: none; }
+.occ-who label span { font-size: 12.5px; }
+.occ-need { display: inline-flex; align-items: center; margin-left: 6px; padding: 0 7px; border-radius: 999px; background: color-mix(in srgb, var(--c) 14%, transparent); color: var(--c); font-size: 10.5px; font-style: normal; font-weight: 700; line-height: 1.75; vertical-align: 1px; white-space: nowrap; }
+body[data-theme="dark"] .occ-need { background: color-mix(in srgb, var(--c) 24%, transparent); color: color-mix(in srgb, var(--c) 55%, #fff); }
+.occ-building.is-grounds { border-style: dashed; border-left-style: solid; }
+/* The People window opens near the top right, so it doesn't cover the simulation window (bottom right). */
+.sim-window.occ-group { top: 96px; right: 24px; bottom: auto; width: min(400px, calc(100vw - 32px)); height: min(600px, calc(100vh - 130px)); }
+.occ-group-bar { background: var(--surface-soft); }
+.occ-group-icon { display: grid; width: 28px; height: 28px; flex: 0 0 28px; place-items: center; border-radius: 8px; background: var(--accent-soft); color: var(--accent); }
+.occ-group-icon svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.occ-group-titles { display: grid; flex: 1; min-width: 0; line-height: 1.25; }
+.occ-group-titles strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.occ-group-titles small { color: var(--muted); font-size: 11.5px; font-weight: 600; }
+.occ-group-body { gap: 12px; }
+.occ-group-summary { display: grid; gap: 8px; }
+.occ-chip-row { display: flex; flex-wrap: wrap; gap: 6px; }
+.occ-chip { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border: 1px solid color-mix(in srgb, var(--c) 35%, var(--line)); border-radius: 999px; background: color-mix(in srgb, var(--c) 8%, var(--surface)); font-size: 12.5px; font-weight: 600; }
+.occ-chip i { width: 9px; height: 9px; flex: 0 0 9px; border-radius: 50%; background: var(--c); }
+.occ-chip.is-ring i { box-sizing: border-box; border: 2.5px solid var(--c); background: transparent; }
+.occ-chip b { font-weight: 800; }
+.occ-chip small { color: var(--muted); font-size: 11px; font-weight: 600; }
+.occ-chip.is-total { border-width: 1.5px; }
+.occ-group-pwd { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.5; }
+.occ-group-pwd strong { color: var(--text); }
+.occ-group-filter { display: flex; flex-wrap: wrap; gap: 5px; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
+.occ-group-filter:empty { display: none; }
+.occ-filter-chip, button.occ-filter-chip { min-height: 28px; padding: 3px 10px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); box-shadow: none; color: var(--muted); font-size: 12px; font-weight: 600; }
+.occ-filter-chip:hover { color: var(--text); opacity: 1; }
+.occ-filter-chip[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+.occ-filter-chip b { margin-left: 3px; }
+.occ-group-list { display: grid; margin: 0; padding: 0; list-style: none; }
+.occ-group-person { display: flex; align-items: flex-start; gap: 10px; padding: 8px 2px; border-bottom: 1px solid var(--line); }
+.occ-group-person:last-child { border-bottom: 0; }
+.occ-group-person .occ-person-main strong { white-space: normal; }
+.occ-need-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 4px; }
+.occ-need-row .occ-need { margin-left: 0; }
+.occ-need-row small { color: var(--muted); font-size: 11.5px; }
+.occ-mix-rows { display: grid; gap: 6px; }
+.occ-mix-row { display: grid; grid-template-columns: minmax(0, 1fr) 120px 42px; align-items: center; gap: 10px; margin: 0; font-size: 13px; font-weight: 600; }
+.occ-mix-row > span { display: flex; flex-wrap: wrap; align-items: center; min-width: 0; }
+.occ-mix-row small { margin-left: 4px; color: var(--muted); font-size: 11px; font-weight: 500; }
+.occ-mix-row input[type="range"] { width: 100%; min-height: 0; padding: 0; accent-color: var(--warn); }
+.occ-mix-row b { font-size: 12.5px; text-align: right; }
+.occ-mix-legend { bottom: 56px; }
+
 /* ---------- Sex and accessibility / special assistance (sign-up, Profile; includes/accessibility.php) ---------- */
 .a11y-fields { display: grid; gap: 14px; margin-top: 4px; }
 .a11y-fields [hidden] { display: none !important; }
