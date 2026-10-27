@@ -708,6 +708,21 @@ try {
         CONSTRAINT fk_user_accessibility_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
     ) ENGINE=InnoDB');
 
+    // Usability survey (System Usability Scale, see includes/usability.php): one answer per person, latest kept.
+    $conn->query('CREATE TABLE IF NOT EXISTS usability_responses (
+        id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+        respondent_type VARCHAR(8) NOT NULL,
+        respondent_id INT UNSIGNED NOT NULL,
+        role VARCHAR(20) NOT NULL,
+        answers CHAR(10) NOT NULL,
+        score DECIMAL(5,2) NOT NULL,
+        comment VARCHAR(500) NULL,
+        created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP NULL,
+        UNIQUE KEY uniq_usability_respondent (respondent_type, respondent_id),
+        INDEX idx_usability_when (created_at)
+    ) ENGINE=InnoDB');
+
     // Departments and programs for the Department / Course dropdown (includes/programs.php). Filled with the
     // campus's current offerings only when the table is first created; administrators edit it after that.
     if (!$conn->query("SHOW TABLES LIKE 'campus_programs'")->num_rows) {

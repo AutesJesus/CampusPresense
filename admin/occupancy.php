@@ -320,7 +320,7 @@ $svg = static fn(string $paths): string => '<svg viewBox="0 0 24 24" aria-hidden
             <ul class="occ-people" data-occ-people></ul>
         </div>
         <div role="tabpanel" id="occ-panel-readers" aria-labelledby="occ-tab-readers" class="occ-panel" hidden>
-            <p class="occ-panel-note">Readers not assigned to a building count as campus gates. <?php echo $canSetup ? 'Assign readers to a building with <strong>Set up buildings</strong>.' : ''; ?></p>
+            <p class="occ-panel-note">Card readers and today's taps. Readers not assigned to a building count as campus gates.<?php echo $canSetup ? ' Assign one to a building with <strong>Set up buildings</strong> (B).' : ''; ?></p>
             <ul class="occ-readers" data-occ-readers></ul>
         </div>
     </aside>
@@ -687,7 +687,7 @@ $svg = static fn(string $paths): string => '<svg viewBox="0 0 24 24" aria-hidden
             && (!q || `${p.name} ${p.username} ${p.idNumber} ${p.department}`.toLowerCase().includes(q)));
         const list = $('[data-occ-people]');
         if (simulating) { list.innerHTML = '<li class="occ-empty"><strong>Roll call shows real people only</strong><span>Stop the simulation to see who is on campus.</span></li>'; return; }
-        if (!shown.length) { list.innerHTML = `<li class="occ-empty"><strong>${snapshot.people.length ? 'Nobody matches' : 'Nobody is on campus right now'}</strong></li>`; return; }
+        if (!shown.length) { list.innerHTML = `<li class="occ-empty"><strong>${snapshot.people.length ? 'Nobody matches' : 'Nobody is on campus right now'}</strong><span>${snapshot.people.length ? 'Try another name, place or role.' : 'People appear here when they tap in at a gate, with where they were last seen.'}</span></li>`; return; }
         list.innerHTML = shown.slice(0, 300).map((p) => {
             const initials = p.name.split(/\s+/).map((part) => part[0] || '').join('').slice(0, 2).toUpperCase();
             return `<li class="occ-person"><span class="occ-avatar is-${p.role.toLowerCase()}">${esc(initials)}</span>
@@ -698,9 +698,10 @@ $svg = static fn(string $paths): string => '<svg viewBox="0 0 24 24" aria-hidden
     function renderReaders() {
         const list = $('[data-occ-readers]');
         if (!readers.length) { list.innerHTML = '<li class="occ-empty"><strong>No scans yet</strong></li>'; return; }
-        list.innerHTML = readers.map((r) => `<li class="occ-reader"><span class="occ-reader-kind is-${r.kind}">${r.kind === 'gate' ? 'Gate' : 'Door'}</span>
-            <span class="occ-person-main"><strong>${esc(r.name)}</strong><small>${r.kind === 'gate' ? 'Campus entry and exit' : esc(r.buildingName)}</small></span>
-            <span class="occ-reader-counts"><b>${r.entriesToday}</b> in · <b>${r.exitsToday}</b> out<small>today</small></span></li>`).join('');
+        // Icon (gate or building door), name and what it counts, then today's entries and exits as two small figures.
+        list.innerHTML = readers.map((r) => `<li class="occ-reader"><span class="occ-reader-icon is-${r.kind}" title="${r.kind === 'gate' ? 'Campus gate' : 'Building door'}">${r.kind === 'gate' ? '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 21V8l8-5 8 5v13M9 21v-6h6v6"/></svg>' : '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 21V5a1 1 0 0 1 1-1h9a1 1 0 0 1 1 1v16M15 10h4a1 1 0 0 1 1 1v10M2.5 21h19"/></svg>'}</span>
+            <span class="occ-person-main" title="${esc(r.name)}"><strong>${esc(r.name)}</strong><small>${r.kind === 'gate' ? 'Campus gate' : 'Door of ' + esc(r.buildingName)}${r.lastScan ? ' · last tap ' + ago(r.lastScan) : ''}</small></span>
+            <span class="occ-reader-counts" aria-label="Today: ${r.entriesToday} in, ${r.exitsToday} out"><span><b>${r.entriesToday}</b><small>in</small></span><span><b>${r.exitsToday}</b><small>out</small></span></span></li>`).join('');
     }
     function renderChart() {
         const hours = snapshot.hourly;

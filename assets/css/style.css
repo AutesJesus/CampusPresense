@@ -8302,6 +8302,102 @@ body.mm-pro .geo-layout:fullscreen { padding: 0; background: var(--surface-soft)
 .osc-empty span { font-size: 12.5px; }
 @media (prefers-reduced-motion: reduce) { .osc-sync-button.is-busy svg, .osc-autosync[data-state="waiting"] svg { animation: none; } }
 
+/* Analytics: one section at a time (tabs), key findings, and the usability (SUS) tab. */
+.an-nav a[aria-current="page"] { border-color: var(--accent); background: var(--accent); color: #fff; }
+.an-section[hidden] { display: none; }
+@media print { .an-section[hidden] { display: block !important; } .an-nav, [data-an-copy] { display: none !important; } }
+.an-findings ul { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 8px; margin: 0 0 12px; padding: 0; list-style: none; }
+.an-findings li { display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface-soft); font-size: 13.5px; line-height: 1.45; }
+.an-finding-icon { display: grid; width: 30px; height: 30px; flex: none; place-items: center; border-radius: 9px; background: var(--accent-soft); color: var(--accent); }
+.an-finding-icon svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.an-findings { margin-bottom: 12px; }
+.an-sus-top { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 18px 28px; align-items: center; }
+.an-sus-score { display: grid; justify-items: start; gap: 2px; }
+.an-sus-score strong { font-size: 46px; line-height: 1; font-variant-numeric: tabular-nums; }
+.an-sus-score span { color: var(--muted); font-size: 12.5px; }
+.an-sus-score em, .an-sus-bandlist li { --band: var(--muted); }
+.an-sus-score em { margin-top: 6px; padding: 3px 10px; border-radius: 999px; background: color-mix(in srgb, var(--band) 16%, transparent); color: var(--band); font-size: 12.5px; font-style: normal; font-weight: 800; }
+.is-excellent { --band: #1f8a5b; } .is-good { --band: #4c9a2a; } .is-ok { --band: #c98500; } .is-poor { --band: #d4682a; } .is-awful { --band: #c62f3a; }
+.an-sus-facts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin: 0; }
+.an-sus-facts div { padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; }
+.an-sus-facts dt { color: var(--muted); font-size: 11.5px; font-weight: 700; }
+.an-sus-facts dd { margin: 2px 0 0; font-size: 18px; font-weight: 800; }
+.an-sus-scale { position: relative; grid-column: 1 / -1; padding: 0 0 18px; }
+.an-sus-bands { display: flex; height: 26px; overflow: hidden; border-radius: 8px; font-size: 11px; font-weight: 700; }
+.an-sus-bands i { display: grid; place-items: center; color: #fff; font-style: normal; }
+.an-sus-bands i:nth-child(1) { background: #c62f3a; } .an-sus-bands i:nth-child(2) { background: #d4682a; } .an-sus-bands i:nth-child(3) { background: #c98500; } .an-sus-bands i:nth-child(4) { background: #4c9a2a; } .an-sus-bands i:nth-child(5) { background: #1f8a5b; }
+.an-sus-scale b { position: absolute; top: -5px; width: 4px; height: 36px; margin-left: -2px; border-radius: 2px; background: var(--text); box-shadow: 0 0 0 2px var(--surface); }
+.an-sus-scale small { position: absolute; bottom: 0; transform: translateX(-50%); color: var(--muted); font-size: 11px; }
+.an-sus-bandlist { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; margin: 12px 0 0; padding: 0; list-style: none; }
+.an-sus-bandlist li { display: grid; justify-items: center; padding: 6px; border-radius: 9px; background: color-mix(in srgb, var(--band) 12%, transparent); color: var(--band); font-size: 11.5px; font-weight: 700; }
+.an-sus-bandlist b { color: var(--text); font-size: 16px; }
+.an-sus-items { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.an-sus-items li { display: grid; grid-template-columns: minmax(0, 1fr) 90px 40px; align-items: center; gap: 10px; font-size: 12.5px; }
+.an-sus-q b { margin-right: 6px; color: var(--muted); }
+.an-meter i.is-good { background: #1f8a5b; } .an-meter i.is-bad { background: #c62f3a; }
+@media (max-width: 860px) { .an-sus-top { grid-template-columns: minmax(0, 1fr); } .an-sus-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* The usability survey form (both portals): a statement per row and five choices, labelled once at the top. */
+.sus-card { display: grid; gap: 12px; }
+.sus-intro, .sus-saved { margin: 0; color: var(--muted); font-size: 13.5px; }
+.sus-saved { padding: 9px 12px; border-radius: 10px; background: color-mix(in srgb, var(--ok) 12%, transparent); color: var(--text); }
+.sus-form { display: grid; gap: 14px; }
+.sus-scale-head, .sus-row { display: grid; grid-template-columns: minmax(0, 1fr) repeat(5, 74px); align-items: center; gap: 6px; }
+.sus-scale-head { position: sticky; top: 64px; z-index: 2; padding: 8px 0; background: var(--surface); color: var(--muted); font-size: 11px; font-weight: 700; text-align: center; }
+.sus-list { display: grid; gap: 0; margin: 0; padding: 0; list-style: none; }
+.sus-item { border-top: 1px solid var(--line); }
+.sus-row { padding: 12px 0; }
+.sus-text { display: flex; align-items: flex-start; gap: 10px; margin: 0; font-size: 14px; line-height: 1.45; }
+.sus-text b { display: inline-grid; width: 24px; height: 24px; flex: none; place-items: center; border-radius: 50%; background: var(--surface-soft); color: var(--muted); font-size: 12px; }
+.sus-choices { display: contents; }
+.sus-choices label { position: relative; display: grid; margin: 0; cursor: pointer; place-items: center; }
+.sus-choices input { position: absolute; opacity: 0; pointer-events: none; }
+.sus-choices span { display: grid; width: 40px; height: 40px; place-items: center; border: 1px solid var(--line-strong); border-radius: 50%; background: var(--surface); font-weight: 800; transition: background-color .15s ease, border-color .15s ease, color .15s ease; }
+.sus-choices small { display: none; }
+.sus-choices label:hover span { border-color: var(--ok); }
+.sus-choices input:checked + span { border-color: var(--ok); background: var(--ok); color: #fff; }
+.sus-choices input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 2px; }
+.sus-comment { display: grid; gap: 6px; font-size: 13px; font-weight: 700; }
+.sus-comment small { color: var(--muted); font-weight: 500; }
+.sus-actions { display: flex; justify-content: flex-end; }
+@media (max-width: 760px) {
+    .sus-scale-head { display: none; }
+    .sus-row { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+    .sus-text { grid-column: 1 / -1; margin-bottom: 4px; }
+    .sus-choices span { width: auto; height: auto; min-height: 50px; padding: 4px; border-radius: 10px; }
+    .sus-choices small { display: block; color: inherit; font-size: 9.5px; font-weight: 600; line-height: 1.1; text-align: center; }
+}
+
+/* Occupancy list: readers with an icon and two small "in / out today" figures; roll call tools in one tidy block. */
+.occ-reader { gap: 12px; padding: 10px 6px; }
+.occ-reader-icon { display: grid; width: 34px; height: 34px; flex: none; place-items: center; border-radius: 10px; background: color-mix(in srgb, var(--info) 14%, transparent); color: var(--info); }
+.occ-reader-icon.is-building { background: var(--accent-soft); color: var(--accent); }
+.occ-reader-icon svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.occ-reader .occ-person-main { flex: 1; min-width: 0; }
+.occ-reader .occ-person-main small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.occ-reader-counts { display: flex; flex: none; gap: 6px; white-space: nowrap; }
+.occ-reader-counts > span { display: grid; min-width: 42px; justify-items: center; padding: 4px 6px; border-radius: 9px; background: var(--surface-soft); line-height: 1.15; }
+.occ-reader-counts b { font-size: 15px; font-variant-numeric: tabular-nums; }
+.occ-reader-counts small { color: var(--muted); font-size: 10.5px; font-weight: 600; }
+.occ-people-tools { gap: 8px; }
+.occ-filter-row { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.occ-filter-row select { width: 100%; }
+.occ-filter-row .ca-segment { display: flex; width: 100%; }
+.occ-filter-row .ca-segment label { flex: 1 1 0; }
+.occ-filter-row .ca-segment label > span { width: 100%; justify-content: center; }
+.occ-people .occ-empty, .occ-readers .occ-empty { display: grid; justify-items: center; gap: 4px; margin: 14px 4px; padding: 26px 14px; border: 1px dashed var(--line); border-radius: 12px; color: var(--muted); text-align: center; list-style: none; }
+.occ-people .occ-empty strong, .occ-readers .occ-empty strong { color: var(--text); font-size: 14px; }
+
+/* User home: a prompt to answer the usability survey (until answered). */
+.sus-prompt { display: flex; align-items: center; gap: 12px; margin: 0 0 14px; padding: 12px 14px; border: 1px solid color-mix(in srgb, var(--ok) 35%, var(--line)); background: color-mix(in srgb, var(--ok) 7%, var(--surface)); color: var(--text); text-decoration: none; }
+.sus-prompt:hover { text-decoration: none; border-color: var(--ok); }
+.sus-prompt > span:nth-child(2) { display: grid; flex: 1; min-width: 0; gap: 2px; }
+.sus-prompt strong { font-size: 14px; }
+.sus-prompt small { color: var(--muted); font-size: 12.5px; }
+.sus-prompt-icon { display: grid; width: 38px; height: 38px; flex: none; place-items: center; border-radius: 11px; background: var(--ok); color: #fff; }
+.sus-prompt-icon svg { width: 19px; height: 19px; fill: currentColor; }
+.sus-prompt-go { color: var(--muted); font-size: 24px; line-height: 1; }
+
 /* ---------- Anti-flash guard: keep at the very end of the file ---------- */
 :root { --cp-icon: auto; }
 body { opacity: 1; animation: none; }

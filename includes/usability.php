@@ -1,0 +1,144 @@
+<?php
+/**
+ * Usability survey: the System Usability Scale (SUS, Brooke 1996), ten statements answered from 1 (strongly disagree)
+ * to 5 (strongly agree), scored 0 to 100. Students and employees answer it in the user portal, staff in the admin
+ * portal. One answer per person (answering again replaces it), so the score reflects everyone's latest view.
+ * Analytics shows the average, a grade, groups (students, employees, staff) and each statement; never who answered what.
+ * The table is created in db.php.
+ */
+
+/** The ten SUS statements in the standard order (odd ones positive, even ones negative), in plain words. */
+const SUS_QUESTIONS = [
+    1 => 'I think that I would like to use Campus Presense often.',
+    2 => 'I found Campus Presense unnecessarily complex.',
+    3 => 'I thought Campus Presense was easy to use.',
+    4 => 'I think that I would need the support of a technical person to be able to use Campus Presense.',
+    5 => 'I found the various functions in Campus Presense were well integrated.',
+    6 => 'I thought there was too much inconsistency in Campus Presense.',
+    7 => 'I would imagine that most people would learn to use Campus Presense very quickly.',
+    8 => 'I found Campus Presense very awkward to use.',
+    9 => 'I felt very confident using Campus Presense.',
+    10 => 'I needed to learn a lot of things before I could get going with Campus Presense.',
+];
+const SUS_SCALE = [1 => 'Strongly disagree', 2 => 'Disagree', 3 => 'Neutral', 4 => 'Agree', 5 => 'Strongly agree'];
+const SUS_COMMENT_MAX = 500;
+/** Groups for the results: the answer's role is one of these keys (staff roles all count as Staff). */
+const SUS_GROUPS = ['student' => 'Students', 'employee' => 'Employees', 'staff' => 'Staff'];
+
+/** The 0–100 score: odd statements count (answer − 1), even ones (5 − answer); the sum times 2.5. */
+function sus_score(array $answers): float
+{
+    $sum = 0;
+    foreach (SUS_QUESTIONS as $number => $_) $sum += $number % 2 ? ((int) $answers[$number] - 1) : (5 - (int) $answers[$number]);
+    return $sum * 2.5;
+}
+
+/** An adjective for a score (Bangor, Kortum and Miller 2009); 68 is the usual average. */
+function sus_grade(float $score): string
+{
+    return match (true) {
+        $score >= 85 => 'Excellent',
+        $score >= 72 => 'Good',
+        $score >= 52 => 'OK',
+        $score >= 38 => 'Poor',
+        default => 'Awful',
+    };
+}
+
+/** The form's answers, checked: ['answers' => [1..10 => 1..5], 'comment' => text] or ['error' => message]. */
+function sus_parse(array $input): array
+{
+    $answers = [];
+    foreach (SUS_QUESTIONS as $number => $_) {
+        $value = (int) ($input['q'][$number] ?? 0);
+        if ($value < 1 || $value > 5) return ['error' => 'Answer all ten statements (pick one option on each line).'];
+        $answers[$number] = $value;
+    }
+    $comment = trim((string) ($input['comment'] ?? ''));
+    if (mb_strlen($comment) > SUS_COMMENT_MAX) return ['error' => 'Keep the comment under ' . SUS_COMMENT_MAX . ' characters.'];
+    return ['answers' => $answers, 'comment' => $comment];
+}
+
+/** Saves (or replaces) one person's answers. $type: 'user' or 'staff'; $role: their role now. */
+function sus_save(mysqli $conn, string $type, int $id, string $role, array $answers, string $comment): float
+{
+    $score = sus_score($answers);
+    $digits = implode('', array_map('intval', $answers));
+    $commentValue = $comment === '' ? null : $comment;
+    $stmt = $conn->prepare('INSERT INTO usability_responses (respondent_type, respondent_id, role, answers, score, comment) VALUES (?, ?, ?, ?, ?, ?)
+        ON DUPLICATE KEY UPDATE role = VALUES(role), answers = VALUES(answers), score = VALUES(score), comment = VALUES(comment), updated_at = NOW()');
+    $stmt->bind_param('sissds', $type, $id, $role, $digits, $score, $commentValue);
+    $stmt->execute();
+    $stmt->close();
+    return $score;
+}
+
+/** This person's saved answers, or null: ['answers' => [1..10 => n], 'comment', 'score', 'updated_at']. */
+function sus_load(mysqli $conn, string $type, int $id): ?array
+{
+    $stmt = $conn->prepare('SELECT answers, comment, score, COALESCE(updated_at, created_at) AS updated_at FROM usability_responses WHERE respondent_type = ? AND respondent_id = ?');
+    $stmt->bind_param('si', $type, $id);
+    $stmt->execute();
+    $row = $stmt->get_result()->fetch_assoc();
+    $stmt->close();
+    if (!$row) return null;
+    $answers = [];
+    foreach (str_split((string) $row['answers']) as $index => $digit) $answers[$index + 1] = (int) $digit;
+    return ['answers' => $answers, 'comment' => (string) ($row['comment'] ?? ''), 'score' => (float) $row['score'], 'updated_at' => $row['updated_at']];
+}
+
+/**
+ * Results for answers given (or last changed) in [$from, $to): responses, mean, median, standard deviation, share at
+ * or above 68, grade bands, each group (hidden below ANALYTICS_MIN_GROUP answers) and each statement's average answer.
+ */
+function sus_summary(mysqli $conn, string $from, string $to): array
+{
+    $stmt = $conn->prepare('SELECT role, answers, score FROM usability_responses WHERE COALESCE(updated_at, created_at) >= ? AND COALESCE(updated_at, created_at) < ?');
+    $stmt->bind_param('ss', $from, $to);
+    $stmt->execute();
+    $rows = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+    $stmt->close();
+    $scores = array_map(static fn($row) => (float) $row['score'], $rows);
+    $count = count($scores);
+    $mean = $count ? array_sum($scores) / $count : null;
+    $sd = $count > 1 ? sqrt(array_sum(array_map(static fn($score) => ($score - $mean) ** 2, $scores)) / ($count - 1)) : null;
+    $bands = array_fill_keys(['Excellent', 'Good', 'OK', 'Poor', 'Awful'], 0);
+    foreach ($scores as $score) $bands[sus_grade($score)]++;
+    $groups = [];
+    foreach ($rows as $row) {
+        $group = in_array($row['role'], ['student', 'employee'], true) ? $row['role'] : 'staff';
+        $groups[$group][] = (float) $row['score'];
+    }
+    $groupRows = [];
+    foreach (SUS_GROUPS as $key => $label) {
+        $groupScores = $groups[$key] ?? [];
+        if (!$groupScores) continue;
+        $groupRows[] = ['key' => $key, 'label' => $label, 'responses' => count($groupScores), 'small' => count($groupScores) < ANALYTICS_MIN_GROUP,
+            'mean' => array_sum($groupScores) / count($groupScores)];
+    }
+    $items = [];
+    foreach (SUS_QUESTIONS as $number => $text) {
+        $values = array_map(static fn($row) => (int) substr((string) $row['answers'], $number - 1, 1), $rows);
+        $items[] = ['number' => $number, 'text' => $text, 'positive' => (bool) ($number % 2), 'mean' => $values ? array_sum($values) / count($values) : null];
+    }
+    return ['responses' => $count, 'mean' => $mean, 'median' => analytics_percentile($scores, 50), 'sd' => $sd,
+        'aboveAverage' => count(array_filter($scores, static fn($score) => $score >= 68)), 'bands' => $bands, 'groups' => $groupRows, 'items' => $items];
+}
+
+/** The survey form (both portals): ten statements with five choices each, an optional comment and Save. */
+function sus_form(?array $saved, string $action): string
+{
+    $html = '<form class="sus-form" method="post" action="' . e($action) . '" data-native>'
+        . '<input type="hidden" name="_csrf" value="' . e(csrf_token()) . '"><input type="hidden" name="action" value="save_usability">'
+        . '<div class="sus-scale-head" aria-hidden="true"><span></span>' . implode('', array_map(static fn($label) => '<span>' . e($label) . '</span>', SUS_SCALE)) . '</div><ol class="sus-list">';
+    foreach (SUS_QUESTIONS as $number => $text) {
+        $html .= '<li class="sus-item"><div class="sus-row" role="radiogroup" aria-labelledby="sus-q' . $number . '"><p class="sus-text" id="sus-q' . $number . '"><b>' . $number . '</b>' . e($text) . '</p><div class="sus-choices">';
+        foreach (SUS_SCALE as $value => $label) {
+            $checked = ($saved['answers'][$number] ?? 0) === $value ? ' checked' : '';
+            $html .= '<label title="' . e($label) . '"><input type="radio" name="q[' . $number . ']" value="' . $value . '" required' . $checked . '><span><b>' . $value . '</b><small>' . e($label) . '</small></span></label>';
+        }
+        $html .= '</div></div></li>';
+    }
+    return $html . '</ol><label class="sus-comment">Anything else? <small>Optional</small><textarea name="comment" rows="3" maxlength="' . SUS_COMMENT_MAX . '" placeholder="What worked well, what was confusing, what you would change">'
+        . e($saved['comment'] ?? '') . '</textarea></label><div class="sus-actions"><button type="submit">' . ($saved ? 'Update my answers' : 'Send my answers') . '</button></div></form>';
+}

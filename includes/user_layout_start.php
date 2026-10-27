@@ -54,6 +54,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'GET' && empty($_SERVER['HTTP_X_RE
             <?php if (user_can('user.campus_map')): ?><a class="side-link <?php echo $activeNav === 'campus-map' ? 'is-active' : ''; ?>" href="campus_map.php"><svg class="nav-icon" aria-hidden="true"><use href="#icon-map"/></svg><span>Campus Map</span><span class="beta-badge">Beta</span></a><?php endif; ?>
             <?php if (user_can('user.hotlines')): ?><a class="side-link <?php echo $activeNav === 'hotlines' ? 'is-active' : ''; ?>" href="hotlines.php"><svg class="nav-icon" aria-hidden="true"><use href="#icon-phone"/></svg><span>Emergency Hotlines</span></a><?php endif; ?>
             <div class="side-nav-group-label">Account</div>
+            <a class="side-link <?php echo $activeNav === 'feedback' ? 'is-active' : ''; ?>" href="feedback.php"><svg class="nav-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1 6.2-5.5-2.9-5.5 2.9 1-6.2L3 9.6l6.2-.9Z"/></svg><span>Rate Campus Presense</span></a>
             <a class="side-link <?php echo $activeNav === 'profile' ? 'is-active' : ''; ?>" href="settings.php"><svg class="nav-icon" aria-hidden="true"><use href="#icon-users"/></svg><span>Profile</span></a>
         </nav>
         <div class="sidebar-footer">
