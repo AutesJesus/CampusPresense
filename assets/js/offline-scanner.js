@@ -17,6 +17,7 @@
     const masked = (rfid) => rfid.length <= 3 ? '•••' : rfid.slice(0, 3) + '•'.repeat(Math.min(7, rfid.length - 3));
     const clock = (ms) => new Date(ms).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', second: '2-digit' });
     const day = (ms) => new Date(ms).toDateString() === new Date().toDateString() ? clock(ms) : new Date(ms).toLocaleDateString([], { month: 'short', day: 'numeric' }) + ' · ' + clock(ms);
+    const ago = (ms) => { const seconds = Math.max(0, Math.round((Date.now() - ms) / 1000)); return seconds < 5 ? 'just now' : seconds < 60 ? `${seconds}s ago` : `${Math.round(seconds / 60)} min ago`; };
     const wait = (ms) => ms < 60000 ? `${Math.max(1, Math.round(ms / 1000))}s` : `${Math.round(ms / 60000)}m`;
     const esc = (text) => String(text ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
     const dotClass = (status) => status === 'synced' ? 'synced' : status === 'failed' ? 'failed' : 'pending';
@@ -53,9 +54,9 @@
     const statusText = (row) => {
         if (row.status === 'synced') return `Synced ${day(row.synced_at)}`;
         if (row.status === 'syncing') return 'Sending…';
-        if (row.status === 'pending') return navigator.onLine ? (queue.state.signedOut ? 'Waiting · sign in to sync' : 'Waiting to sync') : 'Waiting for internet';
+        if (row.status === 'pending') return navigator.onLine && queue.state.reachable !== false ? (queue.state.signedOut ? 'Waiting · sign in to sync' : 'Sending soon') : 'Waiting for internet';
         if (row.next_try >= NEVER) return `Not accepted: ${row.message}`;
-        return `${row.message || 'Failed'} · trying again in ${wait(row.next_try - Date.now())}`;
+        return `${row.message || 'Failed'} · ${row.next_try <= Date.now() ? 'trying again now' : `trying again in ${wait(row.next_try - Date.now())}`}`;
     };
 
     let rendering = false;
@@ -89,10 +90,23 @@
                 detail.textContent = detail.textContent.replace(/saved on this device$|synced$/, last.status === 'synced' ? 'synced' : 'saved on this device');
             }
 
-            const online = navigator.onLine;
+            // Online means the server answered, not only that the browser has a network.
+            const online = navigator.onLine && queue.state.reachable !== false;
             const net = $('[data-osc-net]');
             net.dataset.state = !online ? 'offline' : queue.state.signedOut ? 'signedout' : queue.state.syncing ? 'syncing' : 'online';
             net.querySelector('span').textContent = !online ? 'Offline' : queue.state.signedOut ? 'Signed out' : queue.state.syncing ? 'Syncing…' : 'Online';
+            const syncButton = $('[data-osc-sync]');
+            syncButton.disabled = queue.state.syncing;
+            syncButton.classList.toggle('is-busy', queue.state.syncing);
+            const waiting = counts.pending + counts.failed;
+            const lastSync = queue.state.lastSyncAt ? `Last checked with the server ${ago(queue.state.lastSyncAt)}.` : '';
+            const autosync = $('[data-osc-autosync]');
+            autosync.dataset.state = !online ? 'offline' : waiting ? 'waiting' : 'ok';
+            $('[data-osc-autosync-text]').textContent = !online
+                ? `No internet. ${waiting ? `${waiting} tap${waiting === 1 ? ' is' : 's are'} saved here and will` : 'New taps are saved here and'} sync automatically when it's back.`
+                : queue.state.signedOut ? 'Signed out: taps are safe here and sync after you sign in again.'
+                : waiting ? `Sending ${waiting} tap${waiting === 1 ? '' : 's'} automatically… ${lastSync}`
+                : `Everything is synced. Auto-sync is on. ${lastSync}`;
             $('[data-osc-signin]').hidden = !queue.state.signedOut;
             $('[data-osc-roster]').textContent = roster.at
                 ? `Card list: ${roster.count} cards, updated ${day(roster.at)}. Names show even without internet.`
@@ -140,7 +154,7 @@
             ready = true;
             await render();
             queue.startAutoSync();
-            setInterval(render, 5000); // keeps "trying again in …" current
+            setInterval(render, 5000); // keeps "trying again in …" and "last checked" current
         } catch (error) {
             console.error(error);
             showResult('error', "The offline scanner couldn't start", 'Reload the page. If it keeps happening, use the regular RFID Scanner.');

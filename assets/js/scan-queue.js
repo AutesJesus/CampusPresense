@@ -3,7 +3,8 @@
 // tab: each change opens the saved file, changes it and saves it again while holding a lock, so two tabs
 // never overwrite each other. Tabs tell each other about changes over a BroadcastChannel.
 // A tap's status: pending (yellow) → syncing → synced (green), or failed (red, retried automatically after
-// 15 s, 30 s … up to 10 min; taps the server can never accept wait for a manual retry).
+// 15 s, 30 s … up to 2 min; taps the server can never accept wait for a manual retry). Taps that failed only
+// because there was no connection go again as soon as the server answers, without waiting for their timer.
 (() => {
     if (window.CampusScanQueue) return;
     const here = document.currentScript ? document.currentScript.src : location.href;
@@ -20,7 +21,9 @@
 
     const listeners = new Set();
     const channel = 'BroadcastChannel' in window ? new BroadcastChannel('campus-scan-queue') : null;
-    const state = { signedOut: false, syncing: false, lastError: '' };
+    // reachable: did the server answer the last request (navigator.onLine can be wrong both ways); lastSyncAt: when.
+    const state = { signedOut: false, syncing: false, lastError: '', reachable: navigator.onLine, lastSyncAt: 0 };
+    const CONNECTION_FAILURES = ["Couldn't reach the server", 'No connection'];
     let csrf = '';
     let sqlPromise = null;
 
@@ -110,7 +113,7 @@
         const bytes = new TextEncoder().encode('campus-presense-card:' + rfid.trim().toUpperCase());
         return [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))].map((b) => b.toString(16).padStart(2, '0')).join('');
     };
-    const backoff = (attempts) => Math.min(10 * 60000, 15000 * 2 ** Math.max(0, attempts - 1));
+    const backoff = (attempts) => Math.min(2 * 60000, 15000 * 2 ** Math.max(0, attempts - 1));
     const newId = () => (crypto.randomUUID ? crypto.randomUUID() : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
         const r = crypto.getRandomValues(new Uint8Array(1))[0] % 16;
         return (c === 'x' ? r : (r & 3) | 8).toString(16);
@@ -185,7 +188,14 @@
         },
 
         async refreshState() {
-            const response = await fetch(`${SYNC_URL}?state=1`, { credentials: 'same-origin', cache: 'no-store' });
+            let response;
+            try {
+                response = await fetch(`${SYNC_URL}?state=1`, { credentials: 'same-origin', cache: 'no-store', signal: AbortSignal.timeout?.(8000) });
+            } catch (error) {
+                state.reachable = false;
+                throw error;
+            }
+            state.reachable = true;
             const data = await response.json().catch(() => null);
             if (response.status === 401 || data?.signedOut) { state.signedOut = true; return false; }
             if (!response.ok || !data?.ok) throw new Error(data?.message || `Server answered ${response.status}`);
@@ -214,16 +224,18 @@
             } catch (_) { /* try again later */ }
         },
 
-        /** Sends waiting taps. manual: also retry failed taps now. Only one tab syncs at a time. */
-        sync({ manual = false } = {}) {
-            if (!navigator.onLine) { changed({ type: 'state' }); return Promise.resolve(); }
+        /** Sends waiting taps. manual: also retry failed taps now. force: try even if the browser says it is offline. Only one tab syncs at a time. */
+        sync({ manual = false, force = false } = {}) {
+            if (!navigator.onLine && !force) { changed({ type: 'state' }); return Promise.resolve(); }
             const run = async (lock) => {
                 if (navigator.locks && !lock) return; // another tab is syncing
                 state.syncing = true;
                 changed({ type: 'state' });
                 try {
                     if (manual) await withDb(true, (db) => db.run("UPDATE scans SET next_try = 0 WHERE status = 'failed' AND next_try < ?", [NEVER]));
-                    if (!csrf || state.signedOut || manual) { if (!(await api.refreshState())) return; }
+                    if (!csrf || state.signedOut || manual || !state.reachable) { if (!(await api.refreshState())) return; }
+                    // The server answers again: taps that failed only for lack of a connection go now, not after their timer.
+                    await withDb(true, (db) => db.run(`UPDATE scans SET next_try = 0 WHERE status = 'failed' AND next_try < ? AND message IN (${CONNECTION_FAILURES.map(() => '?').join(',')})`, [NEVER, ...CONNECTION_FAILURES]));
                     api.refreshRoster();
                     for (let round = 0; round < 20; round++) {
                         const due = await withDb(true, (db) => {
@@ -241,9 +253,11 @@
                             const body = new URLSearchParams({ _csrf: csrf, device: navigator.userAgentData?.platform || navigator.platform || '', scans: JSON.stringify(due.map(({ id, rfid, mode, reader, at, save_ms }) => ({ id, rfid, mode, reader, at, saveMs: save_ms }))) });
                             response = await fetch(SYNC_URL, { method: 'POST', body, credentials: 'same-origin', cache: 'no-store' });
                         } catch (error) {
-                            await failAll(navigator.onLine ? "Couldn't reach the server" : 'No connection');
+                            state.reachable = false;
+                            await failAll(navigator.onLine ? CONNECTION_FAILURES[0] : CONNECTION_FAILURES[1]);
                             break;
                         }
+                        state.reachable = true;
                         if (response.status === 419) { await putBack(); if (!(await api.refreshState())) break; continue; }
                         const data = await response.json().catch(() => null);
                         if (response.status === 401 || data?.signedOut) { state.signedOut = true; await putBack(); break; }
@@ -259,8 +273,10 @@
                             }
                             for (const r of due) if (!answered.has(r.id)) db.run("UPDATE scans SET status = 'failed', attempts = attempts + 1, next_try = ?, message = ? WHERE id = ?", [Date.now() + backoff(r.attempts + 1), 'No answer for this tap', r.id]);
                         });
+                        state.lastSyncAt = Date.now();
                         changed({ type: 'synced' });
                     }
+                    if (state.reachable && !state.signedOut) state.lastSyncAt = Date.now(); // checked with the server: nothing left to send
                 } catch (error) {
                     state.lastError = error.message;
                 } finally {
@@ -275,13 +291,19 @@
             return navigator.locks ? navigator.locks.request('campus-scan-sync', { ifAvailable: true }, run) : run(true);
         },
 
-        /** Keeps syncing in the background (every 10 s and when the connection comes back). Safe to call more than once. */
+        /**
+         * Keeps syncing in the background: every 10 s, when the connection comes back, and when the page is shown again.
+         * While the browser says it is offline, it still checks every 30 s (that report can be wrong), so taps go out as
+         * soon as there really is internet. Safe to call more than once.
+         */
         startAutoSync() {
             if (api.autoStarted) return;
             api.autoStarted = true;
-            window.addEventListener('online', () => { changed({ type: 'state' }); api.sync(); });
-            window.addEventListener('offline', () => changed({ type: 'state' }));
-            setInterval(() => api.sync(), 10000);
+            window.addEventListener('online', () => { changed({ type: 'state' }); api.sync({ force: true }); });
+            window.addEventListener('offline', () => { state.reachable = false; changed({ type: 'state' }); });
+            document.addEventListener('visibilitychange', () => { if (!document.hidden) api.sync({ force: true }); });
+            let tick = 0;
+            setInterval(() => { tick++; if (navigator.onLine || tick % 3 === 0) api.sync({ force: true }); }, 10000);
             if (navigator.storage?.persist) navigator.storage.persist().catch(() => {});
             api.sync().then(() => api.refreshRoster());
         },

@@ -8273,6 +8273,35 @@ body.mm-pro .geo-layout:fullscreen { padding: 0; background: var(--surface-soft)
 .an-table tr.is-sub td:first-child { padding-left: 22px; color: var(--muted); }
 .an-muted { color: var(--muted); font-size: 12.5px; }
 
+/* Offline scanner: labelled counts, a sync status line, and a clearer scan card. */
+.osc-pill-sync { gap: 12px; }
+.osc-count { display: inline-flex; align-items: center; gap: 5px; color: var(--muted); font-size: 12px; font-weight: 600; }
+.osc-count::before { width: 8px; height: 8px; border-radius: 50%; background: var(--pending); content: ""; }
+.osc-count.is-synced::before { background: var(--synced); } .osc-count.is-failed::before { background: var(--failed); }
+.osc-count b { color: var(--text); font-variant-numeric: tabular-nums; }
+.osc-pill-sync b::before { content: none; }
+.osc-sync-button { display: inline-flex; align-items: center; gap: 6px; }
+.osc-sync-button svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.osc-sync-button.is-busy svg { animation: osc-spin .9s linear infinite; }
+@keyframes osc-spin { to { transform: rotate(360deg); } }
+.osc-autosync { display: flex; align-items: center; gap: 10px; margin: 0; padding: 10px 14px; border: 1px solid color-mix(in srgb, var(--synced) 35%, var(--line)); border-radius: 12px; background: color-mix(in srgb, var(--synced) 8%, var(--surface)); font-size: 13px; }
+.osc-autosync svg { width: 18px; height: 18px; flex: none; fill: none; stroke: var(--synced); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.osc-autosync[data-state="waiting"] { border-color: color-mix(in srgb, var(--pending) 45%, var(--line)); background: color-mix(in srgb, var(--pending) 9%, var(--surface)); }
+.osc-autosync[data-state="waiting"] svg { stroke: var(--pending); animation: osc-spin 1.4s linear infinite; }
+.osc-autosync[data-state="offline"] { border-color: color-mix(in srgb, var(--failed) 40%, var(--line)); background: color-mix(in srgb, var(--failed) 8%, var(--surface)); }
+.osc-autosync[data-state="offline"] svg { stroke: var(--failed); }
+.osc-form label { display: flex; align-items: center; gap: 10px; font-size: 16px; }
+.osc-scan-icon { display: grid; width: 34px; height: 34px; place-items: center; border-radius: 10px; background: var(--accent-soft); color: var(--accent); }
+.osc-scan-icon svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.osc-form input { border-radius: 12px; }
+.osc-form button { border-radius: 12px; font-size: 15px; }
+.osc-empty { display: grid; justify-items: center; gap: 4px; padding: 28px 16px; border: 1px dashed var(--line); border-radius: 12px; color: var(--muted); text-align: center; }
+.osc-empty[hidden] { display: none; }
+.osc-empty svg { width: 30px; height: 30px; margin-bottom: 4px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; opacity: .7; }
+.osc-empty strong { color: var(--text); font-size: 14px; }
+.osc-empty span { font-size: 12.5px; }
+@media (prefers-reduced-motion: reduce) { .osc-sync-button.is-busy svg, .osc-autosync[data-state="waiting"] svg { animation: none; } }
+
 /* ---------- Anti-flash guard: keep at the very end of the file ---------- */
 :root { --cp-icon: auto; }
 body { opacity: 1; animation: none; }
