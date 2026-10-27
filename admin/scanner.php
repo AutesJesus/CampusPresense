@@ -5,7 +5,7 @@ require_permission('scanner.use');
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $scanStartedAt = hrtime(true);
-    $scanReturnTo = ($_POST['return_to'] ?? '') === 'scan_history.php' ? 'scan_history.php' : 'scanner.php';
+    $scanReturnTo = ($_POST['return_to'] ?? '') === 'scan_history.php' && !staff_scanner_only() ? 'scan_history.php' : 'scanner.php';
     $rfidNumber = trim($_POST['rfid_number'] ?? '');
     $directionMode = $_POST['direction_mode'] ?? 'auto';
     $direction = $_POST['direction'] ?? 'entry';
@@ -73,7 +73,9 @@ if (!in_array($selectedDirectionMode, ['auto', 'manual'], true)) $selectedDirect
 if (!in_array($selectedDirection, ['entry', 'exit'], true)) $selectedDirection = 'entry';
 $isAutoMode = $selectedDirectionMode === 'auto';
 $isExitMode = !$isAutoMode && $selectedDirection === 'exit';
-$recentScans = $conn->query("SELECT s.rfid_number, s.client_uuid, s.result, s.direction, s.scanned_at, s.reader_location, s.processing_duration_ms,
+// Scanner accounts (gate stations, IoT devices) see the station and the card just tapped: no recent scans, no totals.
+$scannerOnly = staff_scanner_only();
+$recentScans = $scannerOnly ? null : $conn->query("SELECT s.rfid_number, s.client_uuid, s.result, s.direction, s.scanned_at, s.reader_location, s.processing_duration_ms,
     COALESCE(u.first_name, (SELECT mu.first_name FROM security_reports mr JOIN users mu ON mu.id = mr.user_id WHERE mr.rfid_number = s.rfid_number AND mr.report_type = 'lost_id' ORDER BY mr.id DESC LIMIT 1)) AS first_name,
     COALESCE(u.last_name, (SELECT mu.last_name FROM security_reports mr JOIN users mu ON mu.id = mr.user_id WHERE mr.rfid_number = s.rfid_number AND mr.report_type = 'lost_id' ORDER BY mr.id DESC LIMIT 1)) AS last_name,
     COALESCE(u.department_course, (SELECT mu.department_course FROM security_reports mr JOIN users mu ON mu.id = mr.user_id WHERE mr.rfid_number = s.rfid_number AND mr.report_type = 'lost_id' ORDER BY mr.id DESC LIMIT 1)) AS department_course,
@@ -83,13 +85,13 @@ $recentScans = $conn->query("SELECT s.rfid_number, s.client_uuid, s.result, s.di
     WHERE s.source = 'card'
     ORDER BY s.scanned_at DESC, s.id DESC LIMIT 6");
 require_once __DIR__ . '/../includes/campus_alerts.php';
-$todayStats = $conn->query("SELECT
+$todayStats = $scannerOnly ? null : $conn->query("SELECT
     COALESCE(SUM(result = 'recognized' AND direction = 'entry'), 0) AS entries,
     COALESCE(SUM(result = 'recognized' AND direction = 'exit'), 0) AS exits,
     COALESCE(SUM(result = 'flagged'), 0) AS flagged,
     COALESCE(SUM(result = 'unrecognized'), 0) AS unknown
     FROM rfid_scans WHERE source = 'card' AND scanned_at >= CURDATE()")->fetch_assoc();
-$onCampusNow = (int) $conn->query('SELECT COUNT(*) AS total FROM users u WHERE u.deleted_at IS NULL AND ' . alert_on_campus_sql())->fetch_assoc()['total'];
+$onCampusNow = $scannerOnly ? 0 : (int) $conn->query('SELECT COUNT(*) AS total FROM users u WHERE u.deleted_at IS NULL AND ' . alert_on_campus_sql())->fetch_assoc()['total'];
 $activeNav = 'scanner';
 $pageTitle = 'RFID Scanner | Campus Presense';
 $pageHeading = 'RFID Scanner';
@@ -103,7 +105,7 @@ $currentMode = $isAutoMode ? 'auto' : ($isExitMode ? 'exit' : 'entry');
 ?>
 <div class="dashboard-head">
     <div><h2>RFID Scanner</h2><p class="page-subtitle">Scan a campus ID — the result shows here instantly</p></div>
-    <div class="dashboard-head-actions"><button type="button" class="scan-sync-chip" data-scan-queue-status data-scan-queue-sync data-state="synced" title="Scans saved on this device"><span class="sync-dot" aria-hidden="true"></span><span data-scan-queue-text>All scans synced</span></button><a class="btn btn-outline" href="offline_scanner.php" title="Keeps recording taps without internet and syncs them later"><svg class="nav-icon" aria-hidden="true"><use href="#icon-scan"/></svg>Offline scanner</a><a class="btn btn-outline" href="scan_history.php"><svg class="nav-icon" aria-hidden="true"><use href="#icon-history"/></svg>Scan history</a></div>
+    <div class="dashboard-head-actions"><button type="button" class="scan-sync-chip" data-scan-queue-status data-scan-queue-sync data-state="synced" title="Scans saved on this device"><span class="sync-dot" aria-hidden="true"></span><span data-scan-queue-text>All scans synced</span></button><a class="btn btn-outline" href="offline_scanner.php" title="Keeps recording taps without internet and syncs them later"><svg class="nav-icon" aria-hidden="true"><use href="#icon-scan"/></svg>Offline scanner</a><?php if (!$scannerOnly): ?><a class="btn btn-outline" href="scan_history.php"><svg class="nav-icon" aria-hidden="true"><use href="#icon-history"/></svg>Scan history</a><?php endif; ?></div>
 </div>
 
 <div class="scanner-layout">
@@ -209,6 +211,7 @@ $currentMode = $isAutoMode ? 'auto' : ($isExitMode ? 'exit' : 'entry');
     </section>
 </div>
 
+<?php if (!$scannerOnly): ?>
 <div class="scan-today">
     <div class="scan-today-item tone-ok"><span>Entries today</span><strong><?php echo number_format((int) $todayStats['entries']); ?></strong></div>
     <div class="scan-today-item tone-info"><span>Exits today</span><strong><?php echo number_format((int) $todayStats['exits']); ?></strong></div>
@@ -235,6 +238,7 @@ $currentMode = $isAutoMode ? 'auto' : ($isExitMode ? 'exit' : 'entry');
         </ul>
     <?php endif; ?>
 </section>
+<?php endif; ?>
 <script>
     (() => {
         const serialAvailable = 'serial' in navigator;

@@ -13,11 +13,13 @@ $layoutAdmin = $themeQuery->get_result()->fetch_assoc() ?: ['username' => curren
 $uiTheme = $layoutAdmin['ui_theme'] ?? 'light';
 $themeQuery->close();
 // Only counts load with every page (for the bell badge and sidebar); the list loads when the bell is opened.
-$notificationCounts = admin_notification_counts($conn, (int) current_admin()['id']);
+// Scanner accounts get no bell or search (they would show flagged scans, reports and people).
+$layoutScannerOnly = staff_scanner_only();
+$notificationCounts = $layoutScannerOnly ? ['roles' => 0, 'scans' => 0, 'reports' => 0, 'total' => 0] : admin_notification_counts($conn, (int) current_admin()['id']);
 $pendingRoleCount = $notificationCounts['roles'];
 $flaggedScanCount = $notificationCounts['scans'];
 $userReportCount = $notificationCounts['reports'];
-$ticketWaitingCount = ticket_waiting_count($conn);
+$ticketWaitingCount = $layoutScannerOnly ? 0 : ticket_waiting_count($conn);
 $notificationTotal = $notificationCounts['total'];
 ?>
 <!DOCTYPE html>
@@ -35,7 +37,7 @@ $notificationTotal = $notificationCounts['total'];
 <body class="page-enter" data-theme="<?php echo $uiTheme === 'dark' ? 'dark' : 'light'; ?>" data-offline-message="You're offline. You can still look around, but most features need internet. Gate scans are saved on this device and sync later.">
 <div class="app-shell">
     <aside class="sidebar" id="site-sidebar" aria-label="Admin navigation">
-        <a class="brand sidebar-brand" href="dashboard.php">
+        <a class="brand sidebar-brand" href="<?php echo $layoutScannerOnly ? 'scanner.php' : 'dashboard.php'; ?>">
             <div class="brand-mark"><?php echo brand_logo(); ?></div>
             <div>
                 <strong>Campus Presense</strong>
@@ -50,7 +52,7 @@ $notificationTotal = $notificationCounts['total'];
             <?php if (admin_can('scans.view')): ?><a class="side-link <?php echo $activeNav === 'scan-history' ? 'is-active' : ''; ?>" href="scan_history.php"><svg class="nav-icon" aria-hidden="true"><use href="#icon-history"/></svg><span>Scan History</span></a><?php endif; ?>
             <?php if (admin_can_any(['map.manage', 'emergency.control', 'occupancy.view', 'alerts.send', 'hotlines.manage'])): ?><div class="side-nav-group-label">Safety &amp; emergency</div><?php endif; ?>
             <?php if (admin_can_any(['map.manage', 'emergency.control'])): ?><a class="side-link <?php echo $activeNav === 'map-manager' ? 'is-active' : ''; ?>" href="map_manager.php"><svg class="nav-icon" aria-hidden="true"><use href="#icon-map"/></svg><span>Map Manager</span><span class="beta-badge">Beta</span></a><?php endif; ?>
-            <?php if (admin_can('occupancy.view')): ?><a class="side-link <?php echo $activeNav === 'occupancy' ? 'is-active' : ''; ?>" href="occupancy.php"><svg class="nav-icon" aria-hidden="true"><use href="#icon-building"/></svg><span>Occupancy</span></a><?php endif; ?>
+            <?php if (admin_can('occupancy.view')): ?><a class="side-link <?php echo $activeNav === 'occupancy' ? 'is-active' : ''; ?>" href="occupancy.php"><svg class="nav-icon" aria-hidden="true"><use href="#icon-building"/></svg><span>Occupancy</span><span class="beta-badge">Beta</span></a><?php endif; ?>
             <?php if (admin_can('alerts.send')): ?><a class="side-link <?php echo $activeNav === 'announcements' ? 'is-active' : ''; ?>" href="announcements.php"><svg class="nav-icon" aria-hidden="true"><use href="#icon-megaphone"/></svg><span>Campus Alerts</span></a><?php endif; ?>
             <?php if (admin_can('hotlines.manage')): ?><a class="side-link <?php echo $activeNav === 'hotlines' ? 'is-active' : ''; ?>" href="hotlines.php"><svg class="nav-icon" aria-hidden="true"><use href="#icon-phone"/></svg><span>Emergency Hotlines</span></a><?php endif; ?>
             <?php if (ticket_teams_for_staff()): ?><a class="side-link <?php echo $activeNav === 'tickets' ? 'is-active' : ''; ?>" href="tickets.php"><svg class="nav-icon" aria-hidden="true"><use href="#icon-ticket"/></svg><span>Tickets</span><?php if ($ticketWaitingCount > 0): ?><span class="nav-count"><?php echo $ticketWaitingCount > 99 ? '99+' : $ticketWaitingCount; ?></span><?php endif; ?></a><?php endif; ?>
@@ -82,9 +84,9 @@ $notificationTotal = $notificationCounts['total'];
         <header class="app-top">
             <button class="sidebar-toggle" type="button" aria-controls="site-sidebar" aria-expanded="true" aria-label="Hide navigation" title="Hide navigation"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
             <h1><?php echo e($pageHeading); ?></h1>
-            <form class="topbar-search" method="get" action="security.php" role="search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 5 5"/></svg><input type="search" name="q" aria-label="Search users, logs, or RFID tags" placeholder="Search users, logs, RFID tags…"></form>
+            <?php if (!$layoutScannerOnly): ?><form class="topbar-search" method="get" action="security.php" role="search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 5 5"/></svg><input type="search" name="q" aria-label="Search users, logs, or RFID tags" placeholder="Search users, logs, RFID tags…"></form><?php endif; ?>
             <span class="topbar-date"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/></svg><?php echo e(date('D, M j, Y')); ?></span>
-            <?php echo render_bell('admin', $notificationTotal); ?>
+            <?php if (!$layoutScannerOnly) echo render_bell('admin', $notificationTotal); ?>
         </header>
         <main class="app-content">
 <?php $layoutEmergency = safety_emergency($conn); if ($layoutEmergency['active'] && $activeNav !== 'map-manager'): ?>
@@ -94,6 +96,6 @@ $notificationTotal = $notificationCounts['total'];
                 <div><strong>Emergency mode is on<?php echo $onFor ? ' · ' . e(emergency_duration_text($onFor)) : ''; ?></strong><p><?php echo $onFor >= EMERGENCY_REMINDER_MINUTES && admin_can('emergency.control')
                     ? 'Still needed? It stays on until someone ends it. End it when it is over so everyone gets the all-clear.'
                     : 'Users see the emergency banner and safety map. It stays on until someone ends it.'; ?></p></div>
-                <a class="emergency-banner-link" href="map_manager.php?tab=safety"><?php echo admin_can('emergency.control') ? 'Keep or end' : 'Manage'; ?></a>
+                <?php if (!$layoutScannerOnly): ?><a class="emergency-banner-link" href="map_manager.php?tab=safety"><?php echo admin_can('emergency.control') ? 'Keep or end' : 'Manage'; ?></a><?php endif; ?>
             </div>
 <?php endif; ?>
