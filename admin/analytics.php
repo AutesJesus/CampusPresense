@@ -152,6 +152,8 @@ if ($report['offline']['scans']) $findings[] = ['cloud', $num($report['offline']
 if ($report['usability']['responses']) $findings[] = ['star', 'Usability (SUS): ' . number_format($report['usability']['mean'], 1) . ' out of 100, "' . sus_grade($report['usability']['mean']) . '", from ' . $num($report['usability']['responses']) . ' response' . ($report['usability']['responses'] === 1 ? '' : 's') . '.'];
 $adoptionShare = $adoption['registered'] ? analytics_percent($adoption['active'], $adoption['registered']) : null;
 if ($adoptionShare !== null) $findings[] = ['user', $adoptionShare . ' of the ' . $num($adoption['registered']) . ' accounts were active in this period.'];
+$findingLabels = ['people' => 'Attendance', 'check' => 'Accuracy and speed', 'clock' => 'Visits', 'calendar' => 'Peak time', 'bell' => 'Alerts',
+    'cloud' => 'Offline scanning', 'star' => 'Usability', 'user' => 'Adoption'];
 $findingIcons = [
     'people' => '<path d="M16 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2m6-10a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm12 10v-2a4 4 0 0 0-3-3.9m-1-12a4 4 0 0 1 0 7.8"/>',
     'check' => '<path d="m5 12.5 4.5 4.5L19 7.5"/>', 'clock' => '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
@@ -202,12 +204,16 @@ require __DIR__ . '/../includes/admin_layout_start.php';
 <section class="an-section" id="an-overview" aria-labelledby="an-overview-title">
     <h3 class="an-section-title" id="an-overview-title">Overview</h3>
     <article class="card an-card an-findings">
-        <header class="an-card-head"><h3>Key findings</h3><p>This period in plain sentences, ready to quote. Details are in the other tabs.</p></header>
+        <header class="an-findings-head">
+            <div class="an-card-head"><h3>Key findings</h3><p><?php echo e($range['label']); ?> · in plain sentences, ready to quote. Details are in the other tabs.</p></div>
+            <?php if ($findings): ?><button type="button" class="btn-outline btn-sm" data-an-copy><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h8"/></svg><span>Copy findings</span></button><?php endif; ?>
+        </header>
         <?php if (!$findings): ?><p class="an-empty">Nothing recorded in this period yet.</p><?php else: ?>
-        <ul>
-            <?php foreach ($findings as [$iconKey, $sentence]): ?><li><span class="an-finding-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><?php echo $findingIcons[$iconKey]; ?></svg></span><span><?php echo e($sentence); ?></span></li><?php endforeach; ?>
-        </ul>
-        <button type="button" class="btn-outline btn-sm" data-an-copy>Copy findings</button>
+        <ol class="an-findings-list">
+            <?php foreach ($findings as [$iconKey, $sentence]): ?>
+            <li><span class="an-finding-label"><span class="an-finding-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><?php echo $findingIcons[$iconKey]; ?></svg></span><span data-finding-label><?php echo e($findingLabels[$iconKey]); ?></span></span><p data-finding-text><?php echo e($sentence); ?></p></li>
+            <?php endforeach; ?>
+        </ol>
         <?php endif; ?>
     </article>
     <div class="an-kpis">
@@ -520,8 +526,9 @@ require __DIR__ . '/../includes/admin_layout_start.php';
             if (tab) { event.preventDefault(); window.campusAnalyticsShow(tab.dataset.anTab, true); }
             const copy = event.target.closest('[data-an-copy]');
             if (copy) {
-                const text = [...document.querySelectorAll('.an-findings li')].map((item) => '• ' + item.textContent.trim()).join('\n');
-                navigator.clipboard?.writeText(text).then(() => { copy.textContent = 'Copied'; setTimeout(() => { copy.textContent = 'Copy findings'; }, 1500); });
+                const text = [...document.querySelectorAll('.an-findings-list li')].map((item, index) => `${index + 1}. ${item.querySelector('[data-finding-label]').textContent}: ${item.querySelector('[data-finding-text]').textContent}`).join('\n');
+                const label = copy.querySelector('span');
+                navigator.clipboard?.writeText(text).then(() => { label.textContent = 'Copied'; setTimeout(() => { label.textContent = 'Copy findings'; }, 1500); });
             }
         });
         // Tabs: one section at a time, kept in the address (#an-people) so a link or refresh opens the same tab.
