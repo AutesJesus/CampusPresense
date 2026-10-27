@@ -31,6 +31,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $rfidNumber = trim($_POST['rfid_number'] ?? '');
     $idNumber = id_number_normalize((string) ($_POST['id_number'] ?? ''));
     $acceptedTerms = ($_POST['accept_terms'] ?? '') === '1';
+    $accessibility = accessibility_parse($_POST, true);
 
     [$humanOk, $humanMessage] = captcha_verify('register');
     $_SESSION['old'] = [
@@ -48,6 +49,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         'id_number' => $idNumber,
         'no_middle_name' => $noMiddleName,
         'accept_terms' => $acceptedTerms,
+        'accessibility' => $accessibility,
     ];
     if (!$humanOk) {
         flash('error', $humanMessage);
@@ -60,6 +62,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     if ($username === '' || $password === '' || $firstName === '' || $lastName === '' || $email === '' || $phone === '' || $department === '') {
         flash('error', 'Please complete all required fields.');
+        redirect('register.php');
+    }
+    if ($accessibility['error'] !== null) {
+        flash('error', $accessibility['error']);
         redirect('register.php');
     }
     if (!in_array($requestedRole, ['student', 'employee'], true)) {
@@ -184,6 +190,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $insert->execute();
     $newUserId = (int) $conn->insert_id;
     $insert->close();
+    accessibility_save($conn, $newUserId, $accessibility);
     unset($_SESSION['old']);
 
     $accountNote = $roleStatus === 'pending' ? 'Registration successful. Your requested role is pending administrator approval.' : 'Registration successful. Your student account is ready.';
@@ -256,6 +263,7 @@ $oldRfid = in_array($old['rfid_supported'] ?? '', ['0', '1'], true) ? $old['rfid
                 <div class="auth-input"><?php echo auth_icon('phone'); ?><input id="phone" name="phone" type="tel" autocomplete="tel" required value="<?php echo e($old['phone'] ?? ''); ?>" placeholder="09XX XXX XXXX"></div>
             </div>
         </div>
+        <?php echo accessibility_fields($old['accessibility'] ?? ['sex' => null, 'needs' => [], 'pwd' => [], 'other' => ''], '', true); ?>
     </fieldset>
 
     <fieldset class="auth-step">

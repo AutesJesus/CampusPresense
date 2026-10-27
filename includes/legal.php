@@ -4,8 +4,8 @@
  * popup that shows all three (legal_dialog()). Change LEGAL_VERSION whenever either document changes meaningfully.
  */
 
-const LEGAL_VERSION = '2026-10-20';
-const LEGAL_UPDATED = 'October 20, 2026';
+const LEGAL_VERSION = '2026-10-27';
+const LEGAL_UPDATED = 'October 27, 2026';
 
 /** The capstone team shown on the About page. */
 const PROJECT_TEAM = [

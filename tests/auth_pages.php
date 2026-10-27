@@ -7,7 +7,8 @@ if (PHP_SAPI !== 'cli') {
     exit;
 }
 
-$scenarios = ['pages_render', 'login_success', 'login_wrong_password', 'admin_login_success', 'register_student', 'register_employee_with_card', 'register_keeps_input', 'reset_link_invalid', 'register_skips_code', 'unverified_login_signs_in', 'verify_code_signs_in', 'verify_wrong_code', 'code_reused_within_a_minute', 'unverified_sees_banner', 'verified_has_no_banner', 'verify_page_sends_code', 'verify_page_accepts_code', 'verify_page_refuses_wrong_code', 'register_needs_robot_check', 'register_honeypot_refused', 'register_too_fast_refused', 'login_check_after_two_wrong', 'register_saves_student_number', 'register_needs_student_number', 'register_student_number_taken', 'register_number_equal_to_username', 'login_with_student_number', 'student_number_login_keeps_typed_value', 'register_needs_terms', 'legal_pages_render'];
+$scenarios = ['pages_render', 'login_success', 'login_wrong_password', 'admin_login_success', 'register_student', 'register_employee_with_card', 'register_keeps_input', 'reset_link_invalid', 'register_skips_code', 'unverified_login_signs_in', 'verify_code_signs_in', 'verify_wrong_code', 'code_reused_within_a_minute', 'unverified_sees_banner', 'verified_has_no_banner', 'verify_page_sends_code', 'verify_page_accepts_code', 'verify_page_refuses_wrong_code', 'register_needs_robot_check', 'register_honeypot_refused', 'register_too_fast_refused', 'login_check_after_two_wrong', 'register_saves_student_number', 'register_needs_student_number', 'register_student_number_taken', 'register_number_equal_to_username', 'login_with_student_number', 'student_number_login_keeps_typed_value', 'register_needs_terms', 'legal_pages_render',
+    'register_saves_sex_and_assistance', 'register_needs_sex', 'register_pwd_needs_a_type', 'register_keeps_assistance_on_error'];
 $scenario = $argv[1] ?? null;
 
 if ($scenario === null) {
@@ -64,7 +65,7 @@ $_POST = [];
 $registration = static fn(array $overrides = []): array => $overrides + [
     'username' => "{$prefix}-new", 'password' => $password, 'first_name' => 'Reg', 'last_name' => 'Tester', 'middle_name' => 'Middle',
     'email' => "{$prefix}-new@example.test", 'phone' => '09170000000', 'department_course' => 'BSIT', 'requested_role' => 'student', 'year_level' => '2', 'rfid_supported' => '0',
-    'cf-turnstile-response' => CAPTCHA_TEST_TOKEN, 'accept_terms' => '1',
+    'cf-turnstile-response' => CAPTCHA_TEST_TOKEN, 'accept_terms' => '1', 'sex' => 'female',
     'id_number' => '2026-' . strtoupper(substr($prefix, -6)),
 ];
 
@@ -127,6 +128,38 @@ switch ($scenario) {
             $user = $userRow("{$prefix}-new");
             return [$user && $user['requested_role'] === 'employee' && $user['role_request_status'] === 'pending' && $user['rfid_number'] === $card && (int) $user['has_middle_name'] === 0,
                 'an employee registration with a card number waits for approval'];
+        };
+        break;
+    case 'register_saves_sex_and_assistance':
+        $page = 'register.php';
+        $_SERVER['REQUEST_METHOD'] = 'POST';
+        $_POST = $registration(['sex' => 'male', 'assistance' => '1', 'needs' => ['pwd', 'other', 'nonsense'], 'pwd_types' => ['visual', 'deaf', 'bogus'], 'assistance_other' => '  Needs   help on stairs ']);
+        $testCheck = static function () use ($userRow, $prefix, $conn): array {
+            $user = $userRow("{$prefix}-new");
+            $data = $user ? accessibility_load($conn, (int) $user['id']) : null;
+            return [$data && $data['sex'] === 'male' && $data['needs'] === ['pwd', 'other'] && $data['pwd'] === ['visual', 'deaf'] && $data['other'] === 'Needs help on stairs',
+                'sign-up saves sex, the assistance needs, several disability types and the "Other" text (unknown values dropped)'];
+        };
+        break;
+    case 'register_needs_sex':
+        $page = 'register.php';
+        $_SERVER['REQUEST_METHOD'] = 'POST';
+        $_POST = $registration(['sex' => '']);
+        $testCheck = static fn() => [$userRow("{$prefix}-new") === null && str_contains($_SESSION['flash']['error'] ?? '', 'Male, Female or Prefer not to say'), 'sign-up asks for sex (Male, Female or Prefer not to say)'];
+        break;
+    case 'register_pwd_needs_a_type':
+        $page = 'register.php';
+        $_SERVER['REQUEST_METHOD'] = 'POST';
+        $_POST = $registration(['assistance' => '1', 'needs' => ['pwd']]);
+        $testCheck = static fn() => [$userRow("{$prefix}-new") === null && str_contains($_SESSION['flash']['error'] ?? '', 'type of disability'), 'ticking PWD needs at least one type of disability'];
+        break;
+    case 'register_keeps_assistance_on_error':
+        $page = 'register.php';
+        $_SERVER['REQUEST_METHOD'] = 'POST';
+        $_POST = $registration(['password' => 'short', 'sex' => 'prefer_not', 'assistance' => '1', 'needs' => ['pregnant', 'senior']]);
+        $testCheck = static function (): array {
+            $kept = $_SESSION['old']['accessibility'] ?? [];
+            return [($kept['sex'] ?? '') === 'prefer_not' && ($kept['needs'] ?? []) === ['pregnant', 'senior'], 'after a mistake elsewhere, the sex and assistance choices are kept for the next try'];
         };
         break;
     case 'register_keeps_input':
