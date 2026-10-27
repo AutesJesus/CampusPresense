@@ -273,7 +273,7 @@ $oldRfid = in_array($old['rfid_supported'] ?? '', ['0', '1'], true) ? $old['rfid
             <label class="settings-option"><input type="radio" name="requested_role" value="employee" <?php echo $oldRole === 'employee' ? 'checked' : ''; ?>><span><strong>Employee</strong><small>Needs administrator approval</small></span></label>
         </div>
         <p class="auth-hint" id="employee-note" <?php echo $oldRole === 'employee' ? '' : 'hidden'; ?>>Until an administrator approves it, your account works as a student account.</p>
-        <div class="auth-grid">
+        <div class="auth-grid auth-grid-year">
             <div class="auth-field" id="student-year-field" <?php echo $oldRole === 'student' ? '' : 'hidden'; ?>>
                 <label for="year_level">Year level</label>
                 <select id="year_level" name="year_level">
@@ -281,7 +281,7 @@ $oldRfid = in_array($old['rfid_supported'] ?? '', ['0', '1'], true) ? $old['rfid
                     <?php foreach ([1 => '1st', 2 => '2nd', 3 => '3rd', 4 => '4th', 5 => '5th'] as $year => $label): ?><option value="<?php echo $year; ?>" <?php echo ($old['year_level'] ?? '') === (string) $year ? 'selected' : ''; ?>><?php echo $label; ?> year</option><?php endforeach; ?>
                 </select>
             </div>
-            <div class="auth-field auth-field-full">
+            <div class="auth-field">
                 <label for="department_course" id="department-label"><?php echo $oldRole === 'student' ? 'Program' : 'Department'; ?></label>
                 <select id="department_course" name="department_course" required data-program-select><?php echo program_options($conn, (string) ($old['department_course'] ?? '')); ?></select>
             </div>
