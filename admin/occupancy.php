@@ -203,12 +203,20 @@ $svg = static fn(string $paths): string => '<svg viewBox="0 0 24 24" aria-hidden
         </section>
         <div class="occ-map-stage">
             <div id="occ-map" class="campus-map geo-map occ-map" role="application" aria-label="Building occupancy map"></div>
-            <!-- One panel of icon buttons under the zoom buttons, styled like them; hovering one says what it does
-                 (data-tip). Full screen takes the simulation and People windows along. -->
-            <div class="occ-rail" data-occ-view-tools role="toolbar" aria-label="Map view">
-            <button type="button" class="occ-map-btn is-icon occ-fit" data-occ-fit data-tip="Show the whole campus" aria-label="Show the whole campus"><?php echo $svg('<path d="M3 10.5 12 4l9 6.5"/><path d="M5.5 9v10h13V9M10 19v-5h4v5"/>'); ?></button>
+            <!-- Tool strip down the left of the map (like Map Manager's Compact layout): views, map tools, actions.
+                 Hovering a tool shows its name and what it does (data-tip / data-tip-desc). Full screen takes the
+                 simulation and People windows along. -->
+            <nav class="occ-strip" data-occ-view-tools aria-label="Map tools">
+            <div class="occ-strip-group" role="group" aria-label="View">
+                <button type="button" class="occ-strip-tool" data-occ-view-btn="status" data-tip="Capacity" data-tip-desc="Buildings coloured by how full they are." aria-label="Capacity view"><?php echo $svg('<path d="M4 21V5a1 1 0 0 1 1-1h9a1 1 0 0 1 1 1v16M15 10h4a1 1 0 0 1 1 1v10M2.5 21h19"/><path d="M8 8h3M8 12h3M8 16h3"/>'); ?></button>
+                <button type="button" class="occ-strip-tool" data-occ-view-btn="heat" data-tip="Heat map" data-tip-desc="Glows brighter where more people are, building by building." aria-label="Heat map view"><?php echo $svg('<path d="M12 21c-3.9 0-6.5-2.6-6.5-6.2 0-3.5 2.6-5.6 3.9-8.3.6 1.7 1.6 2.8 2.8 3.4C12.6 7.4 13.6 5 15.6 3c.4 3.2 2.9 5.4 2.9 9.6 0 5-2.9 8.4-6.5 8.4Z"/>'); ?></button>
+                <button type="button" class="occ-strip-tool" data-occ-view-btn="area" data-tip="Area heat (Beta)" data-tip-desc="Crowds anywhere on the grounds, from phones (about 25 m squares)." aria-label="Area heat view"><?php echo $svg('<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5"/>'); ?></button>
+                <button type="button" class="occ-strip-tool" data-occ-strip-heat data-tip="Heat settings" data-tip-desc="Colours, glow size, and which people to show." aria-label="Heat settings"><?php echo $svg('<path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/>'); ?><i class="occ-strip-dot" data-occ-strip-filtered hidden></i></button>
+            </div>
+            <div class="occ-strip-group" role="group" aria-label="Map">
+            <button type="button" class="occ-strip-tool occ-fit" data-occ-fit data-tip="Whole campus" data-tip-desc="Zoom out to show the whole campus." aria-label="Show the whole campus"><?php echo $svg('<path d="M3 10.5 12 4l9 6.5"/><path d="M5.5 9v10h13V9M10 19v-5h4v5"/>'); ?></button>
             <div class="occ-base" data-occ-base>
-                <button type="button" class="occ-map-btn is-icon" data-occ-base-toggle aria-expanded="false" aria-controls="occ-base-panel" data-tip="Layers: background map" aria-label="Layers: background map"><?php echo $svg('<path d="m12 3 9 5-9 5-9-5 9-5Z"/><path d="m3 13 9 5 9-5"/>'); ?></button>
+                <button type="button" class="occ-strip-tool" data-occ-base-toggle aria-expanded="false" aria-controls="occ-base-panel" data-tip="Layers" data-tip-desc="Background map: soft, standard, dark or satellite." aria-label="Layers: background map"><?php echo $svg('<path d="m12 3 9 5-9 5-9-5 9-5Z"/><path d="m3 13 9 5 9-5"/>'); ?></button>
                 <div class="occ-base-panel" id="occ-base-panel" data-occ-base-panel hidden>
                     <strong>Background map</strong>
                     <div class="occ-base-options" role="radiogroup" aria-label="Background map">
@@ -218,13 +226,16 @@ $svg = static fn(string $paths): string => '<svg viewBox="0 0 24 24" aria-hidden
                     </div>
                 </div>
             </div>
-            <button type="button" class="occ-map-btn is-icon" data-occ-fullscreen aria-pressed="false" data-tip="Full screen" aria-label="Full screen"><svg viewBox="0 0 24 24" aria-hidden="true"><path data-fs-icon d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
-            <button type="button" class="occ-map-btn is-icon" data-occ-side-toggle aria-pressed="false" data-tip="Hide the list on the right" aria-label="Hide the list on the right"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16"/></svg></button>
-            <!-- The page's own actions, also here (they press the header buttons), so they work in full screen too. -->
-            <a class="occ-map-btn is-icon is-group-start" href="occupancy.php?export=csv" data-native data-tip="Download the roll call (CSV)" aria-label="Download the roll call (CSV)"><?php echo $svg('<path d="M12 3v12m0 0-4.5-4.5M12 15l4.5-4.5M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/>'); ?></a>
-            <button type="button" class="occ-map-btn is-icon" data-occ-rail-for="[data-occ-simulate]" aria-pressed="false" data-tip="Simulate crowds" aria-label="Simulate crowds"><?php echo $svg('<path d="M9 3h6M10 3v6.5L4.6 18.4A1.7 1.7 0 0 0 6 21h12a1.7 1.7 0 0 0 1.4-2.6L14 9.5V3M7.5 15h9"/>'); ?></button>
-            <?php if ($canSetup): ?><button type="button" class="occ-map-btn is-icon" data-occ-rail-for="[data-occ-setup]" aria-pressed="false" data-tip="Set up buildings" aria-label="Set up buildings"><?php echo $svg('<path d="M4 21V5a1 1 0 0 1 1-1h9a1 1 0 0 1 1 1v16M15 10h4a1 1 0 0 1 1 1v10M2.5 21h19M8 8h3M8 12h3"/>'); ?></button><?php endif; ?>
+            <button type="button" class="occ-strip-tool" data-occ-fullscreen aria-pressed="false" data-tip="Full screen" data-tip-desc="Fill the screen with the map. Press again, or Esc, to leave." aria-label="Full screen"><svg viewBox="0 0 24 24" aria-hidden="true"><path data-fs-icon d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+            <button type="button" class="occ-strip-tool" data-occ-side-toggle aria-pressed="false" data-tip="Hide the list on the right" data-tip-desc="More room for the map; the Buildings, Roll call and Readers list folds away." aria-label="Hide the list on the right"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16"/></svg></button>
             </div>
+            <!-- The page's actions (Simulate and Set up press the hidden header toggles), so they work in full screen too. -->
+            <div class="occ-strip-group" role="group" aria-label="Actions">
+            <a class="occ-strip-tool" href="occupancy.php?export=csv" data-native data-tip="Roll call (CSV)" data-tip-desc="Download everyone on campus now and where they were last seen." aria-label="Download the roll call (CSV)"><?php echo $svg('<path d="M12 3v12m0 0-4.5-4.5M12 15l4.5-4.5M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/>'); ?></a>
+            <button type="button" class="occ-strip-tool" data-occ-rail-for="[data-occ-simulate]" aria-pressed="false" data-tip="Simulate crowds" data-tip-desc="Try made-up crowds and people mixes on the map. Nothing is saved." aria-label="Simulate crowds"><?php echo $svg('<path d="M9 3h6M10 3v6.5L4.6 18.4A1.7 1.7 0 0 0 6 21h12a1.7 1.7 0 0 0 1.4-2.6L14 9.5V3M7.5 15h9"/>'); ?></button>
+            <?php if ($canSetup): ?><button type="button" class="occ-strip-tool" data-occ-rail-for="[data-occ-setup]" aria-pressed="false" data-tip="Set up buildings" data-tip-desc="Click a building on the map to name it, set its capacity and its door readers." aria-label="Set up buildings"><?php echo $svg('<path d="M4 21V5a1 1 0 0 1 1-1h9a1 1 0 0 1 1 1v16M15 10h4a1 1 0 0 1 1 1v10M2.5 21h19M8 8h3M8 12h3"/>'); ?></button><?php endif; ?>
+            </div>
+            </nav>
             <!-- Heat map settings, shown in the Heat map view. -->
             <div class="occ-heat-tools" data-occ-heat-tools hidden>
                 <button type="button" class="occ-map-btn" data-occ-heat-toggle aria-expanded="false" aria-controls="occ-heat-panel"><?php echo $svg('<path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/>'); ?><span>Heat settings</span><i class="occ-filtered-dot" data-occ-filtered hidden title="Showing some people only"></i></button>
@@ -416,7 +427,8 @@ $svg = static fn(string $paths): string => '<svg viewBox="0 0 24 24" aria-hidden
 
     // ---------- map ----------
     if (!window.L) { say('The map could not load (no internet?). The lists still work.'); }
-    const map = window.L ? L.map(mapBox, { zoomControl: true }) : null;
+    const map = window.L ? L.map(mapBox, { zoomControl: false }) : null;
+    if (map) L.control.zoom({ position: 'bottomright' }).addTo(map); // the tool strip has the left side
     let buildingLayer = null, osmLayer = null, setupMode = false, heatLayer = null;
     // Map view: "status" colours buildings by how full they are; "heat" glows where the people are. Remembered here.
     let view = 'status';
@@ -813,6 +825,11 @@ $svg = static fn(string $paths): string => '<svg viewBox="0 0 24 24" aria-hidden
         const glowView = view === 'heat' || view === 'area';
         $('.occ-heat-legend').hidden = !glowView;
         $('[data-occ-heat-tools]').hidden = !glowView;
+        // The strip shows the view, and Heat settings only works for the two heat views.
+        document.querySelectorAll('[data-occ-view-btn]').forEach((button) => button.setAttribute('aria-pressed', String(button.dataset.occViewBtn === view)));
+        const stripHeat = $('[data-occ-strip-heat]');
+        stripHeat.disabled = !glowView;
+        stripHeat.dataset.tipDesc = glowView ? 'Colours, glow size, and which people to show.' : 'For the Heat map and Area heat views.';
         if (!glowView) showHeatPanel(false);
         $('.occ-status-legend').hidden = glowView;
         if (!setupMode) say(statusText());
@@ -822,7 +839,11 @@ $svg = static fn(string $paths): string => '<svg viewBox="0 0 24 24" aria-hidden
 
     // ---------- heat map settings ----------
     const heatTools = $('[data-occ-heat-tools]'), heatPanel = $('[data-occ-heat-panel]'), heatToggle = $('[data-occ-heat-toggle]');
-    function showHeatPanel(open) { heatPanel.hidden = !open; heatToggle.setAttribute('aria-expanded', String(open)); }
+    function showHeatPanel(open) {
+        heatPanel.hidden = !open;
+        heatToggle.setAttribute('aria-expanded', String(open));
+        $('[data-occ-strip-heat]').setAttribute('aria-expanded', String(open));
+    }
     function syncHeatControls() {
         heatPanel.querySelectorAll('[data-heat]').forEach((input) => {
             const key = input.dataset.heat;
@@ -853,7 +874,7 @@ $svg = static fn(string $paths): string => '<svg viewBox="0 0 24 24" aria-hidden
     });
     heatToggle.addEventListener('click', () => showHeatPanel(heatPanel.hidden));
     $('[data-occ-heat-close]').addEventListener('click', () => showHeatPanel(false));
-    document.addEventListener('click', (event) => { if (!heatPanel.hidden && !heatTools.contains(event.target)) showHeatPanel(false); });
+    document.addEventListener('click', (event) => { if (!heatPanel.hidden && !heatTools.contains(event.target) && !event.target.closest('[data-occ-strip-heat]')) showHeatPanel(false); });
     if (window.L) L.DomEvent.disableClickPropagation(heatTools);
     syncHeatControls();
     // Layers: pick the background map.
@@ -888,7 +909,43 @@ $svg = static fn(string $paths): string => '<svg viewBox="0 0 24 24" aria-hidden
     }
     sideToggle.addEventListener('click', () => setSideHidden(!layout.classList.contains('is-side-hidden')));
     try { if (localStorage.getItem('occ-side-hidden') === '1') setSideHidden(true); } catch (_) { /* storage blocked */ }
-    // Simulate and Set up buildings in the icon panel press the header buttons, and show the same on / off state.
+    // Strip: the view buttons and Heat settings (its panel opens beside the strip).
+    document.querySelectorAll('[data-occ-view-btn]').forEach((button) => button.addEventListener('click', () => setView(button.dataset.occViewBtn)));
+    $('[data-occ-strip-heat]').addEventListener('click', () => showHeatPanel(heatPanel.hidden));
+    // Hover tips for the strip, like Map Manager's: the tool's name and what it does, to its right. Kept inside the
+    // map card so they also show in full screen.
+    const stripTip = document.createElement('div');
+    stripTip.className = 'mm-tip';
+    stripTip.setAttribute('role', 'tooltip');
+    stripTip.hidden = true;
+    document.querySelector('.occ-map-card').append(stripTip);
+    let tipTimer = 0, tipWarm = 0;
+    const hideStripTip = () => { clearTimeout(tipTimer); if (!stripTip.hidden) tipWarm = Date.now(); stripTip.hidden = true; };
+    function showStripTip(tool) {
+        stripTip.innerHTML = '';
+        const head = document.createElement('strong');
+        head.textContent = tool.dataset.tip;
+        stripTip.append(head);
+        if (tool.dataset.tipDesc) { const desc = document.createElement('span'); desc.textContent = tool.dataset.tipDesc; stripTip.append(desc); }
+        if (tool.disabled) { const note = document.createElement('em'); note.textContent = 'Not available in this view'; stripTip.append(note); }
+        stripTip.hidden = false;
+        const box = tool.getBoundingClientRect(), size = stripTip.getBoundingClientRect();
+        stripTip.style.left = `${Math.round(box.right + 10)}px`;
+        stripTip.style.top = `${Math.round(Math.max(8, Math.min(box.top + box.height / 2 - size.height / 2, window.innerHeight - size.height - 8)))}px`;
+    }
+    viewTools.addEventListener('pointerover', (event) => {
+        const tool = event.target.closest('.occ-strip-tool');
+        if (!tool || event.pointerType === 'touch') return;
+        // Panels open beside the strip: no tip over them.
+        if (!heatPanel.hidden || !$('[data-occ-base-panel]').hidden) return;
+        clearTimeout(tipTimer);
+        tipTimer = setTimeout(() => showStripTip(tool), Date.now() - tipWarm < 600 ? 0 : 300);
+    });
+    viewTools.addEventListener('pointerout', (event) => { if (!event.relatedTarget || !event.relatedTarget.closest?.('.occ-strip-tool')) hideStripTip(); });
+    viewTools.addEventListener('focusin', (event) => { const tool = event.target.closest('.occ-strip-tool'); if (tool && tool.matches(':focus-visible')) showStripTip(tool); });
+    viewTools.addEventListener('focusout', hideStripTip);
+    viewTools.addEventListener('pointerdown', hideStripTip);
+    // Simulate and Set up buildings in the strip press the header buttons, and show the same on / off state.
     document.querySelectorAll('[data-occ-rail-for]').forEach((railButton) => {
         const original = $(railButton.dataset.occRailFor);
         if (!original) { railButton.hidden = true; return; }
@@ -1194,6 +1251,7 @@ $svg = static fn(string $paths): string => '<svg viewBox="0 0 24 24" aria-hidden
         const text = showSummary();
         $('[data-occ-show-summary]').textContent = text.charAt(0).toUpperCase() + text.slice(1);
         $('[data-occ-filtered]').hidden = !filtered();
+        $('[data-occ-strip-filtered]').hidden = !filtered();
     }
     function applyShow() {
         try { localStorage.setItem('occ-show', JSON.stringify(show)); } catch (_) { /* storage blocked */ }
