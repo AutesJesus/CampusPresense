@@ -221,7 +221,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $accessibility = accessibility_parse($_POST, false);
     if ($accessibility['error'] !== null) {
         flash('error', $accessibility['error']);
-        redirect('settings.php#accessibility');
+        redirect('settings.php#personal');
     }
 
     $userId = (int) current_user()['id'];
@@ -448,7 +448,6 @@ $icon = static fn(string $name): string => '<svg viewBox="0 0 24 24" aria-hidden
     <div class="settings-layout">
         <nav class="settings-nav" aria-label="Profile sections" data-settings-nav>
             <a href="#personal"><?php echo $icon('person'); ?>Personal info</a>
-            <a href="#accessibility"><?php echo $icon('person'); ?>Accessibility</a>
             <a href="#campus-id"><?php echo $icon('card'); ?>Campus ID</a>
             <a href="#security"><?php echo $icon('lock'); ?>Security</a>
             <a href="#notification-settings"><?php echo $icon('sliders'); ?>Preferences</a>
@@ -477,12 +476,9 @@ $icon = static fn(string $name): string => '<svg viewBox="0 0 24 24" aria-hidden
                     <div><label for="phone">Phone number</label><input id="phone" name="phone" type="tel" required autocomplete="tel" value="<?php echo e($profile['phone']); ?>"></div>
                     <?php $isEmployee = ($profile['account_role'] ?? 'student') === 'employee'; ?>
                     <div class="settings-field-wide"><label for="department_course"><?php echo $isEmployee ? 'Department' : 'Program'; ?></label><select id="department_course" name="department_course" required><?php echo program_options($conn, (string) $profile['department_course'], [$isEmployee ? 'employee' : 'student']); ?></select></div>
+                    <!-- Sex and accessibility / special assistance, at the bottom of Personal info (includes/accessibility.php). -->
+                    <div class="settings-field-wide settings-a11y" id="accessibility"><?php echo accessibility_fields(accessibility_load($conn, (int) current_user()['id']), '../', false); ?></div>
                 </div>
-            </section>
-
-            <section class="settings-card" id="accessibility" aria-labelledby="accessibility-title">
-                <header class="settings-card-head"><span class="settings-card-icon"><?php echo $icon('person'); ?></span><div><h3 id="accessibility-title">Sex and accessibility</h3><p>So campus safety staff can help you in an emergency. Only they can see it.</p></div></header>
-                <?php echo accessibility_fields(accessibility_load($conn, (int) current_user()['id']), '../', false); ?>
             </section>
 
             <section class="settings-card" id="campus-id" aria-labelledby="campus-id-title">

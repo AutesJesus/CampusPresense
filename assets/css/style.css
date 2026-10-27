@@ -7794,6 +7794,12 @@ body[data-theme="dark"] .occ-need { background: color-mix(in srgb, var(--c) 24%,
 
 /* ---------- Sex and accessibility / special assistance (sign-up, Profile; includes/accessibility.php) ---------- */
 .a11y-fields { display: grid; gap: 14px; margin-top: 4px; }
+/* Profile: at the bottom of Personal info, set apart by a thin line. Personal info styles every label as a block
+   (and, in the app, inputs 38px tall); the choice rows here keep their own layout. */
+.settings-a11y { margin-top: 6px; padding-top: 16px; border-top: 1px solid var(--line); }
+.settings-fields .a11y-fields label.settings-option, .settings-fields .a11y-fields label.a11y-toggle, .settings-fields .a11y-fields label.a11y-option, .settings-fields .a11y-fields .a11y-multi-list label { display: flex; margin: 0; }
+.settings-fields .a11y-fields .a11y-other label { margin: 0; }
+:root body .settings-fields .a11y-fields input[type="radio"], :root body .settings-fields .a11y-fields input[type="checkbox"] { min-height: 0; margin-bottom: 0; }
 .a11y-fields [hidden] { display: none !important; }
 .a11y-sex { min-width: 0; margin: 0; padding: 0; border: 0; }
 .a11y-sex legend { margin-bottom: 8px; padding: 0; font-size: 13px; font-weight: 600; }
