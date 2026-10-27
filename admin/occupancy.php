@@ -198,13 +198,17 @@ $svg = static fn(string $paths): string => '<svg viewBox="0 0 24 24" aria-hidden
             </header>
             <div class="occ-sim-body occ-group-body">
                 <div class="occ-group-summary" data-occ-group-summary></div>
-                <div class="occ-group-filter" role="group" aria-label="Show" data-occ-group-filter></div>
                 <ul class="occ-group-list" data-occ-group-list></ul>
             </div>
         </section>
         <div class="occ-map-stage">
             <div id="occ-map" class="campus-map geo-map occ-map" role="application" aria-label="Building occupancy map"></div>
             <button type="button" class="occ-map-btn occ-fit" data-occ-fit title="Show the whole campus"><?php echo $svg('<path d="M3 10.5 12 4l9 6.5"/><path d="M5.5 9v10h13V9M10 19v-5h4v5"/>'); ?><span>Campus</span></button>
+            <!-- Room for the map: hide the list on the right, or fill the screen (the simulation and People windows come along). -->
+            <div class="occ-view-tools" data-occ-view-tools>
+                <button type="button" class="occ-map-btn" data-occ-fullscreen aria-pressed="false" title="Full screen map (Esc to leave)"><svg viewBox="0 0 24 24" aria-hidden="true"><path data-fs-icon d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg><span data-fs-label>Full screen</span></button>
+                <button type="button" class="occ-map-btn" data-occ-side-toggle aria-pressed="false" title="Hide the list on the right"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16"/></svg><span data-side-label>Hide list</span></button>
+            </div>
             <div class="occ-base" data-occ-base>
                 <button type="button" class="occ-map-btn" data-occ-base-toggle aria-expanded="false" aria-controls="occ-base-panel" title="Background map"><?php echo $svg('<path d="m12 3 9 5-9 5-9-5 9-5Z"/><path d="m3 13 9 5 9-5"/>'); ?><span>Layers</span></button>
                 <div class="occ-base-panel" id="occ-base-panel" data-occ-base-panel hidden>
@@ -232,7 +236,7 @@ $svg = static fn(string $paths): string => '<svg viewBox="0 0 24 24" aria-hidden
                         </div>
                         <?php if ($seeNeeds): ?>
                         <span class="occ-show-label">Assistance</span>
-                        <div class="occ-show-row">
+                        <div class="occ-show-row is-list">
                             <?php foreach (['none' => ['No assistance needed', '#8a8f98', false], 'pwd' => ['PWD', '#7c3aed', true], 'pregnant' => ['Pregnant', '#0d9488', true], 'senior' => ['Senior citizen', '#b45309', true], 'mobility_temp' => ['Temporary mobility', '#ea580c', true], 'other' => ['Other', '#475569', true]] as $key => [$label, $colour, $ring]): ?>
                             <label class="occ-show-check"><input type="checkbox" data-show-need="<?php echo $key; ?>" checked><i class="occ-dot<?php echo $ring ? ' is-ring' : ''; ?>" style="--c:<?php echo $colour; ?>"></i><span><?php echo $label; ?></span></label>
                             <?php endforeach; ?>
@@ -240,7 +244,7 @@ $svg = static fn(string $paths): string => '<svg viewBox="0 0 24 24" aria-hidden
                         <?php endif; ?>
                         <div class="occ-show-quick">
                             <button type="button" class="btn-outline btn-sm" data-show-preset="all">Everyone</button>
-                            <?php if ($seeNeeds): ?><button type="button" class="btn-outline btn-sm" data-show-preset="assist">Only needing assistance</button><?php endif; ?>
+                            <?php if ($seeNeeds): ?><button type="button" class="btn-outline btn-sm" data-show-preset="assist">Needing assistance</button><?php endif; ?>
                         </div>
                     </fieldset>
                     <fieldset class="occ-heat-styles"><legend>Colours</legend>
@@ -534,7 +538,7 @@ $svg = static fn(string $paths): string => '<svg viewBox="0 0 24 24" aria-hidden
             const count = snapshot.byBuilding[building.id] || 0;
             const { color, label } = level(count, building.capacity);
             const layer = L.geoJSON(building.polygon, { style: heat ? { color: '#5b6470', weight: heatPrefs.hideOutlines ? 0 : 1.5, fillOpacity: 0 } : { color, weight: 2.5, fillColor: color, fillOpacity: count ? 0.55 : 0.22 } });
-            layer.bindTooltip(`<strong>${esc(building.name)}</strong><br>${count}${building.capacity ? ` / ${building.capacity}` : ''} people · ${label}`, { sticky: true });
+            layer.bindTooltip(() => buildingTip(building), { sticky: true, className: 'occ-building-tip' });
             layer.on('click', () => setupMode ? openSetup(building) : focusBuilding(building.id));
             layer.addTo(buildingLayer);
             if (heat && (heatPrefs.hideLabels || view === 'area')) return;
@@ -560,6 +564,16 @@ $svg = static fn(string $paths): string => '<svg viewBox="0 0 24 24" aria-hidden
             tag.on('dblclick', (event) => { L.DomEvent.stop(event.originalEvent); delete labelSpots[building.id]; saveLabelSpots(); drawMap(); });
             tag.on('click', () => setupMode ? openSetup(building) : focusBuilding(building.id));
         });
+    }
+    /** Hovering a building: how many, and the totals by sex and needing assistance (counts only, no names). */
+    function buildingTip(building) {
+        const count = snapshot.byBuilding[building.id] || 0;
+        const { label } = level(count, building.capacity);
+        const counts = tally((snapshot.people || []).filter((p) => p.buildingId === building.id));
+        const dot = (colour, ring) => `<i class="occ-dot${ring ? ' is-ring' : ''}" style="--c:${colour}"></i>`;
+        const mix = count ? `<span class="occ-tip-mix">${dot(SEX_COLOURS.male)}${counts.male} male ${dot(SEX_COLOURS.female)}${counts.female} female${counts.other ? ` ${dot(SEX_COLOURS.other)}${counts.other} not given` : ''}</span>`
+            + ((seeNeeds || simulating) && counts.assist ? `<span class="occ-tip-mix">${dot(NEED_INFO.pwd[1], true)}${counts.assist} need${counts.assist === 1 ? 's' : ''} assistance${Object.keys(counts.needs).length ? ` (${Object.entries(counts.needs).map(([need, n]) => `${n} ${NEED_INFO[need][0]}`).join(', ')})` : ''}</span>` : '') : '';
+        return `<strong>${esc(building.name)}</strong><br>${count}${building.capacity ? ` / ${building.capacity}` : ''} people · ${label}${mix ? `<br>${mix}` : ''}`;
     }
     function focusBuilding(id) {
         const building = buildings.find((b) => b.id === id);
@@ -855,6 +869,33 @@ $svg = static fn(string $paths): string => '<svg viewBox="0 0 24 24" aria-hidden
             if (all.length) map.flyToBounds(L.geoJSON({ type: 'FeatureCollection', features: all.map((g) => ({ type: 'Feature', geometry: g, properties: {} })) }).getBounds(), { padding: [30, 30], duration: 0.6 });
         });
     }
+    // ---------- more room for the map: hide the list on the right, or full screen ----------
+    const layout = document.querySelector('.occ-layout'), viewTools = $('[data-occ-view-tools]');
+    const sideToggle = $('[data-occ-side-toggle]'), fsButton = $('[data-occ-fullscreen]');
+    if (map) L.DomEvent.disableClickPropagation(viewTools);
+    function setSideHidden(hidden) {
+        layout.classList.toggle('is-side-hidden', hidden);
+        sideToggle.setAttribute('aria-pressed', String(hidden));
+        $('[data-side-label]').textContent = hidden ? 'Show list' : 'Hide list';
+        sideToggle.title = hidden ? 'Show the list on the right' : 'Hide the list on the right';
+        try { localStorage.setItem('occ-side-hidden', hidden ? '1' : '0'); } catch (_) { /* storage blocked */ }
+        if (map) map.invalidateSize();
+    }
+    sideToggle.addEventListener('click', () => setSideHidden(!layout.classList.contains('is-side-hidden')));
+    try { if (localStorage.getItem('occ-side-hidden') === '1') setSideHidden(true); } catch (_) { /* storage blocked */ }
+    const mapCard = document.querySelector('.occ-map-card');
+    fsButton.hidden = !mapCard.requestFullscreen;
+    fsButton.addEventListener('click', () => {
+        if (document.fullscreenElement) document.exitFullscreen(); else mapCard.requestFullscreen().catch(() => say('Full screen is not available in this browser.'));
+    });
+    document.addEventListener('fullscreenchange', () => {
+        const on = document.fullscreenElement === mapCard;
+        fsButton.setAttribute('aria-pressed', String(on));
+        $('[data-fs-label]').textContent = on ? 'Exit full screen' : 'Full screen';
+        $('[data-fs-icon]').setAttribute('d', on ? 'M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5' : 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5');
+        setTimeout(fitMapHeight, 50); // the map takes the new size
+    });
+
     // Labels shrink when zoomed out, so they never cover the buildings they count.
     const markFar = () => map.getContainer().classList.toggle('is-far', map.getZoom() < 17);
     if (map) { markFar(); map.on('zoomend', () => { markFar(); if (view === 'heat' || view === 'area') drawMap(); }); } // the glow follows the zoom level
@@ -1189,25 +1230,25 @@ $svg = static fn(string $paths): string => '<svg viewBox="0 0 24 24" aria-hidden
         const total = building ? (snapshot.byBuilding[building.id] || 0) : group.kind === 'grounds' ? (snapshot.grounds || 0) : counts.total;
         $('[data-occ-group-title]').textContent = building ? building.name : group.kind === 'grounds' ? 'On the grounds' : 'Area';
         $('[data-occ-group-sub]').textContent = `${total}${building && building.capacity ? ` of ${building.capacity}` : ''} ${total === 1 ? 'person' : 'people'}${simulating ? ' · simulated' : ''}`;
-        // Summary: counts by sex, then by kind of assistance (and PWD types), each in its colour.
-        const pct = (n) => (counts.total ? ` <small>${Math.round(n / counts.total * 100)}%</small>` : '');
+        // One row of count tiles (each is also the list's filter), a bar with the sex split, and, when someone needs
+        // assistance, one line with the kinds and the PWD types.
         const showNeeds = seeNeeds || simulating;
-        const needChips = Object.entries(NEED_INFO).filter(([key]) => counts.needs && counts.needs[key]).map(([key, [label, colour]]) => `<span class="occ-chip is-ring" style="--c:${colour}"><i></i>${label} <b>${counts.needs[key]}</b></span>`).join('');
-        const pwdLine = counts.pwd && Object.keys(counts.pwd).length ? `<p class="occ-group-pwd"><strong>PWD types:</strong> ${Object.entries(counts.pwd).map(([type, n]) => `${esc(pwdTypes[type] || type)} (${n})`).join(', ')}</p>` : '';
-        $('[data-occ-group-summary]').innerHTML = `<div class="occ-chip-row">${['male', 'female', 'other'].map((key) => `<span class="occ-chip" style="--c:${SEX_COLOURS[key]}"><i></i>${SEX_LABELS[key]} <b>${counts[key]}</b>${pct(counts[key])}</span>`).join('')}</div>`
-            + (showNeeds ? `<div class="occ-chip-row"><span class="occ-chip is-ring is-total" style="--c:${NEED_INFO.pwd[1]}"><i></i>Needs assistance <b>${counts.assist}</b>${pct(counts.assist)}</span>${needChips}</div>${pwdLine}` : '');
-        const filterBox = $('[data-occ-group-filter]'), list = $('[data-occ-group-list]');
+        const tiles = [['all', 'All', counts.total, 'var(--accent)'], ['male', 'Male', counts.male, SEX_COLOURS.male], ['female', 'Female', counts.female, SEX_COLOURS.female],
+            ['other', 'Not given', counts.other, SEX_COLOURS.other], ...(showNeeds ? [['assist', 'Assistance', counts.assist, NEED_INFO.pwd[1]]] : [])];
+        const tileHtml = tiles.map(([key, label, n, colour]) => `<button type="button" class="occ-tile${key === 'assist' ? ' is-ring' : ''}" style="--c:${colour}" data-group-filter="${key}" aria-pressed="${!!people && groupFilter === key}" ${people ? '' : 'disabled'} title="${key === 'assist' ? 'Needs accessibility or special assistance' : label}"><b>${n}</b><span><i></i>${label}</span></button>`).join('');
+        const bar = counts.total ? `<div class="occ-mixbar" aria-hidden="true">${['male', 'female', 'other'].map((key) => counts[key] ? `<i style="--c:${SEX_COLOURS[key]};flex:${counts[key]}"></i>` : '').join('')}</div>` : '';
+        const needLine = showNeeds && counts.assist ? `<p class="occ-needs-line">${Object.entries(NEED_INFO).filter(([key]) => counts.needs && counts.needs[key]).map(([key, [label, colour]]) => `<span><i style="--c:${colour}"></i>${label} <b>${counts.needs[key]}</b></span>`).join('')}</p>` : '';
+        const pwdLine = counts.pwd && Object.keys(counts.pwd).length ? `<p class="occ-group-pwd">PWD: ${Object.entries(counts.pwd).map(([type, n]) => `${esc(pwdTypes[type] || type)} (${n})`).join(', ')}</p>` : '';
+        $('[data-occ-group-summary]').innerHTML = `<div class="occ-tiles" style="--n:${tiles.length}">${tileHtml}</div>${bar}${needLine}${pwdLine}`;
+        const list = $('[data-occ-group-list]');
         if (!people) {
-            filterBox.innerHTML = '';
-            list.innerHTML = '<li class="occ-empty"><span>Counts only: for an area of the grounds, names are never shown, so where each person is stays private.</span></li>';
+            list.innerHTML = '<li class="occ-empty occ-group-empty"><span>Counts only: for an area of the grounds, names are never shown, so where each person is stays private.</span></li>';
             return;
         }
-        const filters = [['all', 'All', counts.total], ['male', 'Male', counts.male], ['female', 'Female', counts.female], ['other', 'Not given', counts.other], ...(showNeeds ? [['assist', 'Needs assistance', counts.assist]] : [])];
-        filterBox.innerHTML = filters.map(([key, label, n]) => `<button type="button" class="occ-filter-chip" data-group-filter="${key}" aria-pressed="${groupFilter === key}">${label} <b>${n}</b></button>`).join('');
         const shown = people.filter((p) => groupFilter === 'all' || (groupFilter === 'assist' ? needsOf(p).length > 0 : sexOf(p) === groupFilter));
         // People needing assistance first, so responders see them at the top.
         shown.sort((a, b) => needsOf(b).length - needsOf(a).length || a.name.localeCompare(b.name));
-        list.innerHTML = !shown.length ? `<li class="occ-empty"><strong>${people.length ? 'Nobody in this group' : 'Nobody here right now'}</strong></li>`
+        list.innerHTML = !shown.length ? `<li class="occ-empty occ-group-empty"><span>${people.length ? 'Nobody in this group.' : 'Nobody here right now.'}</span></li>`
             : shown.slice(0, 300).map((p) => {
                 const initials = p.name.split(/\s+/).map((part) => part[0] || '').join('').slice(0, 2).toUpperCase();
                 return `<li class="occ-group-person"><span class="occ-avatar" style="background:color-mix(in srgb, ${SEX_COLOURS[sexOf(p)]} 16%, transparent);color:${SEX_COLOURS[sexOf(p)]}" title="${SEX_LABELS[sexOf(p)]}">${esc(initials)}</span>
@@ -1215,8 +1256,8 @@ $svg = static fn(string $paths): string => '<svg viewBox="0 0 24 24" aria-hidden
                     ${needsOf(p).length ? `<span class="occ-need-row">${needBadges(p)}${p.pwd?.length ? `<small>${esc(p.pwd.map((type) => pwdTypes[type] || type).join(', '))}</small>` : ''}</span>` : ''}</span></li>`;
             }).join('') + (shown.length > 300 ? `<li class="occ-empty"><span>Showing 300 of ${shown.length}. Use the filters to narrow down.</span></li>` : '');
     }
-    $('[data-occ-group-filter]').addEventListener('click', (event) => {
-        const chip = event.target.closest('[data-group-filter]');
+    $('[data-occ-group-summary]').addEventListener('click', (event) => {
+        const chip = event.target.closest('[data-group-filter]:not(:disabled)');
         if (!chip) return;
         groupFilter = chip.dataset.groupFilter;
         renderGroup();

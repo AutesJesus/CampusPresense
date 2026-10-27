@@ -475,7 +475,8 @@ try { if (localStorage.getItem('mm-ui') !== 'classic') document.body.classList.a
 
             <div class="geo-overlay geo-overlay-tools" role="toolbar" aria-label="Map tools">
                 <button type="button" class="geo-tool" id="undo-map-change" disabled title="Undo the last shape change" aria-label="Undo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg></button>
-                <button type="button" class="geo-tool" id="reset-view" title="Fit everything in view" aria-label="Fit view"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+                <button type="button" class="geo-tool" id="reset-view" title="Fit everything in view" aria-label="Fit view"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg></button>
+                <button type="button" class="geo-tool" id="fullscreen-map" aria-pressed="false" title="Full screen (Esc to leave)" aria-label="Full screen"><svg viewBox="0 0 24 24" aria-hidden="true"><path data-fs-icon d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
                 <div class="geo-layers">
                     <button type="button" class="geo-tool geo-tool-wide" id="layers-toggle" aria-expanded="false" aria-controls="layers-menu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 9 5-9 5-9-5 9-5Z"/><path d="m3 13 9 5 9-5"/></svg><span>Layers</span></button>
                     <div class="geo-layers-menu" id="layers-menu" hidden>
@@ -783,6 +784,7 @@ try { if (localStorage.getItem('mm-ui') !== 'classic') document.body.classList.a
         'emergency-start': ['Start emergency mode', 'Shows the emergency banner to everyone, with your message.'],
         'emergency-end': ['End emergency mode', 'Removes the banner; the campus map goes back to normal.'],
         'reset-view': ['Fit view', 'Zooms to show the whole campus and everything on it.'],
+        'fullscreen-map': ['Full screen', 'Fills the screen with the map and its tools. Press again, or Esc, to leave.'],
         'layers-toggle': ['Layers', 'Map style (soft, standard, dark, satellite) and what to show on the map.'],
     };
     Object.entries(panelTips).forEach(([id, [name, desc]]) => { const el = $(id); if (el) { el.dataset.tip = name; el.dataset.tipDesc = desc; el.removeAttribute('title'); } });
@@ -793,6 +795,23 @@ try { if (localStorage.getItem('mm-ui') !== 'classic') document.body.classList.a
     const tip = document.createElement('div');
     tip.className = 'mm-tip'; tip.setAttribute('role', 'tooltip'); tip.hidden = true;
     document.body.append(tip);
+
+    // Full screen: the whole editor (tools on the left, map, panel), so drawing works the same. The hover tip moves
+    // into the full-screen part, or it would be hidden behind it.
+    const fsButton = $('fullscreen-map');
+    fsButton.hidden = !geoLayout.requestFullscreen;
+    fsButton.addEventListener('click', () => {
+        if (document.fullscreenElement) document.exitFullscreen(); else geoLayout.requestFullscreen().catch(() => say('Full screen is not available in this browser.'));
+    });
+    document.addEventListener('fullscreenchange', () => {
+        const on = document.fullscreenElement === geoLayout;
+        geoLayout.classList.toggle('is-fullscreen', on);
+        fsButton.setAttribute('aria-pressed', String(on));
+        fsButton.dataset.tip = on ? 'Exit full screen' : 'Full screen';
+        fsButton.querySelector('[data-fs-icon]').setAttribute('d', on ? 'M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5' : 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5');
+        (document.fullscreenElement || document.body).append(tip);
+        setTimeout(() => { if (mapApi) mapApi.resize(); }, 50);
+    });
     let tipFor = null, tipTimer = 0, tipWarm = 0;
     const tipScope = '.geo-layout, .geo-head';
     function showTip(el) {
