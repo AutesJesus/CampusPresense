@@ -8,7 +8,8 @@ if (PHP_SAPI !== 'cli') {
 }
 
 $scenarios = ['gate_entry_on_grounds', 'building_entry_inside', 'building_exit_back_to_grounds', 'gate_exit_leaves_campus', 'old_scans_ignored', 'over_capacity',
-    'drrm_can_view', 'security_cannot_view', 'save_building', 'reader_used_once', 'setup_needs_map_permission', 'live_data', 'roll_call_export', 'off_campus_count', 'dashboard_outside_counts'];
+    'drrm_can_view', 'security_cannot_view', 'save_building', 'reader_used_once', 'setup_needs_map_permission', 'live_data', 'roll_call_export', 'off_campus_count', 'dashboard_outside_counts',
+    'sex_and_needs_in_snapshot', 'needs_only_for_safety_staff', 'export_has_sex_and_needs', 'page_has_people_window'];
 $scenario = $argv[1] ?? null;
 
 if ($scenario === null) {
@@ -88,7 +89,62 @@ $_GET = [];
 $_POST = [];
 $page = null;
 
+// Sex and assistance for a synthetic person (includes/accessibility.php).
+$profile = static function (int $userId, string $sex, array $needs = [], array $pwd = []) use ($conn): void {
+    accessibility_save($conn, $userId, accessibility_parse(['sex' => $sex, 'assistance' => $needs ? '1' : '', 'needs' => $needs, 'pwd_types' => $pwd], true));
+};
+
 switch ($scenario) {
+    case 'sex_and_needs_in_snapshot':
+        $hall = $makeBuilding('Hall', ['Hall Door'], 30);
+        $a = $makeUser('a');
+        $b = $makeUser('b');
+        $profile($a, 'female', ['pwd', 'pregnant'], ['visual']);
+        $profile($b, 'male', ['prefer_not']);
+        $scan($a, 'Hall Door', 'entry', 5);
+        $scan($b, 'Hall Door', 'entry', 5);
+        $withNeeds = occupancy_snapshot($conn, occupancy_buildings($conn), null, true);
+        $without = occupancy_snapshot($conn, occupancy_buildings($conn));
+        $find = static fn(array $snapshot, int $id) => array_values(array_filter($snapshot['people'], static fn($p) => $p['id'] === $id))[0] ?? null;
+        $testCheck = static function () use ($withNeeds, $without, $find, $a, $b, $hall): array {
+            $pa = $find($withNeeds, $a);
+            $pb = $find($withNeeds, $b);
+            $qa = $find($without, $a);
+            return [$pa && $pa['sex'] === 'female' && $pa['needs'] === ['pwd', 'pregnant'] && $pa['pwd'] === ['visual'] && $pa['buildingId'] === $hall
+                && $pb && $pb['sex'] === 'male' && $pb['needs'] === [] // "prefer not to say" is not a need
+                && $qa && $qa['sex'] === 'female' && $qa['needs'] === [] && $qa['pwd'] === [],
+                'people on campus carry their sex, and their assistance needs only when asked for (safety staff)'];
+        };
+        break;
+    case 'needs_only_for_safety_staff':
+        // The Privacy notice says only Admin, DRRM and Security see assistance details. Those are today's staff roles;
+        // a new staff role must be added to accessibility_staff_can_see() on purpose, so this lists every role.
+        $seen = [];
+        foreach (array_keys(RBAC_STAFF_ROLES) as $role) {
+            $_SESSION['admin'] = ['id' => 1, 'username' => 'x', 'role' => $role];
+            $seen[$role] = accessibility_staff_can_see();
+        }
+        $testCheck = static fn() => [$seen === ['admin' => true, 'security' => true, 'drrm' => true],
+            'assistance details are for the campus safety roles only (Admin, Security, DRRM); got ' . json_encode($seen)];
+        break;
+    case 'export_has_sex_and_needs':
+        $hall = $makeBuilding('Hall', ['Hall Door'], 30);
+        $a = $makeUser('a');
+        $profile($a, 'female', ['pwd'], ['deaf']);
+        $scan($a, 'Hall Door', 'entry', 5);
+        $staff('drrm');
+        $page = 'admin/occupancy.php';
+        $_GET = ['export' => 'csv'];
+        $testCheck = static fn(string $html) => [str_contains($html, 'Sex,Where') && str_contains($html, 'Needs assistance') && str_contains($html, 'Female') && str_contains($html, 'PWD: Deaf or hard of hearing'),
+            'the roll call CSV has sex and, for safety staff, who needs assistance'];
+        break;
+    case 'page_has_people_window':
+        $makeBuilding('Hall', ['Hall Door'], 30);
+        $staff('drrm');
+        $page = 'admin/occupancy.php';
+        $testCheck = static fn(string $html) => [str_contains($html, 'data-occ-group') && str_contains($html, 'name="occ_who" value="assist"') && str_contains($html, 'data-mix="female"') && str_contains($html, 'occ-mix-legend'),
+            'the page has the People window, the Show filter (with Needs assistance for safety staff), the People mix and the dot legend'];
+        break;
     case 'dashboard_outside_counts':
         $before = campus_presence_counts($conn);
         $a = $makeUser('a');
