@@ -6908,6 +6908,13 @@ body:not(.is-app) .occ-stats .history-stat em { overflow: hidden; font-size: 11p
 .occ-map-card .geo-map-toolbar { position: absolute; top: 12px; right: 12px; left: 60px; z-index: 700; display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; padding: 0; border: 0; background: none; pointer-events: none; }
 .occ-map-card .geo-map-toolbar > * { pointer-events: auto; }
 .occ-map-card .geo-map-message { max-width: min(460px, 55%); padding: 7px 12px; border: 1px solid var(--line); border-radius: 12px; background: color-mix(in srgb, var(--surface) 94%, transparent); box-shadow: 0 6px 18px rgba(20, 18, 24, .14); color: var(--text); font-size: 12.5px; font-weight: 600; line-height: 1.4; }
+.occ-map-card .geo-map-message[hidden], .occ-note-open[hidden], .occ-note-hide[hidden] { display: none; }
+/* The note shrinks to "?" after 5 seconds; "?" brings it back with a hide button. */
+.occ-note-open, button.occ-note-open { display: grid; width: 30px; height: 30px; min-height: 0; place-items: center; padding: 0; border: 1px solid var(--line); border-radius: 50%; background: var(--surface); box-shadow: 0 6px 18px rgba(20, 18, 24, .14); color: var(--text); font-size: 14px; font-weight: 800; line-height: 1; }
+.occ-note-open:hover { border-color: var(--accent); color: var(--accent); }
+.occ-note-hide, button.occ-note-hide { display: grid; width: 26px; height: 26px; min-height: 0; flex: none; place-items: center; margin-left: -6px; padding: 0; border: 1px solid var(--line); border-radius: 50%; background: var(--surface); box-shadow: 0 4px 12px rgba(20, 18, 24, .14); color: var(--muted); }
+.occ-note-hide:hover { color: var(--text); }
+.occ-note-hide svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; }
 .occ-map-card .occ-view { border: 1px solid var(--line); background: var(--surface); box-shadow: 0 6px 18px rgba(20, 18, 24, .14); }
 .occ-heat-tools { top: 58px; }
 @media (min-width: 1001px) {
@@ -7812,7 +7819,7 @@ body.mm-pro .geo-layout:fullscreen { padding: 0; background: var(--surface-soft)
 .occ-strip .occ-fit, .occ-strip .occ-base { position: relative; top: auto; left: auto; z-index: auto; display: block; }
 .occ-strip .occ-base-panel { position: absolute; top: -6px; left: calc(100% + 12px); }
 /* The view switch and the Heat settings button moved into the strip; the heat panel opens beside it. */
-.occ-map-card .geo-map-toolbar { left: 58px; }
+.occ-map-card .geo-map-toolbar { left: 58px; justify-content: flex-start; flex-wrap: nowrap; }
 .occ-map-card.is-notes-hidden .geo-map-toolbar { display: none; }
 .occ-map-card .geo-map-toolbar .occ-view { display: none; }
 .occ-map-card .occ-heat-tools { top: 12px; right: auto; left: 58px; z-index: 730; justify-items: start; }
