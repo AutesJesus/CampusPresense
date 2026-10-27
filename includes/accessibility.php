@@ -140,12 +140,13 @@ function accessibility_fields(array $data, string $base, bool $requireSex): stri
         $html .= '<label class="settings-option"><input type="radio" name="sex" value="' . $e($key) . '"' . ($data['sex'] === $key ? ' checked' : '') . ($requireSex ? ' required' : '') . '><span><strong>' . $e($label) . '</strong></span></label>';
     }
     $html .= '</div></fieldset>';
-    $html .= '<label class="settings-check a11y-toggle"><input type="checkbox" name="assistance" value="1" data-a11y-toggle' . ($open ? ' checked' : '') . '><span><strong>I need accessibility / special assistance</strong><small>Optional. Helps campus safety staff assist you in an emergency.</small></span></label>';
+    // One card: the checkbox is its header, and the choices open inside it.
+    $html .= '<div class="a11y-box">';
+    $html .= '<label class="a11y-toggle"><input type="checkbox" name="assistance" value="1" data-a11y-toggle' . ($open ? ' checked' : '') . '><span><strong>I need accessibility / special assistance</strong><small>Optional · helps campus safety staff assist you in an emergency</small></span></label>';
     $html .= '<div class="a11y-panel" data-a11y-panel' . ($open ? '' : ' hidden') . '>';
-    $html .= '<p class="a11y-note">Choose all that apply. Only campus safety staff (Admin, DRRM, Security) see this, to help you in an emergency; maps show counts, never names. You can change or remove it any time in your profile.</p>';
     $html .= '<div class="a11y-needs" role="group" aria-label="Accessibility or special assistance">';
     foreach (ASSISTANCE_NEEDS as $key => $label) {
-        $html .= '<label class="a11y-chip"><input type="checkbox" name="needs[]" value="' . $e($key) . '" data-a11y-need' . (in_array($key, $data['needs'], true) ? ' checked' : '') . '><span>' . $e($label) . '</span></label>';
+        $html .= '<label class="a11y-option"><input type="checkbox" name="needs[]" value="' . $e($key) . '" data-a11y-need' . (in_array($key, $data['needs'], true) ? ' checked' : '') . '><span>' . $e($label) . '</span></label>';
     }
     $html .= '</div>';
     $html .= '<div class="a11y-pwd" data-a11y-pwd' . (in_array('pwd', $data['needs'], true) ? '' : ' hidden') . '><span class="a11y-label" id="a11y-pwd-label">Type of disability <small>choose all that apply</small></span>';
@@ -155,7 +156,8 @@ function accessibility_fields(array $data, string $base, bool $requireSex): stri
     }
     $html .= '</div></details></div>';
     $html .= '<div class="a11y-other" data-a11y-other' . (in_array('other', $data['needs'], true) ? '' : ' hidden') . '><label for="assistance_other">What would help? <span class="settings-optional">optional</span></label><input id="assistance_other" name="assistance_other" type="text" maxlength="' . ASSISTANCE_OTHER_MAX . '" value="' . $e($data['other']) . '" placeholder="e.g. Uses a wheelchair, needs help on stairs"></div>';
-    $html .= '</div></div>';
+    $html .= '<p class="a11y-note">Choose all that apply. Only Admin, DRRM and Security can see this; maps show counts, never names. You can change it any time in your profile.</p>';
+    $html .= '</div></div></div>';
     $html .= '<script src="' . $e($base) . 'assets/js/accessibility-fields.js?v=' . (int) @filemtime(__DIR__ . '/../assets/js/accessibility-fields.js') . '" defer></script>';
     return $html;
 }
