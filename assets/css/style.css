@@ -8188,6 +8188,7 @@ body.mm-pro .geo-layout:fullscreen { padding: 0; background: var(--surface-soft)
 .add-user-head h2 { margin: 0; font-size: 18px; }
 .add-user-head p { margin: 4px 0 0; color: var(--muted); font-size: 13px; line-height: 1.45; }
 .add-user-role { justify-self: start; }
+.add-user-note { margin: -4px 0 0; padding: 9px 12px; border-radius: 10px; background: color-mix(in srgb, var(--info) 12%, transparent); color: var(--text); font-size: 12.5px; line-height: 1.45; }
 .add-user-group { display: grid; gap: 10px; min-width: 0; margin: 0; padding: 14px 0 0; border: 0; border-top: 1px solid var(--line); }
 .add-user-group legend { float: left; width: 100%; margin: 0 0 10px; padding: 0; color: var(--muted); font-size: 11px; font-weight: 800; letter-spacing: .07em; text-transform: uppercase; }
 .add-user-grid { display: grid; clear: both; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }

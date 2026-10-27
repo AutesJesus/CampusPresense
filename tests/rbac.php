@@ -10,7 +10,7 @@ if (PHP_SAPI !== 'cli') {
 $scenarios = ['admin_has_everything', 'security_defaults', 'security_page_blocked', 'security_page_allowed', 'sidebar_hides_links', 'map_action_needs_permission',
     'save_matrix', 'locked_cannot_be_granted', 'reset_role', 'rbac_page_admin_only', 'create_staff', 'cannot_change_own_role', 'disabled_staff_signed_out',
     'disabled_staff_cannot_sign_in', 'bell_filtered', 'user_feature_off', 'user_nav_hides_feature', 'search_users', 'search_admin_only', 'create_staff_from_user', 'user_linked_once',
-    'scanner_only_scans', 'scanner_page_has_no_history', 'scanner_blocked_elsewhere', 'scanner_endpoint_refused', 'scanner_cannot_be_widened', 'scanner_offline_no_log'];
+    'scanner_only_scans', 'scanner_page_has_no_history', 'scanner_blocked_elsewhere', 'scanner_endpoint_refused', 'scanner_cannot_be_widened', 'scanner_offline_no_log', 'create_scanner_from_users_page'];
 $scenario = $argv[1] ?? null;
 
 if ($scenario === null) {
@@ -269,6 +269,17 @@ switch ($scenario) {
         $post(['action' => 'save_permissions', 'perm' => ['scanner' => ['scans.view', 'dashboard.view', 'scanner.use'], 'security' => ['scans.view']]]);
         $testCheck = static fn() => [rbac_role_permissions($conn, 'scanner') === ['scanner.use'] && rbac_save_role($conn, 'scanner', ['scans.view']) === []
             && (int) $conn->query("SELECT COUNT(*) AS c FROM role_permissions WHERE role = 'scanner'")->fetch_assoc()['c'] === 0, 'the Scanner role is fixed: Roles & access cannot add to it'];
+        break;
+    case 'create_scanner_from_users_page':
+        // User Management's "Add user → Scanner" posts these fields (the Add user form's names) to Roles & access.
+        $signIn($makeStaff('admin'), 'admin');
+        $page = 'admin/rbac.php';
+        $post(['action' => 'create_staff', 'account_role' => 'scanner', 'role' => 'scanner', 'first_name' => 'Main Gate', 'last_name' => 'Scanner', 'username' => "{$prefix}-gate", 'email' => '', 'password' => 'abcd-efgh-jkmn-42']);
+        $testCheck = static function () use ($conn, $prefix): array {
+            $row = $conn->query("SELECT * FROM admins WHERE username = '{$prefix}-gate'")->fetch_assoc();
+            return [$row && $row['role'] === 'scanner' && (int) $row['must_change_password'] === 1 && password_verify('abcd-efgh-jkmn-42', $row['password_hash']),
+                'a Scanner account can be made from User Management (posted to Roles & access)'];
+        };
         break;
     case 'scanner_offline_no_log':
         $signIn($makeStaff('scanner'), 'scanner');

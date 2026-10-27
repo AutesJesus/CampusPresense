@@ -485,16 +485,22 @@ $statusChips = [
         <div class="ca-segment add-user-role" role="radiogroup" aria-label="Account type">
             <label><input type="radio" name="account_role" value="student" <?php echo $addRole === 'student' ? 'checked' : ''; ?>><span>Student</span></label>
             <label><input type="radio" name="account_role" value="employee" <?php echo $addRole === 'employee' ? 'checked' : ''; ?>><span>Employee</span></label>
+            <?php if (admin_can('rbac.manage')): ?><label title="A staff account that can only use the RFID scanner (gate stations, IoT readers)"><input type="radio" name="account_role" value="scanner"><span>Scanner</span></label><?php endif; ?>
         </div>
+        <?php if (admin_can('rbac.manage')): ?>
+        <!-- Scanner: a staff account (Roles & access makes it), so the form posts there instead. -->
+        <input type="hidden" name="role" value="scanner" data-scanner-only disabled>
+        <p class="add-user-note" data-scanner-only hidden>A scanner account only records card taps on the RFID scanner: no history, people lists or other pages. Name it after its place, e.g. "Main Gate" "Scanner".</p>
+        <?php endif; ?>
         <fieldset class="add-user-group">
             <legend>Name</legend>
             <div class="add-user-grid is-three">
                 <label>First name<input name="first_name" maxlength="80" required value="<?php echo e($addOld['first_name'] ?? ''); ?>"></label>
-                <label><span>Middle name <small>optional</small></span><input name="middle_name" maxlength="80" value="<?php echo e($addOld['middle_name'] ?? ''); ?>"></label>
+                <label data-person-only><span>Middle name <small>optional</small></span><input name="middle_name" maxlength="80" value="<?php echo e($addOld['middle_name'] ?? ''); ?>"></label>
                 <label>Last name<input name="last_name" maxlength="80" required value="<?php echo e($addOld['last_name'] ?? ''); ?>"></label>
             </div>
         </fieldset>
-        <fieldset class="add-user-group">
+        <fieldset class="add-user-group" data-person-only>
             <legend>School</legend>
             <div class="add-user-grid">
                 <label class="is-wide">Program / Department<select name="department_course" required data-add-program><?php echo program_options($conn, (string) ($addOld['department_course'] ?? '')); ?></select></label>
@@ -507,8 +513,8 @@ $statusChips = [
             <legend>Sign-in and contact</legend>
             <div class="add-user-grid">
                 <label>Username<input name="username" maxlength="50" required autocapitalize="none" spellcheck="false" value="<?php echo e($addOld['username'] ?? ''); ?>" placeholder="e.g. jdelacruz"></label>
-                <label>Mobile number<input name="phone" type="tel" maxlength="30" required value="<?php echo e($addOld['phone'] ?? ''); ?>" placeholder="09XX XXX XXXX"></label>
-                <label class="is-wide">Email<input name="email" type="email" maxlength="190" required value="<?php echo e($addOld['email'] ?? ''); ?>" placeholder="name@example.com"></label>
+                <label data-person-only>Mobile number<input name="phone" type="tel" maxlength="30" required value="<?php echo e($addOld['phone'] ?? ''); ?>" placeholder="09XX XXX XXXX"></label>
+                <label class="is-wide">Email <small data-scanner-only hidden>optional</small><input name="email" type="email" maxlength="190" required data-add-email value="<?php echo e($addOld['email'] ?? ''); ?>" placeholder="name@example.com"></label>
                 <label class="is-wide">Temporary password<span class="add-user-password"><input name="temp_password" minlength="8" maxlength="72" required autocomplete="off" spellcheck="false" value="<?php echo e($tempPassword); ?>"><button type="button" class="btn-outline btn-sm" data-copy-password>Copy</button></span><small>Give this to them privately. They pick their own password the first time they sign in.</small></label>
             </div>
         </fieldset>
@@ -523,8 +529,22 @@ $statusChips = [
         if (dialog.hasAttribute('data-open-on-load')) dialog.showModal();
         // Students pick a program and a year; employees pick a department.
         const program = dialog.querySelector('[data-add-program]');
+        const form = dialog.querySelector('form'), personAction = form.getAttribute('action');
         const syncRole = () => {
             const role = dialog.querySelector('input[name="account_role"]:checked').value;
+            // Scanner: a staff account made by Roles & access (rbac.php), with only a name, username, email and password.
+            const scanner = role === 'scanner';
+            dialog.querySelectorAll('[data-person-only]').forEach((element) => {
+                element.hidden = scanner;
+                element.querySelectorAll('input, select').forEach((input) => { input.disabled = scanner; });
+                if (element.matches('input, select')) element.disabled = scanner;
+            });
+            dialog.querySelectorAll('[data-scanner-only]').forEach((element) => { element.hidden = !scanner; if (element.matches('input')) element.disabled = !scanner; });
+            form.setAttribute('action', scanner ? 'rbac.php' : personAction);
+            form.querySelector('input[name="action"]').value = scanner ? 'create_staff' : 'create_user';
+            form.querySelector('input[name="temp_password"], input[name="password"]').name = scanner ? 'password' : 'temp_password';
+            form.querySelector('[data-add-email]').required = !scanner;
+            if (scanner) return;
             dialog.querySelector('[data-add-year]').hidden = role !== 'student';
             program.querySelectorAll('option[data-role]').forEach((option) => { option.hidden = option.dataset.role !== role; option.disabled = option.hidden; });
             program.querySelectorAll('optgroup').forEach((group) => { group.hidden = ![...group.querySelectorAll('option')].some((option) => !option.hidden); });
@@ -533,7 +553,7 @@ $statusChips = [
         dialog.querySelectorAll('input[name="account_role"]').forEach((input) => input.addEventListener('change', syncRole));
         syncRole();
         dialog.querySelector('[data-copy-password]').addEventListener('click', async (event) => {
-            const input = dialog.querySelector('input[name="temp_password"]');
+            const input = dialog.querySelector('.add-user-password input');
             try { await navigator.clipboard.writeText(input.value); event.target.textContent = 'Copied'; } catch (_) { input.select(); }
             setTimeout(() => { event.target.textContent = 'Copy'; }, 1500);
         });
