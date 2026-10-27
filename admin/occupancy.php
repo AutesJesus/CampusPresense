@@ -110,9 +110,9 @@ $svg = static fn(string $paths): string => '<svg viewBox="0 0 24 24" aria-hidden
     <div><h2>Building occupancy</h2><p class="page-subtitle">Who is on campus right now, and in which building</p></div>
     <div class="dashboard-head-actions">
         <span class="occ-live" data-occ-live><span class="live-dot" aria-hidden="true"></span><span data-occ-updated>Live</span></span>
-        <a class="btn btn-outline" href="occupancy.php?export=csv" data-native><?php echo $svg('<path d="M12 3v12m0 0-4.5-4.5M12 15l4.5-4.5M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/>'); ?>Roll call CSV</a>
-        <button type="button" class="btn-outline" data-occ-simulate aria-pressed="false" title="Try made-up crowd numbers on the map (nothing is saved)"><?php echo $svg('<path d="M9 3h6M10 3v6.5L4.6 18.4A1.7 1.7 0 0 0 6 21h12a1.7 1.7 0 0 0 1.4-2.6L14 9.5V3M7.5 15h9"/>'); ?><span>Simulate</span></button>
-        <?php if ($canSetup): ?><button type="button" class="btn-outline" data-occ-setup aria-pressed="false"><?php echo $svg('<path d="M4 21V5a1 1 0 0 1 1-1h9a1 1 0 0 1 1 1v16M15 10h4a1 1 0 0 1 1 1v10M2.5 21h19M8 8h3M8 12h3"/>'); ?><span>Set up buildings</span></button><?php endif; ?>
+        <?php // Simulate and Set up buildings live in the map's icon panel; these stay (hidden) as the toggles it presses. ?>
+        <button type="button" class="btn-outline" data-occ-simulate aria-pressed="false" hidden><span>Simulate</span></button>
+        <?php if ($canSetup): ?><button type="button" class="btn-outline" data-occ-setup aria-pressed="false" hidden><span>Set up buildings</span></button><?php endif; ?>
     </div>
 </div>
 <?php if ($emergency['active']): ?><div class="alert alert-error occ-emergency" role="alert"><strong>Emergency mode is on.</strong> Use <strong>Roll call</strong> to see everyone still on campus and where they were last seen.</div><?php endif; ?>
@@ -203,14 +203,12 @@ $svg = static fn(string $paths): string => '<svg viewBox="0 0 24 24" aria-hidden
         </section>
         <div class="occ-map-stage">
             <div id="occ-map" class="campus-map geo-map occ-map" role="application" aria-label="Building occupancy map"></div>
-            <button type="button" class="occ-map-btn occ-fit" data-occ-fit title="Show the whole campus"><?php echo $svg('<path d="M3 10.5 12 4l9 6.5"/><path d="M5.5 9v10h13V9M10 19v-5h4v5"/>'); ?><span>Campus</span></button>
-            <!-- Room for the map: hide the list on the right, or fill the screen (the simulation and People windows come along). -->
-            <div class="occ-view-tools" data-occ-view-tools>
-                <button type="button" class="occ-map-btn" data-occ-fullscreen aria-pressed="false" title="Full screen map (Esc to leave)"><svg viewBox="0 0 24 24" aria-hidden="true"><path data-fs-icon d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg><span data-fs-label>Full screen</span></button>
-                <button type="button" class="occ-map-btn" data-occ-side-toggle aria-pressed="false" title="Hide the list on the right"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16"/></svg><span data-side-label>Hide list</span></button>
-            </div>
+            <!-- One panel of icon buttons under the zoom buttons, styled like them; hovering one says what it does
+                 (data-tip). Full screen takes the simulation and People windows along. -->
+            <div class="occ-rail" data-occ-view-tools role="toolbar" aria-label="Map view">
+            <button type="button" class="occ-map-btn is-icon occ-fit" data-occ-fit data-tip="Show the whole campus" aria-label="Show the whole campus"><?php echo $svg('<path d="M3 10.5 12 4l9 6.5"/><path d="M5.5 9v10h13V9M10 19v-5h4v5"/>'); ?></button>
             <div class="occ-base" data-occ-base>
-                <button type="button" class="occ-map-btn" data-occ-base-toggle aria-expanded="false" aria-controls="occ-base-panel" title="Background map"><?php echo $svg('<path d="m12 3 9 5-9 5-9-5 9-5Z"/><path d="m3 13 9 5 9-5"/>'); ?><span>Layers</span></button>
+                <button type="button" class="occ-map-btn is-icon" data-occ-base-toggle aria-expanded="false" aria-controls="occ-base-panel" data-tip="Layers: background map" aria-label="Layers: background map"><?php echo $svg('<path d="m12 3 9 5-9 5-9-5 9-5Z"/><path d="m3 13 9 5 9-5"/>'); ?></button>
                 <div class="occ-base-panel" id="occ-base-panel" data-occ-base-panel hidden>
                     <strong>Background map</strong>
                     <div class="occ-base-options" role="radiogroup" aria-label="Background map">
@@ -219,6 +217,13 @@ $svg = static fn(string $paths): string => '<svg viewBox="0 0 24 24" aria-hidden
                         <?php endforeach; ?>
                     </div>
                 </div>
+            </div>
+            <button type="button" class="occ-map-btn is-icon" data-occ-fullscreen aria-pressed="false" data-tip="Full screen" aria-label="Full screen"><svg viewBox="0 0 24 24" aria-hidden="true"><path data-fs-icon d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+            <button type="button" class="occ-map-btn is-icon" data-occ-side-toggle aria-pressed="false" data-tip="Hide the list on the right" aria-label="Hide the list on the right"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16"/></svg></button>
+            <!-- The page's own actions, also here (they press the header buttons), so they work in full screen too. -->
+            <a class="occ-map-btn is-icon is-group-start" href="occupancy.php?export=csv" data-native data-tip="Download the roll call (CSV)" aria-label="Download the roll call (CSV)"><?php echo $svg('<path d="M12 3v12m0 0-4.5-4.5M12 15l4.5-4.5M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/>'); ?></a>
+            <button type="button" class="occ-map-btn is-icon" data-occ-rail-for="[data-occ-simulate]" aria-pressed="false" data-tip="Simulate crowds" aria-label="Simulate crowds"><?php echo $svg('<path d="M9 3h6M10 3v6.5L4.6 18.4A1.7 1.7 0 0 0 6 21h12a1.7 1.7 0 0 0 1.4-2.6L14 9.5V3M7.5 15h9"/>'); ?></button>
+            <?php if ($canSetup): ?><button type="button" class="occ-map-btn is-icon" data-occ-rail-for="[data-occ-setup]" aria-pressed="false" data-tip="Set up buildings" aria-label="Set up buildings"><?php echo $svg('<path d="M4 21V5a1 1 0 0 1 1-1h9a1 1 0 0 1 1 1v16M15 10h4a1 1 0 0 1 1 1v10M2.5 21h19M8 8h3M8 12h3"/>'); ?></button><?php endif; ?>
             </div>
             <!-- Heat map settings, shown in the Heat map view. -->
             <div class="occ-heat-tools" data-occ-heat-tools hidden>
@@ -876,13 +881,28 @@ $svg = static fn(string $paths): string => '<svg viewBox="0 0 24 24" aria-hidden
     function setSideHidden(hidden) {
         layout.classList.toggle('is-side-hidden', hidden);
         sideToggle.setAttribute('aria-pressed', String(hidden));
-        $('[data-side-label]').textContent = hidden ? 'Show list' : 'Hide list';
-        sideToggle.title = hidden ? 'Show the list on the right' : 'Hide the list on the right';
+        sideToggle.dataset.tip = hidden ? 'Show the list on the right' : 'Hide the list on the right';
+        sideToggle.setAttribute('aria-label', sideToggle.dataset.tip);
         try { localStorage.setItem('occ-side-hidden', hidden ? '1' : '0'); } catch (_) { /* storage blocked */ }
         if (map) map.invalidateSize();
     }
     sideToggle.addEventListener('click', () => setSideHidden(!layout.classList.contains('is-side-hidden')));
     try { if (localStorage.getItem('occ-side-hidden') === '1') setSideHidden(true); } catch (_) { /* storage blocked */ }
+    // Simulate and Set up buildings in the icon panel press the header buttons, and show the same on / off state.
+    document.querySelectorAll('[data-occ-rail-for]').forEach((railButton) => {
+        const original = $(railButton.dataset.occRailFor);
+        if (!original) { railButton.hidden = true; return; }
+        const label = railButton.dataset.tip;
+        railButton.addEventListener('click', () => original.click());
+        const sync = () => {
+            const on = original.getAttribute('aria-pressed') === 'true';
+            railButton.setAttribute('aria-pressed', String(on));
+            railButton.dataset.tip = on ? (original.textContent.trim() || label) : label;
+            railButton.setAttribute('aria-label', railButton.dataset.tip);
+        };
+        new MutationObserver(sync).observe(original, { attributes: true, attributeFilter: ['aria-pressed'] });
+        sync();
+    });
     const mapCard = document.querySelector('.occ-map-card');
     fsButton.hidden = !mapCard.requestFullscreen;
     fsButton.addEventListener('click', () => {
@@ -891,7 +911,8 @@ $svg = static fn(string $paths): string => '<svg viewBox="0 0 24 24" aria-hidden
     document.addEventListener('fullscreenchange', () => {
         const on = document.fullscreenElement === mapCard;
         fsButton.setAttribute('aria-pressed', String(on));
-        $('[data-fs-label]').textContent = on ? 'Exit full screen' : 'Full screen';
+        fsButton.dataset.tip = on ? 'Exit full screen (Esc)' : 'Full screen';
+        fsButton.setAttribute('aria-label', fsButton.dataset.tip);
         $('[data-fs-icon]').setAttribute('d', on ? 'M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5' : 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5');
         setTimeout(fitMapHeight, 50); // the map takes the new size
     });
@@ -1202,6 +1223,8 @@ $svg = static fn(string $paths): string => '<svg viewBox="0 0 24 24" aria-hidden
     function needBadges(p) {
         return needsOf(p).map((need) => `<i class="occ-need" style="--c:${NEED_INFO[need][1]}" title="${need === 'pwd' && p.pwd?.length ? esc(p.pwd.map((type) => pwdTypes[type] || type).join(', ')) : NEED_INFO[need][0]}">${NEED_INFO[need][0]}</i>`).join('');
     }
+    /** "Jerome Castillo" → "J**** C****": first letters only, the same number of stars for every name. */
+    const censorName = (name) => String(name || '').trim().split(/\s+/).filter(Boolean).map((part) => `${part[0].toUpperCase()}****`).join(' ') || '****';
     function tally(people) {
         const counts = { total: people.length, male: 0, female: 0, other: 0, assist: 0, needs: {}, pwd: {} };
         people.forEach((p) => {
@@ -1250,9 +1273,9 @@ $svg = static fn(string $paths): string => '<svg viewBox="0 0 24 24" aria-hidden
         shown.sort((a, b) => needsOf(b).length - needsOf(a).length || a.name.localeCompare(b.name));
         list.innerHTML = !shown.length ? `<li class="occ-empty occ-group-empty"><span>${people.length ? 'Nobody in this group.' : 'Nobody here right now.'}</span></li>`
             : shown.slice(0, 300).map((p) => {
-                const initials = p.name.split(/\s+/).map((part) => part[0] || '').join('').slice(0, 2).toUpperCase();
-                return `<li class="occ-group-person"><span class="occ-avatar" style="background:color-mix(in srgb, ${SEX_COLOURS[sexOf(p)]} 16%, transparent);color:${SEX_COLOURS[sexOf(p)]}" title="${SEX_LABELS[sexOf(p)]}">${esc(initials)}</span>
-                    <span class="occ-person-main"><strong>${esc(p.name)}</strong><small>${p.idNumber ? `${esc(p.idNumber)} · ` : ''}${esc(p.role)}${p.department ? ` · ${esc(p.department)}` : ''}</small>
+                // Private by default: censored name, no photo or ID number (Roll call has the full details).
+                return `<li class="occ-group-person"><i class="occ-dot" style="--c:${SEX_COLOURS[sexOf(p)]}" title="${SEX_LABELS[sexOf(p)]}"></i>
+                    <span class="occ-person-main"><strong class="occ-censored">${esc(censorName(p.name))}</strong><small>${esc(p.role)}${p.department ? ` · ${esc(p.department)}` : ''}</small>
                     ${needsOf(p).length ? `<span class="occ-need-row">${needBadges(p)}${p.pwd?.length ? `<small>${esc(p.pwd.map((type) => pwdTypes[type] || type).join(', '))}</small>` : ''}</span>` : ''}</span></li>`;
             }).join('') + (shown.length > 300 ? `<li class="occ-empty"><span>Showing 300 of ${shown.length}. Use the filters to narrow down.</span></li>` : '');
     }
