@@ -82,11 +82,29 @@ $perks = [
         <h2 id="dl-how">How to install</h2>
         <ol class="dl-steps">
             <li><strong>Download the installer</strong> (or the portable copy) above.</li>
-            <li><strong>Open the downloaded file.</strong> If Windows says "Windows protected your PC", choose <b>More info</b>, then <b>Run anyway</b>.</li>
+            <li><strong>Open the downloaded file.</strong> If Windows says "Windows protected your PC", see below.</li>
             <li><strong>Installer: press OK.</strong> The app is added to the Start menu and the desktop and opens. Portable: it opens straight away.</li>
             <li><strong>Sign in with your staff account</strong>, the same one you use in the browser.</li>
         </ol>
-        <p class="dl-note">The app uses Microsoft Edge WebView2, which Windows 11 and up-to-date Windows 10 already have; if it's missing, the app offers to get it. Windows warns about the file because it isn't from the Microsoft Store; only download it from this page.</p>
+        <p class="dl-note">The app uses Microsoft Edge WebView2, which Windows 11 and up-to-date Windows 10 already have; if it's missing, the app offers to get it.</p>
+    </section>
+
+    <section class="dl-section" id="smartscreen" aria-labelledby="dl-smartscreen">
+        <h2 id="dl-smartscreen">If Windows blocks it</h2>
+        <div class="dl-guide is-wide">
+            <figure>
+                <img src="assets/img/install/smartscreen-step1.jpg" width="640" height="611" loading="lazy" alt="Windows protected your PC: Microsoft Defender SmartScreen prevented an unrecognized app from starting. The More info link is highlighted.">
+                <figcaption><span>1</span><p>Click <b>More info</b> under the message.</p></figcaption>
+            </figure>
+            <figure>
+                <img src="assets/img/install/smartscreen-step2.jpg" width="640" height="628" loading="lazy" alt="The expanded message shows App: Campus Presense Staff Setup.exe and Publisher: Unknown publisher, with Run anyway highlighted next to Don't run.">
+                <figcaption><span>2</span><p>Check the app is <b>Campus Presense Staff</b>, then click <b>Run anyway</b>. <b>Don't run</b> cancels it.</p></figcaption>
+            </figure>
+        </div>
+        <div class="dl-why-blocked">
+            <p><strong>Why this happens:</strong> Campus Presense is a student capstone project, so the app isn't from the Microsoft Store and isn't signed with a paid certificate; that's why Windows shows "Unknown publisher". Microsoft Defender SmartScreen warns about any new program that few people have run yet. It doesn't mean a virus was found.</p>
+            <p>The app is the same staff console you use in the browser, in its own window. To be sure your copy is the real one, download it only from this page; you can also compare its fingerprint below.</p>
+        </div>
         <?php if ($release['notes'] !== ''): ?>
         <div class="dl-new"><h3>What's new<?php echo $release['version'] !== '' ? ' in ' . e($release['version']) : ''; ?></h3><p><?php echo nl2br(e($release['notes'])); ?></p></div>
         <?php endif; ?>
@@ -105,10 +123,10 @@ $perks = [
 </main>
 <?php if ($release && !$inApp) echo app_download_thanks([
     'Open the downloaded file from your browser\'s downloads.',
-    'If Windows says "Windows protected your PC", choose <b>More info</b>, then <b>Run anyway</b>.',
+    'If Windows says "Windows protected your PC", click <b>More info</b>, then <b>Run anyway</b>.',
     'Installer: press <b>OK</b> to add it to the Start menu. Portable: it opens straight away.',
     'Sign in with your staff account.',
-], '#install', 'Show the install steps'); ?>
+], '#smartscreen', 'Show the Windows guide'); ?>
 <script src="assets/js/motion.js?v=<?php echo (int) filemtime(__DIR__ . '/assets/js/motion.js'); ?>"></script>
 <?php legal_dialog(); ?>
 </body>

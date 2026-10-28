@@ -8570,7 +8570,7 @@ body[data-theme="dark"] .an-section .an-card { --s1: #3987e5; --s2: #d95926; --s
 .dl-choice .dl-button { width: 100%; min-height: 46px; margin-top: 6px; font-size: 14.5px; }
 .dl-choice-tag { align-self: flex-start; padding: 2px 9px; border-radius: 999px; background: var(--accent); color: #fff; font-size: 10.5px; font-weight: 800; letter-spacing: .03em; text-transform: uppercase; }
 .dl-warn { padding: 10px 12px; border-radius: 12px; background: color-mix(in srgb, var(--warn) 12%, var(--surface)); }
-@media (max-width: 560px) { .dl-choices { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 560px) { .dl-choices, .dl-guide.is-wide { grid-template-columns: minmax(0, 1fr); } }
 
 /* Play Protect guide (download.php): why it warns, and two annotated screenshots. */
 .dl-why-blocked { display: grid; gap: 8px; padding: 14px 16px; border-radius: 14px; background: color-mix(in srgb, var(--info) 9%, var(--surface)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--info) 22%, transparent); }
