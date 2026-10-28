@@ -12,6 +12,7 @@ if (current_user() && !current_admin()) {
     header('Clear-Site-Data: "cache", "storage"');
 }
 remember_forget_current($conn);
+staff_remember_forget_current($conn);
 // This phone stops getting the account's push notifications.
 if (!empty($_SESSION['push_token'])) campus_push_unregister($conn, (string) $_SESSION['push_token']);
 // Signing out of the app also stops "Count me on campus" for this account, so the phone never reports for whoever

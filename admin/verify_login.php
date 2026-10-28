@@ -44,6 +44,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         'role' => (string) $admin['role'],
     ];
     admin_audit_log($conn, 'admin_login', 'admin', (int) $admin['id'], ['two_step' => 'email code']);
+    staff_remember_after_sign_in($conn, (int) $admin['id']);
     redirect('dashboard.php');
 }
 ?>

@@ -30,6 +30,7 @@ if (in_array(strtolower($password), ['admin', 'password', 'administrator', strto
 // Load the private config first: on the server the database password lives there, not in this project.
 require_once __DIR__ . '/../includes/env_config.php';
 require_once __DIR__ . '/../includes/db.php';
+require_once __DIR__ . '/../includes/remember.php';
 
 $check = $conn->prepare('SELECT id FROM admins WHERE username = ? LIMIT 1');
 $check->bind_param('s', $username);
@@ -48,6 +49,7 @@ if ($reset) {
     $update->bind_param('si', $hash, $id);
     $update->execute();
     $update->close();
+    staff_remember_forget_all($conn, $id); // devices remembered with the old password are signed out
     $conn->query("DELETE FROM authentication_attempts WHERE account_type = 'admin' AND username = '" . $conn->real_escape_string($username) . "'");
     fwrite(STDOUT, "Password reset for {$username}. Sign in with the temporary password; you'll be asked to choose a new one.\n");
     exit(0);

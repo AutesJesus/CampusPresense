@@ -54,6 +54,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         redirect('login.php');
     }
     unset($_SESSION['auth_last_username']['admin'], $_SESSION['auth_lock_until']['admin'], $_SESSION['captcha_login']['admin']);
+    $_SESSION['staff_remember_wanted'] = !empty($_POST['remember_me']);
 
     if (empty($admin['is_active'])) {
         flash('error', 'This staff account has been turned off. Contact an administrator.');
@@ -90,6 +91,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         'role' => (string) $admin['role'],
     ];
     admin_audit_log($conn, 'admin_login', 'admin', (int) $admin['id'], []);
+    staff_remember_after_sign_in($conn, (int) $admin['id']);
 
     redirect('dashboard.php');
 }
@@ -112,6 +114,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         <div class="auth-input"><?php echo auth_icon('lock'); ?><input id="password" name="password" type="password" maxlength="72" autocomplete="current-password" required <?php echo $lastUsername !== '' ? 'autofocus' : ''; ?> placeholder="Your password"></div>
     </div>
     <?php echo captcha_fields('login_admin', $showCaptcha); ?>
+<label class="auth-remember" for="remember_me"><input id="remember_me" name="remember_me" type="checkbox" value="1"<?php echo is_staff_app() ? ' checked' : ''; ?>><span>Remember me on this device <small>Stay signed in for <?php echo STAFF_REMEMBER_DAYS; ?> days. Only on your own computer or the gate PC, never a shared one.</small></span></label>
 <button type="submit" class="auth-submit">Sign in to console <?php echo auth_icon('arrow'); ?></button>
 </form>
 <p class="auth-note"><?php echo auth_icon('shield'); ?>Sign-ins are recorded in the admin audit log. Too many failed attempts lock the account for 15 minutes.</p>

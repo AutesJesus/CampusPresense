@@ -315,12 +315,14 @@ function require_admin(): void
     $stmt->close();
     if (!$adminAccount || empty($adminAccount['is_active'])) {
         unset($_SESSION['admin']);
+        staff_remember_forget_current($conn);
         if ($adminAccount) flash('error', 'This staff account has been turned off. Contact an administrator.');
         redirect('/CampusPresense_2.0/admin/login.php');
     }
     // Lockdown (Advanced settings): Security and DRRM staff are signed out while it's on.
     if ($adminAccount['role'] !== 'admin' && lockdown_on($conn, 'lockdown.staff_admins_only')) {
         unset($_SESSION['admin']);
+        staff_remember_forget_current($conn);
         flash('error', 'The staff console is limited to Admins right now. Contact an administrator.');
         redirect('/CampusPresense_2.0/admin/login.php');
     }
@@ -433,6 +435,7 @@ function user_profile(mysqli $conn): ?array
 
 // "Remember me": no session yet, but this device was remembered at sign-in.
 if (PHP_SAPI !== 'cli') remember_restore($conn);
+if (PHP_SAPI !== 'cli') staff_remember_restore($conn);
 
 // A form bigger than the server accepts (php.ini post_max_size) arrives empty, without its token. Say what happened
 // instead of "This form expired".
