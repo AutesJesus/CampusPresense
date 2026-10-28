@@ -3120,7 +3120,8 @@ body[data-theme="dark"] .geo-layer-emergency[aria-pressed="true"] { background: 
 .safety-popup-head strong { display: block; font-size: 14px; }
 .safety-popup-head small { display: block; color: var(--muted); font-size: 12px; }
 .safety-popup-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; color: var(--muted); font-size: 12px; }
-.safety-popup-link { font-weight: 700; }
+.safety-popup-link { display: inline-flex; align-items: center; min-height: 34px; margin-top: 4px; padding: 0 14px; border: 0; border-radius: 999px; background: var(--accent); color: #fff; font: inherit; font-size: 12.5px; font-weight: 700; cursor: pointer; }
+.safety-popup-link:hover { filter: brightness(1.06); }
 body[data-theme="dark"] .leaflet-popup-content-wrapper, body[data-theme="dark"] .leaflet-popup-tip { background: var(--surface); color: var(--text); }
 body[data-theme="dark"] .leaflet-tooltip { border-color: var(--line); background: var(--surface); color: var(--text); }
 
