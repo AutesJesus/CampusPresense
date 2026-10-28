@@ -577,6 +577,16 @@ $icon = static fn(string $name): string => '<svg viewBox="0 0 24 24" aria-hidden
                     })();
                 </script>
                 <?php endif; ?>
+                <?php $myCredit = credits_for_user($conn, (int) $profile['id']); ?>
+                <div class="settings-divider"></div>
+                <div class="settings-credit">
+                    <span><strong>Pilot tester credit</strong><small><?php if ($myCredit): ?>You're thanked as <b><?php echo e($myCredit['display_name']); ?></b> on the About page<?php echo $myCredit['is_hidden'] ? ' (hidden by an administrator for now)' : ''; ?>. Anyone can see it.<?php else: ?>Add your name, or a nickname, to the pilot testers thanked on the About page. Anyone can see it.<?php endif; ?></small></span>
+                    <div class="settings-credit-row">
+                        <input type="text" name="credit_name" form="credit-form" maxlength="<?php echo CREDIT_NAME_MAX; ?>" value="<?php echo e($myCredit['display_name'] ?? ''); ?>" placeholder="Name in the credits" aria-label="Name in the credits" required data-no-dirty>
+                        <button type="submit" form="credit-form" name="action" value="save" class="btn-outline btn-sm"><?php echo $myCredit ? 'Update' : 'Add me'; ?></button>
+                        <?php if ($myCredit): ?><button type="submit" form="credit-form" name="action" value="remove" class="btn-outline btn-sm" formnovalidate>Remove</button><?php endif; ?>
+                    </div>
+                </div>
             </section>
 
             <section class="settings-card settings-card-danger" id="missing-id-settings" aria-labelledby="missing-id-title">
@@ -601,6 +611,7 @@ $icon = static fn(string $name): string => '<svg viewBox="0 0 24 24" aria-hidden
         <button type="submit" id="save-profile-changes" data-save-button disabled>Save changes</button>
     </div>
 </form>
+<form id="credit-form" method="post" action="credit.php" hidden data-native><input type="hidden" name="_csrf" value="<?php echo e(csrf_token()); ?>"><input type="hidden" name="return" value="profile"><input type="hidden" name="name_choice" value="custom"></form>
 <form id="send-reset-form" method="post" action="settings.php" hidden><input type="hidden" name="_csrf" value="<?php echo e(csrf_token()); ?>"><input type="hidden" name="action" value="send_reset_link"></form>
 <?php if (is_user_app()): ?>
 <form class="app-logout-row" method="post" action="/CampusPresense_2.0/logout.php"><button class="sidebar-logout app-logout-button" type="submit"><svg class="nav-icon" aria-hidden="true"><use href="#icon-logout"/></svg>Log out</button></form>

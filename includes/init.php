@@ -39,6 +39,7 @@ require_once __DIR__ . '/programs.php';
 require_once __DIR__ . '/accessibility.php';
 require_once __DIR__ . '/usability.php';
 require_once __DIR__ . '/mobile_app.php';
+require_once __DIR__ . '/credits.php';
 require_once __DIR__ . '/scans.php';
 require_once __DIR__ . '/presence.php';
 require_once __DIR__ . '/remember.php';

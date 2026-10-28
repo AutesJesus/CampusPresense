@@ -151,7 +151,10 @@ $dayLabel = static function (string $at): string {
     return $day === date('Y-m-d') ? 'Today' : ($day === date('Y-m-d', strtotime('-1 day')) ? 'Yesterday' : date('D, M j', strtotime($at)));
 };
 $kindOf = static fn(array $s): string => $s['result'] === 'recognized' ? (($s['direction'] ?? 'entry') === 'exit' ? 'out' : 'in') : 'flag';
+$homeOk = flash('ok'); $homeError = flash('error'); // e.g. after answering the credits question (credit.php)
 ?>
+<?php if ($homeError): ?><div class="alert alert-error" role="alert"><?php echo e($homeError); ?></div><?php endif; ?>
+<?php if ($homeOk): ?><div class="alert alert-ok" role="status"><?php echo e($homeOk); ?></div><?php endif; ?>
 <section class="me-hero<?php echo $isInside ? ' is-inside' : ''; ?>" aria-labelledby="me-greeting">
     <div class="me-hero-main">
         <p class="me-hero-date"><?php echo e(date('l, F j')); ?></p>
