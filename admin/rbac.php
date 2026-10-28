@@ -157,6 +157,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $stmt->bind_param('ii', $value, $staff['id']);
         $stmt->execute();
         $stmt->close();
+        if (!$turnOn) staff_remember_forget_all($conn, (int) $staff['id']);
         admin_audit_log($conn, $turnOn ? 'staff_account_enabled' : 'staff_account_disabled', 'admin', (int) $staff['id'], ['username' => $staff['username']]);
         flash('ok', "@{$staff['username']} is " . ($turnOn ? 'turned on and can sign in again.' : 'turned off and is signed out on their next click.'));
     } elseif ($action === 'reset_password') {
@@ -168,6 +169,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $stmt->bind_param('si', $hash, $staff['id']);
         $stmt->execute();
         $stmt->close();
+        staff_remember_forget_all($conn, (int) $staff['id']);
         admin_audit_log($conn, 'staff_password_reset', 'admin', (int) $staff['id'], ['username' => $staff['username']]);
         flash('ok', "Temporary password set for @{$staff['username']}. They must choose a new one when they next sign in.");
     }

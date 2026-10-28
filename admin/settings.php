@@ -167,6 +167,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $passwordUpdate->execute();
         $passwordUpdate->close();
         $_SESSION['admin']['must_change_password'] = 0;
+        staff_remember_forget_all($conn, $adminId, true);
         admin_audit_log($conn, 'admin_password_changed', 'admin', $adminId, []);
     }
 

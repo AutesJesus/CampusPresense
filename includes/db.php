@@ -659,6 +659,21 @@ try {
         CONSTRAINT fk_user_remember_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
     ) ENGINE=InnoDB");
 
+    // Staff "Remember me" (a week, includes/remember.php): same idea, for the admins table.
+    $conn->query("CREATE TABLE IF NOT EXISTS admin_remember_tokens (
+        id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+        admin_id INT UNSIGNED NOT NULL,
+        selector CHAR(24) NOT NULL,
+        validator_hash CHAR(64) NOT NULL,
+        expires_at DATETIME NOT NULL,
+        user_agent VARCHAR(190) NULL,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        last_used_at DATETIME NULL,
+        UNIQUE KEY uq_admin_remember_selector (selector),
+        INDEX idx_admin_remember_admin (admin_id),
+        CONSTRAINT fk_admin_remember_admin FOREIGN KEY (admin_id) REFERENCES admins(id) ON DELETE CASCADE
+    ) ENGINE=InnoDB");
+
     // Phone app installs that get push notifications (includes/push.php): one Firebase token per install.
     $conn->query("CREATE TABLE IF NOT EXISTS user_push_tokens (
         id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
