@@ -8572,6 +8572,37 @@ body[data-theme="dark"] .an-section .an-card { --s1: #3987e5; --s2: #d95926; --s
 .dl-warn { padding: 10px 12px; border-radius: 12px; background: color-mix(in srgb, var(--warn) 12%, var(--surface)); }
 @media (max-width: 560px) { .dl-choices { grid-template-columns: minmax(0, 1fr); } }
 
+/* Play Protect guide (download.php): why it warns, and two annotated screenshots. */
+.dl-why-blocked { display: grid; gap: 8px; padding: 14px 16px; border-radius: 14px; background: color-mix(in srgb, var(--info) 9%, var(--surface)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--info) 22%, transparent); }
+.dl-why-blocked p { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.55; }
+.dl-why-blocked strong { color: var(--text); }
+.dl-guide { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.dl-guide figure { display: grid; min-width: 0; gap: 8px; margin: 0; padding: 8px; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); }
+.dl-guide img { display: block; width: 100%; height: auto; border-radius: 10px; background: #111; }
+.dl-guide figcaption { display: flex; align-items: flex-start; gap: 8px; padding: 0 4px 4px; color: var(--muted); font-size: 12.5px; line-height: 1.45; }
+.dl-guide figcaption p { min-width: 0; margin: 0; }
+.dl-guide figcaption b { color: var(--text); }
+.dl-guide figcaption span { display: grid; width: 22px; height: 22px; flex: none; place-items: center; border-radius: 50%; background: var(--accent); color: #fff; font-size: 11.5px; font-weight: 800; }
+
+/* Thank-you after pressing Download. */
+.dl-thanks { width: min(440px, calc(100% - 32px)); max-height: calc(100dvh - 32px); padding: 26px 22px 20px; overflow: auto; border: 0; border-radius: 20px; background: var(--surface); box-shadow: 0 24px 60px rgba(0, 0, 0, .3); color: var(--text); text-align: center; }
+.dl-thanks::backdrop { background: rgba(20, 18, 24, .5); backdrop-filter: blur(3px); }
+.dl-thanks[open] { animation: dl-thanks-in .32s cubic-bezier(.2, .9, .3, 1.15); }
+@keyframes dl-thanks-in { from { opacity: 0; transform: translateY(14px) scale(.96); } }
+.dl-thanks-mark { display: inline-grid; width: 56px; height: 56px; margin-bottom: 8px; place-items: center; border-radius: 50%; background: var(--accent-soft); color: var(--accent); }
+.dl-thanks-mark svg { width: 28px; height: 28px; fill: currentColor; animation: dl-thanks-beat 1.4s ease-in-out .3s 2; }
+@keyframes dl-thanks-beat { 0%, 100% { transform: scale(1); } 30% { transform: scale(1.18); } 60% { transform: scale(.96); } }
+.dl-thanks h2 { margin: 0 0 8px; font-size: 20px; }
+.dl-thanks-lead { margin: 0 0 14px; color: var(--muted); font-size: 13.5px; line-height: 1.55; }
+.dl-thanks-sub { margin: 0 0 6px; color: var(--text); font-size: 13px; font-weight: 600; text-align: left; }
+.dl-thanks-sub b { color: var(--accent); }
+.dl-thanks-steps { margin: 0 0 14px; padding-left: 20px; color: var(--muted); font-size: 13px; line-height: 1.55; text-align: left; }
+.dl-thanks-steps b { color: var(--text); }
+.dl-thanks-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 4px; }
+.dl-thanks-actions .dl-button { width: 100%; min-height: 44px; padding: 0 12px; font: inherit; font-size: 13.5px; font-weight: 700; border: 0; cursor: pointer; }
+@media (max-width: 420px) { .dl-thanks-actions { grid-template-columns: minmax(0, 1fr); } .dl-guide { gap: 8px; } }
+@media (prefers-reduced-motion: reduce) { .dl-thanks[open], .dl-thanks-mark svg { animation: none; } }
+
 .mobile-app-card { margin-bottom: 16px; }
 .mobile-app-current { display: grid; gap: 4px; justify-items: start; margin-top: 14px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface-soft); }
 .mobile-app-current small { color: var(--muted); font-size: 12.5px; }

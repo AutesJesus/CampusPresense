@@ -56,12 +56,12 @@ $perks = [
                     <span class="dl-choice-tag">Recommended</span>
                     <strong>Installer</strong>
                     <small>Adds the app to the Start menu and the desktop. No administrator rights needed; remove it any time from Settings › Apps.</small>
-                    <a class="dl-button" href="download_windows.php?get=setup" download><?php echo $downloadIcon; ?>Download installer</a>
+                    <a class="dl-button" href="download_windows.php?get=setup" download data-app-download><?php echo $downloadIcon; ?>Download installer</a>
                 </div>
                 <div class="dl-choice">
                     <strong>Portable</strong>
                     <small>Nothing is installed: run it from any folder or a USB drive. It keeps its data in a folder next to itself.</small>
-                    <a class="dl-button is-quiet" href="download_windows.php?get=portable" download><?php echo $downloadIcon; ?>Download portable</a>
+                    <a class="dl-button is-quiet" href="download_windows.php?get=portable" download data-app-download><?php echo $downloadIcon; ?>Download portable</a>
                 </div>
             </div>
             <p class="dl-meta"><?php echo e(implode(' · ', array_filter([$release['version'] !== '' ? 'Version ' . $release['version'] : '', mobile_app_size_text($release['size']), 'Windows 10 and 11, 64-bit', $release['uploaded_at'] !== '' ? 'Updated ' . date('M j, Y', strtotime($release['uploaded_at'])) : '']))); ?></p>
@@ -78,7 +78,7 @@ $perks = [
     </section>
 
     <?php if ($release && !$inApp): ?>
-    <section class="dl-section" aria-labelledby="dl-how">
+    <section class="dl-section" id="install" aria-labelledby="dl-how">
         <h2 id="dl-how">How to install</h2>
         <ol class="dl-steps">
             <li><strong>Download the installer</strong> (or the portable copy) above.</li>
@@ -103,6 +103,12 @@ $perks = [
         <p><?php echo e(project_copyright()); ?></p>
     </footer>
 </main>
+<?php if ($release && !$inApp) echo app_download_thanks([
+    'Open the downloaded file from your browser\'s downloads.',
+    'If Windows says "Windows protected your PC", choose <b>More info</b>, then <b>Run anyway</b>.',
+    'Installer: press <b>OK</b> to add it to the Start menu. Portable: it opens straight away.',
+    'Sign in with your staff account.',
+], '#install', 'Show the install steps'); ?>
 <script src="assets/js/motion.js?v=<?php echo (int) filemtime(__DIR__ . '/assets/js/motion.js'); ?>"></script>
 <?php legal_dialog(); ?>
 </body>

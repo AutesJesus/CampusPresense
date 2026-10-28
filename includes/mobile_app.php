@@ -217,3 +217,24 @@ function app_banner(string $cookie, string $href, string $title, string $text, s
         . "<script>if (!window.campusAppBanner) { window.campusAppBanner = true; document.addEventListener('click', (event) => { if (!event.target.closest('[data-app-banner-close]')) return; const banner = event.target.closest('[data-app-banner]'); document.cookie = banner.dataset.appBanner + '=1; max-age=2592000; path=/; SameSite=Lax'; banner.classList.add('is-leaving'); setTimeout(() => banner.remove(), 220); }); }</script>"
         . '</div>';
 }
+
+/**
+ * The thank-you that opens when someone presses a download button (links marked data-app-download): the file still
+ * downloads; this thanks them for testing the capstone and says what to do next. $steps: short next-step lines (HTML).
+ */
+function app_download_thanks(array $steps, string $guideHref, string $guideLabel): string
+{
+    $items = implode('', array_map(static fn(string $step): string => '<li>' . $step . '</li>', $steps));
+    return '<dialog class="dl-thanks" id="dl-thanks" aria-labelledby="dl-thanks-title">'
+        . '<span class="dl-thanks-mark" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 20.5s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.4a4.3 4.3 0 0 1 7.5 2.9c0 5.6-7.5 10.2-7.5 10.2Z"/></svg></span>'
+        . '<h2 id="dl-thanks-title">Thank you for downloading!</h2>'
+        . '<p class="dl-thanks-lead">You\'re one of the first people trying Campus Presense, our capstone project at EVSU – Ormoc City Campus. '
+        . 'Thank you for giving it your time: every tester helps us find what to fix and make it better for everyone on campus.</p>'
+        . '<p class="dl-thanks-sub">Your download has started. Next:</p><ol class="dl-thanks-steps">' . $items . '</ol>'
+        . '<p class="dl-thanks-sub">After using it for a while, please tell us how it went with <b>Rate Campus Presense</b> in the menu. It takes about two minutes.</p>'
+        . '<div class="dl-thanks-actions"><a class="dl-button is-quiet" href="' . e($guideHref) . '" data-thanks-close>' . e($guideLabel) . '</a><button type="button" class="dl-button" data-thanks-close>Got it</button></div>'
+        . '</dialog>'
+        . "<script>(() => { const dialog = document.getElementById('dl-thanks'); if (!dialog || !dialog.showModal) return;"
+        . " document.querySelectorAll('[data-app-download]').forEach((link) => link.addEventListener('click', () => setTimeout(() => { if (!dialog.open) dialog.showModal(); }, 350)));"
+        . " dialog.addEventListener('click', (event) => { if (event.target === dialog || event.target.closest('[data-thanks-close]')) dialog.close(); }); })();</script>";
+}

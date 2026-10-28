@@ -54,7 +54,7 @@ $perks = [
             <p class="dl-state"><strong>The app is for Android phones.</strong> On iPhone, use the website: open it in Safari, tap <b>Share</b>, then <b>Add to Home Screen</b> to keep it one tap away.</p>
             <a class="dl-button is-quiet" href="<?php echo $signedIn ? 'user/dashboard.php' : 'login.php'; ?>"><?php echo $signedIn ? 'Back to your portal' : 'Sign in on the website'; ?></a>
         <?php else: ?>
-            <a class="dl-button" href="download.php?get=apk" download><?php echo $icon('<path d="M12 3v12m0 0-4.5-4.5M12 15l4.5-4.5M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/>'); ?>Download for Android</a>
+            <a class="dl-button" href="download.php?get=apk" download data-app-download><?php echo $icon('<path d="M12 3v12m0 0-4.5-4.5M12 15l4.5-4.5M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/>'); ?>Download for Android</a>
             <p class="dl-meta"><?php echo e(implode(' · ', array_filter([$release['version'] !== '' ? 'Version ' . $release['version'] : '', mobile_app_size_text($release['size']), $release['uploaded_at'] !== '' ? 'Updated ' . date('M j, Y', strtotime($release['uploaded_at'])) : '']))); ?></p>
             <p class="dl-hint">On a computer? Open this page on your phone: <span class="dl-url"><?php echo e($pageAddress); ?></span></p>
         <?php endif; ?>
@@ -76,9 +76,27 @@ $perks = [
             <li><strong>Tap Download for Android.</strong> Your phone saves the file.</li>
             <li><strong>Open the downloaded file</strong> from the notification or your Downloads folder.</li>
             <li><strong>If asked, allow "Install unknown apps"</strong> for your browser, then go back.</li>
-            <li><strong>Tap Install</strong>, open Campus Presense and sign in with your usual account.</li>
+            <li><strong>Tap Install</strong>, open Campus Presense and sign in with your usual account. If Google Play Protect stops it, see below.</li>
         </ol>
-        <p class="dl-note">Android may warn that the app isn't from the Play Store. That's expected for an app shared directly by the campus; only download it from this page.</p>
+    </section>
+
+    <section class="dl-section" id="play-protect" aria-labelledby="dl-protect">
+        <h2 id="dl-protect">If Google Play Protect blocks it</h2>
+        <div class="dl-why-blocked">
+            <p><strong>Why this happens:</strong> Campus Presense is a student capstone project, so it isn't on the Play Store yet; it's shared directly from this site. Play Protect warns about <em>any</em> app from a developer it hasn't seen before, and "App blocked to protect your device" is that warning. It doesn't mean a virus was found.</p>
+            <p>The app is the same Campus Presense you use on the website, in its own app. To be sure your copy is the real one, download it only from this page; you can also compare its fingerprint below.</p>
+        </div>
+        <div class="dl-guide">
+            <figure>
+                <img src="assets/img/install/play-protect-step1.jpg" width="480" height="1067" loading="lazy" alt="Google Play Protect: App blocked to protect your device. The More details link under the message is highlighted.">
+                <figcaption><span>1</span><p>Tap <b>More details</b> under the message.</p></figcaption>
+            </figure>
+            <figure>
+                <img src="assets/img/install/play-protect-step2.jpg" width="480" height="1067" loading="lazy" alt="The expanded Play Protect message, with Install anyway highlighted above the Got it button.">
+                <figcaption><span>2</span><p>Tap <b>Install anyway</b>. Don't tap <b>Got it</b>: that cancels the install.</p></figcaption>
+            </figure>
+        </div>
+        <p class="dl-note">If Play Protect later asks to scan or send the app for review, you can allow it; it doesn't remove the app.</p>
         <?php if ($release['notes'] !== ''): ?>
         <div class="dl-new"><h3>What's new<?php echo $release['version'] !== '' ? ' in ' . e($release['version']) : ''; ?></h3><p><?php echo nl2br(e($release['notes'])); ?></p></div>
         <?php endif; ?>
@@ -95,6 +113,12 @@ $perks = [
         <p><?php echo e(project_copyright()); ?></p>
     </footer>
 </main>
+<?php if ($release && !$inApp && !$ios) echo app_download_thanks([
+    'Open the downloaded file from the notification or your <b>Downloads</b> folder.',
+    'If asked, allow <b>Install unknown apps</b> for your browser.',
+    'If Google Play Protect blocks it, tap <b>More details</b>, then <b>Install anyway</b>.',
+    'Open Campus Presense and sign in with your usual account.',
+], '#play-protect', 'Show the Play Protect guide'); ?>
 <script src="assets/js/motion.js?v=<?php echo (int) filemtime(__DIR__ . '/assets/js/motion.js'); ?>"></script>
 <?php legal_dialog(); ?>
 </body>
