@@ -8460,18 +8460,19 @@ body[data-theme="dark"] .an-section .an-card { --s1: #3987e5; --s2: #d95926; --s
 :root body.is-app .settings-cover { height: 76px; }
 :root body.is-app .settings-cover-button { top: 8px; right: 8px; gap: 5px; padding: 5px 9px; font-size: 11px; }
 :root body.is-app .settings-cover-button svg { width: 13px; height: 13px; }
-:root body.is-app .settings-hero-body { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; gap: 0 14px; padding: 0 16px 14px; text-align: left; }
-:root body.is-app .settings-avatar { grid-row: 1 / span 2; margin-top: -34px; }
 :root body.is-app .settings-avatar-image { width: 76px; height: 76px; border-width: 4px; box-shadow: 0 2px 8px rgba(0, 0, 0, .14); font-size: 23px; }
 :root body.is-app .settings-avatar-button { right: -3px; bottom: 0; width: 26px; height: 26px; border-width: 2px; }
 :root body.is-app .settings-avatar-button svg { width: 12px; height: 12px; }
-:root body.is-app .settings-identity { width: auto; padding-top: 10px; }
+:root body.is-app .settings-hero-body { display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-areas: "photo who" "chips chips"; align-items: end; gap: 0 14px; padding: 0 16px 12px; text-align: left; }
+:root body.is-app .settings-avatar { grid-area: photo; margin-top: -34px; }
+:root body.is-app .settings-identity { grid-area: who; width: auto; padding: 0 0 4px; }
+:root body.is-app .settings-hero-chips { grid-area: chips; justify-content: flex-start; margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); }
+:root body.is-app .settings-hero .settings-status-chip { min-height: 0; margin: 0; padding: 4px 10px; font-size: 11px; }
 :root body.is-app .settings-identity h2 { overflow: hidden; font-size: 17px; text-overflow: ellipsis; white-space: nowrap; }
 :root body.is-app .settings-identity p { justify-content: flex-start; margin-top: 2px; font-size: 12px; }
-:root body.is-app .settings-hero .settings-status-chip { justify-self: start; min-height: 0; margin: 6px 0 0; padding: 3px 9px; font-size: 11px; }
 
 /* Tabs: all five fit (no sideways scroll), icon over label, a sliding underline. */
-:root body.is-app .settings-nav { position: relative; top: auto; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0; margin: 0; padding: 0; overflow: visible; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: transparent; -webkit-mask-image: none; mask-image: none; }
+:root body.is-app .settings-nav { position: relative; top: auto; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0; margin: 0; padding: 0; overflow: visible; border: 1px solid var(--line); border-radius: 14px 14px 0 0; background: var(--surface); -webkit-mask-image: none; mask-image: none; }
 :root body.is-app .settings-nav a { flex-direction: column; justify-content: center; gap: 4px; min-width: 0; margin: 0; padding: 9px 2px 10px; border-radius: 0; background: transparent; color: var(--muted); font-size: 11px; font-weight: 600; line-height: 1.2; text-align: center; white-space: nowrap; transition: color .2s ease; }
 :root body.is-app .settings-nav a:last-child { margin-right: 0; }
 :root body.is-app .settings-nav a svg { width: 19px; height: 19px; flex-basis: auto; }
@@ -8483,6 +8484,15 @@ body[data-theme="dark"] .an-section .an-card { --s1: #3987e5; --s2: #d95926; --s
 :root body.is-app .settings-card-head { justify-content: center; margin: -2px -12px 12px; padding: 2px 12px 11px; border-bottom: 1px solid var(--line); text-align: center; }
 :root body.is-app .settings-card-head .settings-card-icon { display: none; }
 :root body.is-app .settings-card-head h3 { font-size: 15.5px; }
+
+/* The open section joins the tab row above it: square top, no top border (the tab line is the edge). */
+:root body.is-app.settings-tabbed .settings-sections > .settings-card { border-top: 0; border-top-left-radius: 0; border-top-right-radius: 0; }
+
+/* Header chips: card status, and any assistance the person declared. */
+.settings-hero-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.settings-status-chip.tone-a11y { --tone: var(--info); --tone-soft: var(--info-soft); }
+.settings-status-chip svg { width: 13px; height: 13px; flex: none; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+@media (max-width: 600px) { .settings-hero-chips { justify-content: center; } }
 
 /* ---------- Anti-flash guard: keep at the very end of the file ---------- */
 :root { --cp-icon: auto; }

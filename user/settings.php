@@ -411,7 +411,11 @@ $icons = [
     'sliders' => '<path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/>',
     'alert' => '<path d="M12 4 21 20H3L12 4Zm0 6v4.5m0 2.5v.5"/>',
     'camera' => '<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>',
+    'a11y' => '<circle cx="12" cy="4.5" r="1.8"/><path d="M5 8.5l7 1.5 7-1.5M12 10v4.5m0 0-3.5 6m3.5-6 3.5 6"/>',
 ];
+// Assistance the person declared (Personal info), as short chips in the header; "Prefer not to say" shows nothing.
+$assistShort = ['pwd' => 'PWD', 'pregnant' => 'Pregnant', 'senior' => 'Senior citizen', 'mobility_temp' => 'Temporary mobility limit', 'other' => 'Other assistance'];
+$assistLabels = array_values(array_intersect_key($assistShort, array_flip(accessibility_load($conn, (int) current_user()['id'])['needs'])));
 $icon = static fn(string $name): string => '<svg viewBox="0 0 24 24" aria-hidden="true">' . $icons[$name] . '</svg>';
 ?>
 <div class="settings-page">
@@ -440,14 +444,17 @@ $icon = static fn(string $name): string => '<svg viewBox="0 0 24 24" aria-hidden
                 <h2 id="profile-settings-heading"><?php echo e($fullName !== '' ? $fullName : $profile['username']); ?></h2>
                 <p><span class="settings-role"><?php echo e(ucfirst($profile['account_role'] ?? 'student')); ?></span><span>@<?php echo e($profile['username']); ?></span><?php if (!empty($profile['department_course'])): ?><span><?php echo e($profile['department_course']); ?></span><?php endif; ?></p>
             </div>
-            <a class="settings-status-chip <?php echo $cardChip[0]; ?>" href="#campus-id"><i aria-hidden="true"></i><?php echo e($cardChip[1]); ?></a>
+            <div class="settings-hero-chips">
+                <a class="settings-status-chip <?php echo $cardChip[0]; ?>" href="#campus-id"><i aria-hidden="true"></i><?php echo e($cardChip[1]); ?></a>
+                <?php if ($assistLabels): ?><a class="settings-status-chip tone-a11y" href="#personal" title="Shown to campus safety staff during emergencies"><?php echo $icon('a11y'); ?><?php echo e(implode(' · ', $assistLabels)); ?></a><?php endif; ?>
+            </div>
         </div>
     </section>
     <p class="settings-photo-help">Photos: JPG, PNG or WebP up to 5 MB. You can drag and zoom to position them before saving.</p>
 
     <div class="settings-layout">
         <nav class="settings-nav" aria-label="Profile sections" data-settings-nav>
-            <a href="#personal"><?php echo $icon('person'); ?>Personal<span class="settings-nav-more"> info</span></a>
+            <a href="#personal"><?php echo $icon('person'); ?><span>Personal<span class="settings-nav-more"> info</span></span></a>
             <a href="#campus-id"><?php echo $icon('card'); ?>Campus ID</a>
             <a href="#security"><?php echo $icon('lock'); ?>Security</a>
             <a href="#notification-settings"><?php echo $icon('sliders'); ?>Preferences</a>
