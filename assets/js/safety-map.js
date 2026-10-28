@@ -37,7 +37,8 @@
             ];
             if (marker.description) lines.push(`<p class="safety-popup-text">${esc(marker.description)}</p>`);
             if (marker.contact) lines.push(`<p class="safety-popup-text"><b>Contact:</b> ${esc(marker.contact)}</p>`);
-            if (options.directions) lines.push(`<a class="safety-popup-link" href="https://www.google.com/maps/dir/?api=1&destination=${marker.lat},${marker.lng}" target="_blank" rel="noopener">Directions</a>`);
+            // The page routes in-app (campus walkways, around danger areas) when this is pressed.
+            if (options.directions) lines.push(`<button type="button" class="safety-popup-link" data-directions-to="${esc(marker.id)}">Directions</button>`);
             return `<div class="safety-popup">${lines.join('')}</div>`;
         }
         const hazardStyle = { color: '#c62f3a', weight: 2, dashArray: '6 5', fillColor: '#e2434f', fillOpacity: 0.24 };

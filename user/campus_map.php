@@ -542,7 +542,19 @@ $jsonFlags = JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APO
     const testButton = document.getElementById('test-point');
     let testPin = null; // the draggable practice pin, while test mode is on
     let routeRequest = 0; // ignores older results when the pin moves again before a route is ready
+    let destination = null; // a place picked with "Directions"; null routes to the nearest open safe place
     const FAR_FROM_CAMPUS = 2000;
+    // Routes are drawn only from inside the campus fence (the walkways stop at it); no fence saved: within 2 km.
+    const insideCampus = (latlng) => fenceRings.length
+        ? fenceRings.some((ring) => {
+            let inside = false;
+            for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+                const [xi, yi] = ring[i], [xj, yj] = ring[j];
+                if (((yi > latlng.lat) !== (yj > latlng.lat)) && latlng.lng < (xj - xi) * (latlng.lat - yi) / (yj - yi) + xi) inside = !inside;
+            }
+            return inside;
+        })
+        : !markers.length || Math.min(...markers.map((marker) => latlng.distanceTo([marker.lat, marker.lng]))) <= FAR_FROM_CAMPUS;
 
     function showDistances(here) {
         markers.forEach((marker) => {
@@ -570,6 +582,7 @@ $jsonFlags = JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APO
     async function routeFrom(here, { test = false, live = false, follow = false } = {}) {
         const request = ++routeRequest;
         const plan = EvacRoute.planFromMarkers(markers);
+        if (destination) plan.targets = [{ id: destination.id, marker: destination, point: [destination.lat, destination.lng] }];
         setRouteMode(true);
         showDistances(here);
         if (!plan.targets.length) { routeLayer.clearLayers(); say('No open assembly point or shelter is listed right now. Follow staff instructions.'); return; }
@@ -579,17 +592,18 @@ $jsonFlags = JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APO
         const lines = EvacRoute.linesFromFeatures(featureCollection, pathway);
         const buildings = EvacRoute.buildingsFromFeatures(featureCollection);
         const result = EvacRoute.create({ lines, hazards, blocked: plan.blocked, buildings, boundary: fence }).route([here.lat, here.lng], plan.targets);
-        if (!result) { routeLayer.clearLayers(); say('Every open safe place is inside a danger area right now. Follow staff instructions.'); return; }
+        if (!result) { routeLayer.clearLayers(); say(destination ? `${destination.name} is inside a danger area right now. Choose another place or follow staff instructions.` : 'Every open safe place is inside a danger area right now. Follow staff instructions.'); return; }
         EvacRoute.draw(routeLayer, result, 'routePane', { start: !live });
         const name = result.target.marker.name;
+        const nearestText = destination ? `${name} is` : `The nearest open safe place is ${name},`;
         if (result.noRoute) {
             // Never guess a line through buildings: point people to the map and to staff instead.
             const target = markerLayers.get(result.target.marker.id);
             const focus = [here, result.target.point].concat(result.nearestWalkway ? [result.nearestWalkway] : []);
             if (!test && !follow) map.fitBounds(L.latLngBounds(focus), { padding: [70, 70], maxZoom: 18 });
             if (target) target.addTo(map);
-            if (test) { say(`Test point: no mapped walking route from this spot. The nearest open safe place is ${name}, about ${EvacRoute.describe(result).distance} away${result.nearestWalkway ? '; the grey dot is the nearest mapped path' : ''}. Drag the pin to try another spot.`); return; }
-            say(`We couldn't find a mapped walking route from here. The nearest open safe place is ${name}, about ${EvacRoute.describe(result).distance} away${result.nearestWalkway ? '; the grey dot is the nearest mapped path' : ''}. Follow signs and staff instructions.`);
+            if (test) { say(`Test point: no mapped walking route from this spot. ${nearestText} about ${EvacRoute.describe(result).distance} away${result.nearestWalkway ? '; the grey dot is the nearest mapped path' : ''}. Drag the pin to try another spot.`); return; }
+            say(`We couldn't find a mapped walking route from here. ${nearestText} about ${EvacRoute.describe(result).distance} away${result.nearestWalkway ? '; the grey dot is the nearest mapped path' : ''}. Follow signs and staff instructions.`);
             return;
         }
         const target = markerLayers.get(result.target.marker.id);
@@ -661,6 +675,8 @@ $jsonFlags = JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APO
         if (Date.now() - lastFollow < 3000) return;
         lastFollow = Date.now();
         followedFrom = fix.latlng;
+        // Walked out through the gate: the route ends there.
+        if (!insideCampus(fix.latlng)) { stopLocating(); routeRequest++; routeLayer.clearLayers(); setRouteMode(false); say('You left the campus, so the route was cleared. Directions work inside the campus fence only.'); return; }
         routeFrom(fix.latlng, { live: true, follow: true });
     });
 
@@ -679,7 +695,9 @@ $jsonFlags = JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APO
     });
 
     routeButton.addEventListener('click', () => startLiveRoute());
-    function startLiveRoute() {
+    // to: a place from its "Directions" button; none: the nearest open safe place.
+    function startLiveRoute(to = null) {
+        destination = to;
         stopTest();
         setPicking(false);
         if (!locator) { setRouteMode(true); setPicking(true); say('This browser cannot share your location. Tap the map where you are.'); return; }
@@ -689,11 +707,13 @@ $jsonFlags = JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APO
         locator.locate({ good: 25, wait: 8000, progress: (fix) => say(`Getting a precise location… (${within(fix)})`, { quiet: true }) }).then((fix) => {
             routeButton.disabled = false;
             const here = fix.latlng;
-            const nearest = Math.min(...markers.map((marker) => here.distanceTo([marker.lat, marker.lng])));
-            if (nearest > FAR_FROM_CAMPUS) {
-                setRouteMode(true);
-                setPicking(true);
-                say(`You seem to be away from campus (${safety.distanceText(nearest)} from the nearest safe place). Tap the map where you are to see a route.`);
+            // Paths are shown only to someone inside the campus fence.
+            if (!insideCampus(here)) {
+                stopLocating();
+                routeRequest++;
+                routeLayer.clearLayers();
+                setRouteMode(false);
+                say(`You're outside the campus, so no path is shown. Directions${destination ? ` to ${destination.name}` : ''} work once you're inside the campus fence.`);
                 return;
             }
             following = true;
@@ -708,7 +728,7 @@ $jsonFlags = JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APO
             say(locationProblem(error));
         });
     }
-    document.querySelector('[data-route-relocate]').addEventListener('click', () => { stopLocating(); routeRequest++; startLiveRoute(); });
+    document.querySelector('[data-route-relocate]').addEventListener('click', () => { stopLocating(); routeRequest++; startLiveRoute(destination); });
     pickButton.addEventListener('click', () => {
         setPicking(!picking);
         say(picking ? 'Tap the map where you are. The route will start from there.' : 'Using your location again when you press Relocate me.');
@@ -716,18 +736,31 @@ $jsonFlags = JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APO
     document.querySelector('[data-route-clear]').addEventListener('click', () => clearButton.click());
     // The emergency banner's "Route to safety" (on this page), and arriving with ?route=1 from another page.
     document.addEventListener('click', (event) => { if (event.target.closest('[data-route-to-safety]')) { event.preventDefault(); startLiveRoute(); } });
+    // "Directions" in a place's popup: a walking route to that place, from where the person is on campus.
+    document.addEventListener('click', (event) => {
+        const button = event.target.closest('[data-directions-to]');
+        if (!button) return;
+        const place = markers.find((marker) => String(marker.id) === button.dataset.directionsTo);
+        if (!place) return;
+        map.closePopup();
+        startLiveRoute(place);
+    });
     // During an emergency (or when sent here to be routed) find the person and show their route straight away.
     if (markers.length && (emergencyActive || new URLSearchParams(location.search).has('route'))) setTimeout(() => { if (!routeMode && !testPin) startLiveRoute(); }, 400);
     map.on('click', (event) => {
         if (testPin) { testPin.setLatLng(event.latlng); routeFrom(event.latlng, { test: true }); return; }
         // "Not my location" (or no location): the tapped spot is where they are; it replaces the live start.
-        if (picking) { following = false; locator?.stop(); setLocating(false); setPicking(false); routeFrom(event.latlng); }
+        if (picking) {
+            if (!insideCampus(event.latlng)) { say('Tap a spot inside the campus fence. Paths are shown only on campus.'); return; }
+            following = false; locator?.stop(); setLocating(false); setPicking(false); routeFrom(event.latlng);
+        }
     });
     clearButton.addEventListener('click', () => {
         stopLocating();
         stopTest();
         routeRequest++;
         routeLayer.clearLayers();
+        destination = null;
         setRouteMode(false);
         say('Route cleared.');
     });
