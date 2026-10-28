@@ -192,6 +192,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $insert->close();
     accessibility_save($conn, $newUserId, $accessibility);
     unset($_SESSION['old']);
+    // On their first portal page (on the web), offer the Android app or the web version (app_choice_dialog()).
+    $_SESSION['app_choice_for'] = $newUserId;
 
     $accountNote = $roleStatus === 'pending' ? 'Registration successful. Your requested role is pending administrator approval.' : 'Registration successful. Your student account is ready.';
     // No code at sign-up: people sign in right away, and the portal asks them to verify their email
