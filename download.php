@@ -82,10 +82,6 @@ $perks = [
 
     <section class="dl-section" id="play-protect" aria-labelledby="dl-protect">
         <h2 id="dl-protect">If Google Play Protect blocks it</h2>
-        <div class="dl-why-blocked">
-            <p><strong>Why this happens:</strong> Campus Presense is a student capstone project, so it isn't on the Play Store yet; it's shared directly from this site. Play Protect warns about <em>any</em> app from a developer it hasn't seen before, and "App blocked to protect your device" is that warning. It doesn't mean a virus was found.</p>
-            <p>The app is the same Campus Presense you use on the website, in its own app. To be sure your copy is the real one, download it only from this page; you can also compare its fingerprint below.</p>
-        </div>
         <div class="dl-guide">
             <figure>
                 <img src="assets/img/install/play-protect-step1.jpg" width="480" height="1067" loading="lazy" alt="Google Play Protect: App blocked to protect your device. The More details link under the message is highlighted.">
@@ -95,6 +91,10 @@ $perks = [
                 <img src="assets/img/install/play-protect-step2.jpg" width="480" height="1067" loading="lazy" alt="The expanded Play Protect message, with Install anyway highlighted above the Got it button.">
                 <figcaption><span>2</span><p>Tap <b>Install anyway</b>. Don't tap <b>Got it</b>: that cancels the install.</p></figcaption>
             </figure>
+        </div>
+        <div class="dl-why-blocked">
+            <p><strong>Why this happens:</strong> Campus Presense is a student capstone project, so it isn't on the Play Store yet; it's shared directly from this site. Play Protect warns about <em>any</em> app from a developer it hasn't seen before, and "App blocked to protect your device" is that warning. It doesn't mean a virus was found.</p>
+            <p>The app is the same Campus Presense you use on the website, in its own app. To be sure your copy is the real one, download it only from this page; you can also compare its fingerprint below.</p>
         </div>
         <p class="dl-note">If Play Protect later asks to scan or send the app for review, you can allow it; it doesn't remove the app.</p>
         <?php if ($release['notes'] !== ''): ?>
