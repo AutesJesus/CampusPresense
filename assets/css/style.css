@@ -8458,18 +8458,17 @@ body[data-theme="dark"] .an-section .an-card { --s1: #3987e5; --s2: #d95926; --s
 :root body.is-app .settings-hero { border-radius: 18px; box-shadow: none; }
 /* Compact header: short banner, photo on the left overlapping it, name and card status beside it. */
 :root body.is-app .settings-cover { height: 76px; }
-:root body.is-app .settings-cover::after { position: absolute; inset: auto 0 0; height: 30px; background: linear-gradient(transparent, color-mix(in srgb, var(--surface) 45%, transparent)); content: ""; pointer-events: none; }
 :root body.is-app .settings-cover-button { top: 8px; right: 8px; gap: 5px; padding: 5px 9px; font-size: 11px; }
 :root body.is-app .settings-cover-button svg { width: 13px; height: 13px; }
-:root body.is-app .settings-hero-body { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; gap: 2px 12px; padding: 0 14px 12px; text-align: left; }
-:root body.is-app .settings-avatar { grid-row: 1 / span 2; margin-top: -30px; }
-:root body.is-app .settings-avatar-image { width: 72px; height: 72px; border-width: 3px; box-shadow: 0 4px 12px rgba(0, 0, 0, .2); font-size: 22px; }
+:root body.is-app .settings-hero-body { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; gap: 0 14px; padding: 0 16px 14px; text-align: left; }
+:root body.is-app .settings-avatar { grid-row: 1 / span 2; margin-top: -34px; }
+:root body.is-app .settings-avatar-image { width: 76px; height: 76px; border-width: 4px; box-shadow: 0 2px 8px rgba(0, 0, 0, .14); font-size: 23px; }
 :root body.is-app .settings-avatar-button { right: -3px; bottom: 0; width: 26px; height: 26px; border-width: 2px; }
 :root body.is-app .settings-avatar-button svg { width: 12px; height: 12px; }
-:root body.is-app .settings-identity { width: auto; padding-top: 7px; }
+:root body.is-app .settings-identity { width: auto; padding-top: 10px; }
 :root body.is-app .settings-identity h2 { overflow: hidden; font-size: 17px; text-overflow: ellipsis; white-space: nowrap; }
 :root body.is-app .settings-identity p { justify-content: flex-start; margin-top: 2px; font-size: 12px; }
-:root body.is-app .settings-hero .settings-status-chip { justify-self: start; min-height: 0; margin: 4px 0 0; padding: 3px 9px; font-size: 11px; }
+:root body.is-app .settings-hero .settings-status-chip { justify-self: start; min-height: 0; margin: 6px 0 0; padding: 3px 9px; font-size: 11px; }
 
 /* Tabs: all five fit (no sideways scroll), icon over label, a sliding underline. */
 :root body.is-app .settings-nav { position: relative; top: auto; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0; margin: 0; padding: 0; overflow: visible; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: transparent; -webkit-mask-image: none; mask-image: none; }
