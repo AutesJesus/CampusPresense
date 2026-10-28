@@ -15,8 +15,6 @@ if (($_GET['get'] ?? '') === 'apk') {
 $inApp = is_user_app();
 $ios = mobile_app_is_ios();
 $signedIn = current_user() !== null;
-// The address to type on a phone: this host and folder (shown back to the same visitor only).
-$pageAddress = preg_replace('/[^A-Za-z0-9.:-]/', '', (string) ($_SERVER['HTTP_HOST'] ?? '')) . rtrim(str_replace('\\', '/', dirname((string) ($_SERVER['SCRIPT_NAME'] ?? '/download.php'))), '/') . '/download.php';
 $icon = static fn(string $path): string => '<svg viewBox="0 0 24 24" aria-hidden="true">' . $path . '</svg>';
 $perks = [
     ['<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>', 'Alerts that reach you', 'Campus alerts and emergencies arrive as phone notifications, even when the app is closed.'],
@@ -56,7 +54,6 @@ $perks = [
         <?php else: ?>
             <a class="dl-button" href="download.php?get=apk" download data-app-download><?php echo $icon('<path d="M12 3v12m0 0-4.5-4.5M12 15l4.5-4.5M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/>'); ?>Download for Android</a>
             <p class="dl-meta"><?php echo e(implode(' · ', array_filter([$release['version'] !== '' ? 'Version ' . $release['version'] : '', mobile_app_size_text($release['size']), $release['uploaded_at'] !== '' ? 'Updated ' . date('M j, Y', strtotime($release['uploaded_at'])) : '']))); ?></p>
-            <p class="dl-hint">On a computer? Open this page on your phone: <span class="dl-url"><?php echo e($pageAddress); ?></span></p>
         <?php endif; ?>
     </section>
 
