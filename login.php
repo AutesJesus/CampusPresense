@@ -126,4 +126,5 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 <div class="auth-divider"><span>New to Campus Presense?</span></div>
 <a class="btn btn-outline auth-secondary" href="register.php">Create an account</a>
 <?php if (!is_user_app()): ?><p class="auth-switch">Administrator? <a href="admin/login.php">Sign in to the admin console</a></p><?php endif; ?>
+<?php if (!is_user_app() && !mobile_app_is_ios() && mobile_app_release()): ?><p class="auth-switch">On Android? <a href="download.php">Get the app</a></p><?php endif; ?>
 <?php auth_page_end(); ?>

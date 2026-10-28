@@ -79,6 +79,26 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'GET' && empty($_SERVER['HTTP_X_RE
             <?php echo render_bell('user', $userBellUnread); ?>
         </header>
         <main class="app-content">
+<?php if (($activeNav ?? '') !== 'campus-map' && mobile_app_banner_due()): // web portal only; "Not now" hides it for 30 days on this browser ?>
+            <div class="app-banner" role="region" aria-label="Get the app" data-app-banner>
+                <span class="app-banner-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="6" y="2.5" width="12" height="19" rx="2.5"/><path d="M10.5 18.5h3"/></svg></span>
+                <p><strong>Get the Campus Presense app</strong><span>For the full experience: alerts as phone notifications, and your ID and the campus map one tap away.</span></p>
+                <a class="app-banner-link" href="../download.php">Get the app</a>
+                <button type="button" class="app-banner-close" data-app-banner-close aria-label="Not now" title="Not now"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+                <script>
+                    if (!window.campusAppBanner) {
+                        window.campusAppBanner = true;
+                        document.addEventListener('click', (event) => {
+                            if (!event.target.closest('[data-app-banner-close]')) return;
+                            document.cookie = 'cp_app_banner_off=1; max-age=2592000; path=/; SameSite=Lax';
+                            const banner = event.target.closest('[data-app-banner]');
+                            banner.classList.add('is-leaving');
+                            setTimeout(() => banner.remove(), 220);
+                        });
+                    }
+                </script>
+            </div>
+<?php endif; ?>
 <?php $layoutVerified = array_key_exists('email_verified_at', $profile ?? []) ? $profile['email_verified_at'] : (user_profile($conn)['email_verified_at'] ?? null);
 if (empty($layoutVerified) && ($activeNav ?? '') !== 'campus-map'): // not on the map: it needs the whole screen ?>
             <div class="verify-banner" role="status">

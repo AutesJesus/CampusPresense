@@ -29,3 +29,6 @@ zz_*
 .idea/
 Thumbs.db
 .DS_Store
+
+# The Android app offered on download.php (uploaded on the server, can be large)
+uploads/app/

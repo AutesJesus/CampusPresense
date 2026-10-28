@@ -37,6 +37,7 @@ if (is_user_app()) redirect('login.php');
             <span class="landing-choice-go" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></span>
         </a>
         <p class="landing-register">New here? <a href="register.php">Create an account</a></p>
+        <?php if (mobile_app_release() && !mobile_app_is_ios()): ?><p class="landing-register"><a href="download.php">Get the Android app</a></p><?php endif; ?>
     </section>
 
     <footer class="landing-foot">

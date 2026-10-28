@@ -192,6 +192,28 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         redirect('backup.php#email-service');
     }
 
+    // ---------- the Android app offered on download.php ----------
+    if ($action === 'app_upload') {
+        $upload = $_FILES['app_file'] ?? [];
+        $tmp = (string) ($upload['tmp_name'] ?? '');
+        try {
+            if ($tmp !== '' && !is_uploaded_file($tmp)) throw new RuntimeException('The upload did not finish. Try again.');
+            $release = mobile_app_save($tmp, (string) ($upload['name'] ?? ''), (int) ($upload['error'] ?? UPLOAD_ERR_NO_FILE), (string) ($_POST['app_version'] ?? ''), (string) ($_POST['app_notes'] ?? ''), $adminUsername);
+            admin_audit_log($conn, 'mobile_app_uploaded', 'system', null, ['version' => $release['version'], 'size' => mobile_app_size_text($release['size']), 'sha256' => $release['sha256']]);
+            flash('ok', 'Version ' . $release['version'] . ' is now on the download page. Web users see a "Get the app" bar until they dismiss it.');
+        } catch (RuntimeException $error) {
+            flash('error', $error->getMessage());
+        }
+        redirect('backup.php#mobile-app');
+    }
+    if ($action === 'app_remove') {
+        $old = mobile_app_release();
+        mobile_app_remove();
+        if ($old) admin_audit_log($conn, 'mobile_app_removed', 'system', null, ['version' => $old['version']]);
+        flash('ok', 'The app was taken off the download page. The website keeps working as before.');
+        redirect('backup.php#mobile-app');
+    }
+
     // ---------- download a safety copy ----------
     if ($action === 'download_copy') {
         $name = (string) ($_POST['name'] ?? '');
@@ -242,7 +264,7 @@ $icons = [
 ];
 ?>
 <div class="dashboard-head">
-    <div><h2>Advanced settings</h2><p class="page-subtitle">Email service, encrypted backups and restore, and database tools</p></div>
+    <div><h2>Advanced settings</h2><p class="page-subtitle">Email service, the Android app, encrypted backups and restore, and database tools</p></div>
 </div>
 <?php if ($error): ?><div class="alert alert-error" role="alert"><?php echo e($error); ?></div><?php endif; ?>
 <?php if ($ok): ?><div class="alert alert-ok" role="status"><?php echo e($ok); ?></div><?php endif; ?>
@@ -265,6 +287,36 @@ $icons = [
             <?php endforeach; ?>
         </div>
         <div class="mail-service-actions"><button type="submit" class="btn-outline btn-sm">Use selected service</button><small class="muted">Only one service sends at a time. Then send a test email from Campus Alerts.</small></div>
+    </form>
+</section>
+
+<?php $appRelease = mobile_app_release(); $appLimit = mobile_app_upload_limit(); ?>
+<section class="settings-card mobile-app-card" id="mobile-app" aria-labelledby="mobile-app-title">
+    <header class="settings-card-head"><span class="settings-card-icon"><?php echo $svg('<rect x="6" y="2.5" width="12" height="19" rx="2.5"/><path d="M10.5 18.5h3"/>'); ?></span><div><h3 id="mobile-app-title">Android app</h3><p>Upload the signed APK to offer it on the public <a href="../download.php" target="_blank" rel="noopener">download page</a>. Web users then see a "Get the app" bar; iPhone users are not offered it.</p></div></header>
+    <?php if ($appRelease): ?>
+    <div class="mobile-app-current">
+        <span class="mobile-app-chip">On offer</span>
+        <strong><?php echo $appRelease['version'] !== '' ? 'Version ' . e($appRelease['version']) : 'Unnamed version'; ?></strong>
+        <small><?php echo e(implode(' · ', array_filter([mobile_app_size_text($appRelease['size']), $appRelease['uploaded_at'] !== '' ? 'uploaded ' . date('M j, Y g:i A', strtotime($appRelease['uploaded_at'])) : '', $appRelease['uploaded_by'] !== '' ? 'by ' . $appRelease['uploaded_by'] : '']))); ?></small>
+        <code title="SHA-256 fingerprint, shown on the download page"><?php echo e($appRelease['sha256']); ?></code>
+        <form method="post" action="backup.php" data-native onsubmit="return confirm('Take the app off the download page? People who installed it keep it.');">
+            <input type="hidden" name="_csrf" value="<?php echo e(csrf_token()); ?>">
+            <input type="hidden" name="action" value="app_remove">
+            <button type="submit" class="btn-outline btn-sm">Remove from download page</button>
+        </form>
+    </div>
+    <?php else: ?>
+    <p class="mobile-app-empty">No app uploaded yet, so the download page says it's coming and no one sees the "Get the app" bar.</p>
+    <?php endif; ?>
+    <form method="post" action="backup.php" enctype="multipart/form-data" class="mobile-app-form" data-native>
+        <input type="hidden" name="_csrf" value="<?php echo e(csrf_token()); ?>">
+        <input type="hidden" name="action" value="app_upload">
+        <div class="mobile-app-fields">
+            <label>APK file<input type="file" name="app_file" accept=".apk,application/vnd.android.package-archive" required></label>
+            <label>Version<input type="text" name="app_version" maxlength="20" required placeholder="e.g. 1.0.3" value="<?php echo e($appRelease['version'] ?? ''); ?>"></label>
+        </div>
+        <label><span>What's new <span class="settings-optional">optional, shown on the download page</span></span><textarea name="app_notes" rows="2" maxlength="<?php echo MOBILE_APP_NOTES_MAX; ?>" placeholder="e.g. Faster start-up and a clearer campus map."></textarea></label>
+        <div class="mail-service-actions"><button type="submit" class="btn btn-sm"><?php echo $appRelease ? 'Upload new version' : 'Upload app'; ?></button><small class="muted">Use a release build signed with the same key every time (Android refuses updates signed differently). This server accepts up to <?php echo e(mobile_app_size_text($appLimit)); ?>.</small></div>
     </form>
 </section>
 
