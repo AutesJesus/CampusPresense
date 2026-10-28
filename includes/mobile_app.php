@@ -1,17 +1,26 @@
 <?php
 /**
- * The Android app (a WebView of the user portal) offered as a download from this site.
+ * The apps offered as downloads from this site:
+ *   android  the user app (a WebView of the user portal), an APK, on download.php
+ *   windows  the Campus Presense Staff app for Windows, on download_windows.php. One .exe: its file name picks the
+ *            mode, so the same upload is handed out as "...Staff Setup.exe" (installs) and "...Staff Portable.exe".
  *
- * An administrator uploads the signed APK on Advanced settings. It is kept in uploads/app/, which campus-deploy and
- * git both leave alone, so a new code deploy never removes it. People get it from download.php (public): the file is
- * sent by PHP with the Android package type, so it needs no server config, and direct links to the folder are refused.
+ * An administrator uploads them on Advanced settings. They are kept in uploads/app/, which campus-deploy and git both
+ * leave alone, so a code deploy never removes them. PHP sends the files, so they need no server config, and direct
+ * links to the folder are refused.
  */
 
+const MOBILE_APPS = [
+    'android' => ['file' => 'campus-presense.apk', 'meta' => 'release.json', 'ext' => 'apk', 'label' => 'Android app'],
+    'windows' => ['file' => 'campus-presense-staff.exe', 'meta' => 'release-windows.json', 'ext' => 'exe', 'label' => 'Windows staff app'],
+];
 const MOBILE_APP_FILE = 'campus-presense.apk';
 const MOBILE_APP_MAX_BYTES = 150 * 1024 * 1024;
 const MOBILE_APP_NOTES_MAX = 500;
+// What people download for each way of running the Windows app (the app reads its own file name).
+const WINDOWS_APP_NAMES = ['setup' => 'Campus Presense Staff Setup.exe', 'portable' => 'Campus Presense Staff Portable.exe'];
 
-/** Where the APK and its details live (tests point this somewhere else). */
+/** Where the apps and their details live (tests point this somewhere else). */
 function mobile_app_dir(): string
 {
     return $GLOBALS['mobile_app_dir_override'] ?? dirname(__DIR__) . '/uploads/app';
@@ -21,16 +30,18 @@ function mobile_app_dir(): string
  * The release on offer, or null when none was uploaded:
  * ['version', 'notes', 'size', 'sha256', 'uploaded_at' (Y-m-d H:i:s), 'uploaded_by', 'path'].
  */
-function mobile_app_release(): ?array
+function mobile_app_release(string $kind = 'android'): ?array
 {
-    $path = mobile_app_dir() . '/' . MOBILE_APP_FILE;
+    $app = MOBILE_APPS[$kind];
+    $path = mobile_app_dir() . '/' . $app['file'];
     if (!is_file($path)) return null;
-    $meta = json_decode((string) @file_get_contents(mobile_app_dir() . '/release.json'), true);
+    $metaPath = mobile_app_dir() . '/' . $app['meta'];
+    $meta = json_decode((string) @file_get_contents($metaPath), true);
     if (!is_array($meta)) $meta = [];
     // Copied in by hand (no details saved, or a different file): fill them in from the file itself, once.
     if (($meta['size'] ?? null) !== filesize($path) || !preg_match('/^[0-9a-f]{64}$/', (string) ($meta['sha256'] ?? ''))) {
         $meta = ['version' => (string) ($meta['version'] ?? ''), 'notes' => (string) ($meta['notes'] ?? ''), 'size' => filesize($path), 'sha256' => hash_file('sha256', $path), 'uploaded_at' => date('Y-m-d H:i:s', filemtime($path)), 'uploaded_by' => (string) ($meta['uploaded_by'] ?? '')];
-        @file_put_contents(mobile_app_dir() . '/release.json', json_encode($meta, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES));
+        @file_put_contents($metaPath, json_encode($meta, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES));
     }
     return [
         'version' => (string) ($meta['version'] ?? ''),
@@ -62,29 +73,39 @@ function mobile_app_upload_limit(): int
 }
 
 /** Checks an uploaded file and makes it the release on offer. Throws RuntimeException with a message for the admin. */
-function mobile_app_save(string $tmpPath, string $originalName, int $uploadError, string $version, string $notes, string $uploadedBy): array
+function mobile_app_save(string $tmpPath, string $originalName, int $uploadError, string $version, string $notes, string $uploadedBy, string $kind = 'android'): array
 {
-    if ($uploadError === UPLOAD_ERR_NO_FILE) throw new RuntimeException('Choose the APK file first.');
+    $app = MOBILE_APPS[$kind];
+    $isApk = $app['ext'] === 'apk';
+    if ($uploadError === UPLOAD_ERR_NO_FILE) throw new RuntimeException($isApk ? 'Choose the APK file first.' : 'Choose the .exe file first.');
     if (in_array($uploadError, [UPLOAD_ERR_INI_SIZE, UPLOAD_ERR_FORM_SIZE], true)) throw new RuntimeException('The file is larger than this server accepts (' . mobile_app_size_text(mobile_app_upload_limit()) . '). Raise upload_max_filesize and post_max_size, or copy the file to the server by hand.');
     if ($uploadError !== UPLOAD_ERR_OK || !is_file($tmpPath)) throw new RuntimeException('The upload did not finish. Try again.');
     $version = trim($version);
     if (!preg_match('/^[0-9A-Za-z][0-9A-Za-z.\- ]{0,19}$/', $version)) throw new RuntimeException('Enter the version, for example 1.0.3.');
     $notes = trim(str_replace("\r\n", "\n", $notes));
     if (mb_strlen($notes) > MOBILE_APP_NOTES_MAX) throw new RuntimeException('Keep "What\'s new" under ' . MOBILE_APP_NOTES_MAX . ' characters.');
-    if (strtolower(pathinfo($originalName, PATHINFO_EXTENSION)) !== 'apk') throw new RuntimeException('Choose an .apk file (Android Studio: Build → Generate Signed Bundle / APK → APK).');
+    if (strtolower(pathinfo($originalName, PATHINFO_EXTENSION)) !== $app['ext']) {
+        throw new RuntimeException($isApk ? 'Choose an .apk file (Android Studio: Build → Generate Signed Bundle / APK → APK).' : 'Choose the .exe file (either "Campus Presense Staff Setup.exe" or "...Portable.exe": they are the same program).');
+    }
     $size = (int) filesize($tmpPath);
-    if ($size < 1024 || $size > MOBILE_APP_MAX_BYTES) throw new RuntimeException('That file is not a usable APK (size ' . mobile_app_size_text($size) . ').');
-    // An APK is a zip archive with an Android manifest inside.
+    if ($size < 1024 || $size > MOBILE_APP_MAX_BYTES) throw new RuntimeException('That file is not a usable app (size ' . mobile_app_size_text($size) . ').');
     $handle = fopen($tmpPath, 'rb');
-    $magic = $handle ? (string) fread($handle, 4) : '';
+    $head = $handle ? (string) fread($handle, 4096) : '';
     if ($handle) fclose($handle);
-    if ($magic !== "PK\x03\x04") throw new RuntimeException('That file is not an APK.');
-    if (class_exists('ZipArchive')) {
-        $zip = new ZipArchive();
-        $opened = $zip->open($tmpPath, ZipArchive::RDONLY) === true;
-        $hasManifest = $opened && $zip->locateName('AndroidManifest.xml') !== false;
-        if ($opened) $zip->close();
-        if (!$hasManifest) throw new RuntimeException('That file is not an Android app (no AndroidManifest.xml inside).');
+    if ($isApk) {
+        // An APK is a zip archive with an Android manifest inside.
+        if (substr($head, 0, 4) !== "PK\x03\x04") throw new RuntimeException('That file is not an APK.');
+        if (class_exists('ZipArchive')) {
+            $zip = new ZipArchive();
+            $opened = $zip->open($tmpPath, ZipArchive::RDONLY) === true;
+            $hasManifest = $opened && $zip->locateName('AndroidManifest.xml') !== false;
+            if ($opened) $zip->close();
+            if (!$hasManifest) throw new RuntimeException('That file is not an Android app (no AndroidManifest.xml inside).');
+        }
+    } else {
+        // A Windows program: "MZ", then a pointer to the "PE" header.
+        $peAt = strlen($head) >= 64 ? unpack('V', substr($head, 60, 4))[1] : 0;
+        if (substr($head, 0, 2) !== 'MZ' || $peAt < 64 || $peAt > 4000 || substr($head, $peAt, 4) !== "PE\0\0") throw new RuntimeException('That file is not a Windows program.');
     }
 
     $dir = mobile_app_dir();
@@ -93,35 +114,46 @@ function mobile_app_save(string $tmpPath, string $originalName, int $uploadError
     // Copy beside the old file, then swap, so a download in progress never gets half a file.
     $staging = $dir . '/.incoming-' . bin2hex(random_bytes(6));
     if (!@copy($tmpPath, $staging)) throw new RuntimeException('The server could not save the file. Check the permissions of uploads/app/.');
-    if (!@rename($staging, $dir . '/' . MOBILE_APP_FILE)) {
+    if (!@rename($staging, $dir . '/' . $app['file'])) {
         @unlink($staging);
-        throw new RuntimeException('The server could not replace the old APK. Try again.');
+        throw new RuntimeException('The server could not replace the old file. Try again.');
     }
-    $meta = ['version' => $version, 'notes' => $notes, 'size' => $size, 'sha256' => hash_file('sha256', $dir . '/' . MOBILE_APP_FILE), 'uploaded_at' => date('Y-m-d H:i:s'), 'uploaded_by' => $uploadedBy];
-    file_put_contents($dir . '/release.json', json_encode($meta, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES));
-    return mobile_app_release();
+    $meta = ['version' => $version, 'notes' => $notes, 'size' => $size, 'sha256' => hash_file('sha256', $dir . '/' . $app['file']), 'uploaded_at' => date('Y-m-d H:i:s'), 'uploaded_by' => $uploadedBy];
+    file_put_contents($dir . '/' . $app['meta'], json_encode($meta, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES));
+    return mobile_app_release($kind);
 }
 
 /** Stops the download offer (the website keeps working). */
-function mobile_app_remove(): void
+function mobile_app_remove(string $kind = 'android'): void
 {
-    @unlink(mobile_app_dir() . '/' . MOBILE_APP_FILE);
-    @unlink(mobile_app_dir() . '/release.json');
+    @unlink(mobile_app_dir() . '/' . MOBILE_APPS[$kind]['file']);
+    @unlink(mobile_app_dir() . '/' . MOBILE_APPS[$kind]['meta']);
 }
 
-/** Files here are only handed out by download.php; no listing and no direct links (the folder is outside git and deploys). */
+/** Files here are only handed out by the download pages; no listing and no direct links (the folder is outside git and deploys). */
 function mobile_app_protect_dir(string $dir): void
 {
     if (is_file($dir . '/.htaccess')) return;
-    @file_put_contents($dir . '/.htaccess', "# Written by includes/mobile_app.php: the APK is sent by download.php.\nOptions -Indexes\n<IfModule mod_authz_core.c>\n    Require all denied\n</IfModule>\n");
+    @file_put_contents($dir . '/.htaccess', "# Written by includes/mobile_app.php: the apps are sent by download.php and download_windows.php.\nOptions -Indexes\n<IfModule mod_authz_core.c>\n    Require all denied\n</IfModule>\n");
 }
 
 /** Sends the APK as a download and stops (download.php?get=apk). */
 function mobile_app_send(array $release): void
 {
-    while (ob_get_level() > 0) ob_end_clean();
     $name = 'campus-presense' . ($release['version'] !== '' ? '-' . preg_replace('/[^0-9A-Za-z.\-]/', '', $release['version']) : '') . '.apk';
-    header('Content-Type: application/vnd.android.package-archive');
+    mobile_app_stream($release, $name, 'application/vnd.android.package-archive');
+}
+
+/** Sends the Windows app under the name that picks its mode ('setup' or 'portable') and stops. */
+function windows_app_send(array $release, string $variant): void
+{
+    mobile_app_stream($release, WINDOWS_APP_NAMES[$variant] ?? WINDOWS_APP_NAMES['setup'], 'application/vnd.microsoft.portable-executable');
+}
+
+function mobile_app_stream(array $release, string $name, string $type): void
+{
+    while (ob_get_level() > 0) ob_end_clean();
+    header('Content-Type: ' . $type);
     header('Content-Disposition: attachment; filename="' . $name . '"');
     header('Content-Length: ' . $release['size']);
     header('X-Content-Type-Options: nosniff');
@@ -140,4 +172,48 @@ function mobile_app_is_ios(): bool
 function mobile_app_banner_due(): bool
 {
     return !is_user_app() && !mobile_app_is_ios() && empty($_COOKIE['cp_app_banner_off']) && mobile_app_release() !== null;
+}
+
+/** A Windows browser (the staff app runs on Windows only). */
+function windows_app_is_windows(): bool
+{
+    return str_contains((string) ($_SERVER['HTTP_USER_AGENT'] ?? ''), 'Windows NT');
+}
+
+/** The "Get the Windows app" bar in the staff console: on offer, in a Windows browser, not the app itself, not dismissed. */
+function windows_app_banner_due(): bool
+{
+    return !is_staff_app() && windows_app_is_windows() && empty($_COOKIE['cp_staff_app_banner_off']) && mobile_app_release('windows') !== null;
+}
+
+/**
+ * "Get the app" buttons for the sign-in pages: Android (user app) and Windows (staff app), each opening its download
+ * page. Only apps that are on offer; none inside either app; no Android button on an iPhone. $staffFirst on the
+ * staff sign-in. $base is the path to the site root ('' or '../').
+ */
+function app_download_buttons(string $base = '', bool $staffFirst = false): string
+{
+    if (is_user_app() || is_staff_app()) return '';
+    $buttons = [];
+    if (!mobile_app_is_ios() && mobile_app_release('android')) {
+        $buttons['android'] = '<a class="auth-app" href="' . e($base) . 'download.php"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17.6 9.48 19.44 6.3a.38.38 0 0 0-.66-.38l-1.86 3.22a11.5 11.5 0 0 0-9.84 0L5.22 5.92a.38.38 0 0 0-.66.38L6.4 9.48A10.8 10.8 0 0 0 1 18h22a10.8 10.8 0 0 0-5.4-8.52ZM7 15.25a1.25 1.25 0 1 1 0-2.5 1.25 1.25 0 0 1 0 2.5Zm10 0a1.25 1.25 0 1 1 0-2.5 1.25 1.25 0 0 1 0 2.5Z"/></svg><span><small>Get the app for</small><strong>Android</strong></span></a>';
+    }
+    if (mobile_app_release('windows')) {
+        $buttons['windows'] = '<a class="auth-app" href="' . e($base) . 'download_windows.php"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5.1 10.4 4v7.1H3Zm8.4-1.2L21 2.5v8.6h-9.6ZM3 12.9h7.4V20L3 18.9Zm8.4 0H21v8.6l-9.6-1.4Z"/></svg><span><small>Staff app for</small><strong>Windows</strong></span></a>';
+    }
+    if (!$buttons) return '';
+    if ($staffFirst) krsort($buttons);
+    return '<div class="auth-apps"><div class="auth-divider"><span>Get the app</span></div><div class="auth-apps-row' . (count($buttons) === 1 ? ' is-single' : '') . '">' . implode('', $buttons) . '</div></div>';
+}
+
+/** The dismissible "Get the app" bar at the top of a portal. "Not now" sets $cookie for 30 days on this browser. */
+function app_banner(string $cookie, string $href, string $title, string $text, string $iconPath): string
+{
+    return '<div class="app-banner" role="region" aria-label="' . e($title) . '" data-app-banner="' . e($cookie) . '">'
+        . '<span class="app-banner-icon" aria-hidden="true"><svg viewBox="0 0 24 24">' . $iconPath . '</svg></span>'
+        . '<p><strong>' . e($title) . '</strong><span>' . e($text) . '</span></p>'
+        . '<a class="app-banner-link" href="' . e($href) . '">Get the app</a>'
+        . '<button type="button" class="app-banner-close" data-app-banner-close aria-label="Not now" title="Not now"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>'
+        . "<script>if (!window.campusAppBanner) { window.campusAppBanner = true; document.addEventListener('click', (event) => { if (!event.target.closest('[data-app-banner-close]')) return; const banner = event.target.closest('[data-app-banner]'); document.cookie = banner.dataset.appBanner + '=1; max-age=2592000; path=/; SameSite=Lax'; banner.classList.add('is-leaving'); setTimeout(() => banner.remove(), 220); }); }</script>"
+        . '</div>';
 }

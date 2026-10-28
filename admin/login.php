@@ -116,4 +116,5 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 </form>
 <p class="auth-note"><?php echo auth_icon('shield'); ?>Sign-ins are recorded in the admin audit log. Too many failed attempts lock the account for 15 minutes.</p>
 <?php if (!is_staff_app()): ?><p class="auth-switch">Not staff? <a href="../login.php">Go to the campus sign in</a></p><?php endif; ?>
+<?php echo app_download_buttons('../', true); ?>
 <?php auth_page_end('../'); ?>
