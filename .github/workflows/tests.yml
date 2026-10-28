@@ -49,7 +49,7 @@ jobs:
       - uses: shivammathur/setup-php@v2
         with:
           php-version: ${{ matrix.php }}
-          extensions: mysqli, mbstring, openssl, curl, zlib
+          extensions: mysqli, mbstring, openssl, curl, zlib, zip
           coverage: none
 
       - name: Run test suites

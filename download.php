@@ -1,0 +1,101 @@
+<?php
+// Public page for the Android app (includes/mobile_app.php): what it adds, how to install it, and the file itself
+// (download.php?get=apk). No sign-in needed, so it can be shared as a link or a QR code.
+require_once __DIR__ . '/includes/init.php';
+
+$release = mobile_app_release();
+if (($_GET['get'] ?? '') === 'apk') {
+    if (!$release) {
+        http_response_code(404);
+        redirect('download.php');
+    }
+    mobile_app_send($release);
+}
+
+$inApp = is_user_app();
+$ios = mobile_app_is_ios();
+$signedIn = current_user() !== null;
+// The address to type on a phone: this host and folder (shown back to the same visitor only).
+$pageAddress = preg_replace('/[^A-Za-z0-9.:-]/', '', (string) ($_SERVER['HTTP_HOST'] ?? '')) . rtrim(str_replace('\\', '/', dirname((string) ($_SERVER['SCRIPT_NAME'] ?? '/download.php'))), '/') . '/download.php';
+$icon = static fn(string $path): string => '<svg viewBox="0 0 24 24" aria-hidden="true">' . $path . '</svg>';
+$perks = [
+    ['<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>', 'Alerts that reach you', 'Campus alerts and emergencies arrive as phone notifications, even when the app is closed.'],
+    ['<path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11Z"/><circle cx="12" cy="10" r="2.5"/>', 'Count me on campus', 'Your phone can mark you on campus when you arrive, and the map shows your way to safety.'],
+    ['<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18M7 15h4"/>', 'Always one tap away', 'Stays signed in, opens straight to your ID, attendance and hotlines, and works on a weak signal.'],
+];
+?>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Get the app | Campus Presense</title>
+    <meta name="description" content="Download the Campus Presense Android app: campus alerts, your campus ID and the emergency map on your phone.">
+    <?php echo page_head_guard() . page_head_icons(); ?>
+    <link rel="preload" href="assets/fonts/plus-jakarta-sans-latin.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="stylesheet" href="assets/css/style.css?v=<?php echo (int) filemtime(__DIR__ . '/assets/css/style.css'); ?>">
+</head>
+<body class="landing-body page-enter">
+<main class="landing dl-page">
+    <section class="landing-hero">
+        <span class="landing-mark"><?php echo brand_logo_animated('is-intro'); ?></span>
+        <h1>Get the Campus Presense app</h1>
+        <p class="landing-tagline">Your campus ID, attendance, live alerts and the emergency map, in one app on your Android phone.</p>
+    </section>
+
+    <section class="dl-card" aria-label="Download">
+        <?php if ($inApp): ?>
+            <p class="dl-state"><strong>You're already using the app.</strong> Updates to the website reach it on their own.</p>
+            <a class="dl-button is-quiet" href="user/dashboard.php">Back to the app</a>
+        <?php elseif (!$release): ?>
+            <p class="dl-state"><strong>The app isn't ready to download yet.</strong> Everything works on the website in the meantime.</p>
+            <a class="dl-button is-quiet" href="<?php echo $signedIn ? 'user/dashboard.php' : 'login.php'; ?>"><?php echo $signedIn ? 'Back to your portal' : 'Sign in on the website'; ?></a>
+        <?php elseif ($ios): ?>
+            <p class="dl-state"><strong>The app is for Android phones.</strong> On iPhone, use the website: open it in Safari, tap <b>Share</b>, then <b>Add to Home Screen</b> to keep it one tap away.</p>
+            <a class="dl-button is-quiet" href="<?php echo $signedIn ? 'user/dashboard.php' : 'login.php'; ?>"><?php echo $signedIn ? 'Back to your portal' : 'Sign in on the website'; ?></a>
+        <?php else: ?>
+            <a class="dl-button" href="download.php?get=apk" download><?php echo $icon('<path d="M12 3v12m0 0-4.5-4.5M12 15l4.5-4.5M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/>'); ?>Download for Android</a>
+            <p class="dl-meta"><?php echo e(implode(' · ', array_filter([$release['version'] !== '' ? 'Version ' . $release['version'] : '', mobile_app_size_text($release['size']), $release['uploaded_at'] !== '' ? 'Updated ' . date('M j, Y', strtotime($release['uploaded_at'])) : '']))); ?></p>
+            <p class="dl-hint">On a computer? Open this page on your phone: <span class="dl-url"><?php echo e($pageAddress); ?></span></p>
+        <?php endif; ?>
+    </section>
+
+    <section class="dl-section" aria-labelledby="dl-why">
+        <h2 id="dl-why">Why get the app</h2>
+        <ul class="dl-perks">
+            <?php foreach ($perks as [$path, $title, $text]): ?>
+            <li><span class="dl-perk-icon"><?php echo $icon($path); ?></span><span><strong><?php echo e($title); ?></strong><small><?php echo e($text); ?></small></span></li>
+            <?php endforeach; ?>
+        </ul>
+    </section>
+
+    <?php if ($release && !$inApp && !$ios): ?>
+    <section class="dl-section" aria-labelledby="dl-how">
+        <h2 id="dl-how">How to install</h2>
+        <ol class="dl-steps">
+            <li><strong>Tap Download for Android.</strong> Your phone saves the file.</li>
+            <li><strong>Open the downloaded file</strong> from the notification or your Downloads folder.</li>
+            <li><strong>If asked, allow "Install unknown apps"</strong> for your browser, then go back.</li>
+            <li><strong>Tap Install</strong>, open Campus Presense and sign in with your usual account.</li>
+        </ol>
+        <p class="dl-note">Android may warn that the app isn't from the Play Store. That's expected for an app shared directly by the campus; only download it from this page.</p>
+        <?php if ($release['notes'] !== ''): ?>
+        <div class="dl-new"><h3>What's new<?php echo $release['version'] !== '' ? ' in ' . e($release['version']) : ''; ?></h3><p><?php echo nl2br(e($release['notes'])); ?></p></div>
+        <?php endif; ?>
+        <details class="dl-check">
+            <summary>Check the file (SHA-256)</summary>
+            <p>The file you download should have this fingerprint:</p>
+            <code><?php echo e($release['sha256']); ?></code>
+        </details>
+    </section>
+    <?php endif; ?>
+
+    <footer class="landing-foot">
+        <p><a href="<?php echo $signedIn ? 'user/dashboard.php' : 'index.php'; ?>"><?php echo $signedIn ? 'Back to your portal' : 'Campus Presense home'; ?></a> · <?php echo legal_links(); ?></p>
+        <p><?php echo e(project_copyright()); ?></p>
+    </footer>
+</main>
+<script src="assets/js/motion.js?v=<?php echo (int) filemtime(__DIR__ . '/assets/js/motion.js'); ?>"></script>
+<?php legal_dialog(); ?>
+</body>
+</html>

@@ -1,0 +1,167 @@
+<?php
+// Checks the Android app download (includes/mobile_app.php): the file checks on upload, the release details, the
+// public download page, the "Get the app" bar on the web portal and the admin card. Files go to a temporary folder,
+// never uploads/app/; database rows are rolled back.
+// Usage: php tests/mobile_app.php            (runs every scenario in its own process)
+//        php tests/mobile_app.php <scenario> (internal)
+if (PHP_SAPI !== 'cli') {
+    http_response_code(404);
+    exit;
+}
+
+$scenarios = ['none_without_file', 'rejects_bad_files', 'saves_and_describes', 'hand_copied_file', 'remove', 'download_page_offers_file', 'download_page_without_file', 'download_page_iphone', 'banner_on_web_portal', 'banner_hidden_in_app_or_dismissed', 'admin_card'];
+$scenario = $argv[1] ?? null;
+
+if ($scenario === null) {
+    $failed = 0;
+    foreach ($scenarios as $name) {
+        $output = [];
+        exec(escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg(__FILE__) . ' ' . escapeshellarg($name) . ' 2>&1', $output, $code);
+        $line = trim(implode(' ', $output));
+        $passed = $code === 0 && str_starts_with($line, 'PASS');
+        if (!$passed) $failed++;
+        fwrite(STDOUT, ($passed ? '  ok   ' : '  FAIL ') . $name . ($passed ? '' : ' — ' . substr($line, 0, 400)) . "\n");
+    }
+    fwrite($failed ? STDERR : STDOUT, $failed ? "{$failed} mobile app check(s) failed.\n" : "All mobile app checks passed.\n");
+    exit($failed ? 1 : 0);
+}
+
+require_once __DIR__ . '/../includes/init.php';
+$conn->begin_transaction();
+$GLOBALS['campus_db_outer_transaction'] = true;
+$prefix = 'zzapp' . bin2hex(random_bytes(3));
+$dir = sys_get_temp_dir() . '/' . $prefix;
+$GLOBALS['mobile_app_dir_override'] = $dir;
+
+$testHtml = '';
+$testCheck = static fn(): array => [false, 'scenario did not finish'];
+register_shutdown_function(static function () use (&$testCheck, &$testHtml, $conn, $dir): void {
+    while (ob_get_level() > 0) $testHtml .= (string) ob_get_clean();
+    try {
+        [$passed, $message] = $testCheck($testHtml);
+    } catch (Throwable $error) {
+        [$passed, $message] = [false, get_class($error) . ': ' . $error->getMessage() . ' line ' . $error->getLine()];
+    }
+    $lastError = error_get_last();
+    if ($lastError && in_array($lastError['type'], [E_ERROR, E_PARSE, E_CORE_ERROR, E_COMPILE_ERROR], true)) {
+        [$passed, $message] = [false, 'Fatal: ' . $lastError['message'] . ' line ' . $lastError['line']];
+    }
+    $conn->rollback();
+    foreach (glob($dir . '/{,.}*', GLOB_BRACE) ?: [] as $file) if (is_file($file)) @unlink($file);
+    @rmdir($dir);
+    fwrite($passed ? STDOUT : STDERR, ($passed ? 'PASS ' : 'FAIL ') . $message . "\n");
+    exit($passed ? 0 : 1);
+});
+
+// A small stand-in APK: a zip with an Android manifest (and some padding so it is over the 1 KB minimum).
+$makeApk = static function (bool $manifest = true) use ($prefix): string {
+    $path = sys_get_temp_dir() . "/{$prefix}-" . bin2hex(random_bytes(3)) . '.zip';
+    $zip = new ZipArchive();
+    $zip->open($path, ZipArchive::CREATE);
+    if ($manifest) $zip->addFromString('AndroidManifest.xml', str_repeat('m', 200));
+    $zip->addFromString('classes.dex', random_bytes(4096));
+    $zip->close();
+    return $path;
+};
+$tryError = static function (callable $save): string {
+    try { $save(); return ''; } catch (RuntimeException $error) { return $error->getMessage(); }
+};
+$publish = static function (string $version = '1.0.3', string $notes = 'Faster start-up') use ($makeApk): array {
+    return mobile_app_save($makeApk(), 'app-release.apk', UPLOAD_ERR_OK, $version, $notes, 'admin');
+};
+$makeUser = static function () use ($conn, $prefix): int {
+    $conn->query("INSERT INTO users (username, password_hash, first_name, last_name, email, phone, department_course, account_role, email_verified_at) VALUES ('{$prefix}', 'x', 'App', 'Tester', '{$prefix}@example.test', '09170000000', 'BSIT', 'student', NOW())");
+    return (int) $conn->insert_id;
+};
+$_SERVER['REQUEST_METHOD'] = 'GET';
+$_SERVER['HTTP_USER_AGENT'] = 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 Chrome/130.0 Mobile Safari/537.36';
+$_SERVER['HTTP_HOST'] = 'campus.example.test';
+$_GET = [];
+$_POST = [];
+$_COOKIE = [];
+$page = null;
+
+switch ($scenario) {
+    case 'none_without_file':
+        $testCheck = static fn() => [mobile_app_release() === null && !mobile_app_banner_due(), 'no APK: nothing on offer and no "Get the app" bar'];
+        break;
+    case 'rejects_bad_files':
+        $text = sys_get_temp_dir() . "/{$prefix}-text.apk";
+        file_put_contents($text, str_repeat('not a zip ', 300));
+        $errors = [
+            'no file' => $tryError(fn() => mobile_app_save('', '', UPLOAD_ERR_NO_FILE, '1.0', '', 'admin')),
+            'too big' => $tryError(fn() => mobile_app_save('', 'a.apk', UPLOAD_ERR_INI_SIZE, '1.0', '', 'admin')),
+            'wrong type' => $tryError(fn() => mobile_app_save($makeApk(), 'photo.jpg', UPLOAD_ERR_OK, '1.0', '', 'admin')),
+            'not a zip' => $tryError(fn() => mobile_app_save($text, 'a.apk', UPLOAD_ERR_OK, '1.0', '', 'admin')),
+            'no manifest' => $tryError(fn() => mobile_app_save($makeApk(false), 'a.apk', UPLOAD_ERR_OK, '1.0', '', 'admin')),
+            'no version' => $tryError(fn() => mobile_app_save($makeApk(), 'a.apk', UPLOAD_ERR_OK, '  ', '', 'admin')),
+            'bad version' => $tryError(fn() => mobile_app_save($makeApk(), 'a.apk', UPLOAD_ERR_OK, '<b>1</b>', '', 'admin')),
+            'long notes' => $tryError(fn() => mobile_app_save($makeApk(), 'a.apk', UPLOAD_ERR_OK, '1.0', str_repeat('x', MOBILE_APP_NOTES_MAX + 1), 'admin')),
+        ];
+        $testCheck = static fn() => [!in_array('', $errors, true) && mobile_app_release() === null && str_contains($errors['too big'], 'larger than this server accepts') && str_contains($errors['no manifest'], 'AndroidManifest'),
+            'missing, oversized, non-APK, manifest-less files and a missing or odd version are refused, and nothing is offered: ' . json_encode(array_map(static fn($m) => $m !== '', $errors))];
+        break;
+    case 'saves_and_describes':
+        $saved = $publish();
+        $testCheck = static fn() => [$saved['version'] === '1.0.3' && $saved['notes'] === 'Faster start-up' && $saved['uploaded_by'] === 'admin' && $saved['size'] === filesize($dir . '/' . MOBILE_APP_FILE)
+            && $saved['sha256'] === hash_file('sha256', $dir . '/' . MOBILE_APP_FILE) && str_contains((string) file_get_contents($dir . '/.htaccess'), 'Require all denied') && !glob($dir . '/.incoming-*') && mobile_app_banner_due(),
+            'a valid APK is kept with its version, notes, size and SHA-256, the folder refuses direct links, and the bar is due'];
+        break;
+    case 'hand_copied_file':
+        mkdir($dir, 0755, true);
+        copy($makeApk(), $dir . '/' . MOBILE_APP_FILE);
+        $release = mobile_app_release();
+        $testCheck = static fn() => [$release && $release['version'] === '' && $release['size'] === filesize($dir . '/' . MOBILE_APP_FILE) && $release['sha256'] === hash_file('sha256', $dir . '/' . MOBILE_APP_FILE) && is_file($dir . '/release.json'),
+            'an APK copied to the server by hand is offered, with its size and fingerprint worked out once'];
+        break;
+    case 'remove':
+        $publish();
+        mobile_app_remove();
+        $testCheck = static fn() => [mobile_app_release() === null && !is_file($dir . '/' . MOBILE_APP_FILE) && !is_file($dir . '/release.json'), 'removing takes the APK and its details away'];
+        break;
+    case 'download_page_offers_file':
+        $release = $publish('2.1.0', "Clearer map\nBetter alerts");
+        $page = 'download.php';
+        $testCheck = static fn(string $html) => [str_contains($html, 'Download for Android') && str_contains($html, 'href="download.php?get=apk"') && str_contains($html, 'Version 2.1.0') && str_contains($html, 'Clearer map<br />')
+            && str_contains($html, $release['sha256']) && str_contains($html, 'How to install') && str_contains($html, 'campus.example.test/'),
+            'the public page offers the file with its version, size, what\'s new, install steps and fingerprint'];
+        break;
+    case 'download_page_without_file':
+        $page = 'download.php';
+        $testCheck = static fn(string $html) => [str_contains($html, "The app isn't ready to download yet") && !str_contains($html, 'get=apk') && !str_contains($html, 'How to install'), 'with no APK the page says it is coming and offers no file'];
+        break;
+    case 'download_page_iphone':
+        $publish();
+        $_SERVER['HTTP_USER_AGENT'] = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148 Safari/604.1';
+        $page = 'download.php';
+        $testCheck = static fn(string $html) => [str_contains($html, 'The app is for Android phones') && str_contains($html, 'Add to Home Screen') && !str_contains($html, 'get=apk') && !mobile_app_banner_due(),
+            'iPhones are told to use the website (Add to Home Screen), get no APK link and no bar'];
+        break;
+    case 'banner_on_web_portal':
+        $publish();
+        $_SESSION['user'] = ['id' => $makeUser(), 'username' => $prefix];
+        $page = 'user/dashboard.php';
+        $testCheck = static fn(string $html) => [str_contains($html, 'data-app-banner') && str_contains($html, 'href="../download.php"') && str_contains($html, 'cp_app_banner_off'), 'a signed-in web user sees "Get the app" at the top of the portal'];
+        break;
+    case 'banner_hidden_in_app_or_dismissed':
+        $publish();
+        $_COOKIE['cp_app_banner_off'] = '1';
+        $dismissed = mobile_app_banner_due();
+        $_COOKIE = ['campus_app' => 'user'];
+        $inApp = mobile_app_banner_due();
+        $testCheck = static fn() => [!$dismissed && !$inApp, 'no bar after "Not now", and never inside the app'];
+        break;
+    case 'admin_card':
+        $publish('3.0.0');
+        $conn->query("INSERT INTO admins (username, password_hash, must_change_password, role, is_active) VALUES ('{$prefix}-admin', 'x', 0, 'admin', 1)");
+        $_SESSION['admin'] = ['id' => (int) $conn->insert_id, 'username' => "{$prefix}-admin", 'role' => 'admin', 'must_change_password' => 0];
+        $page = 'admin/backup.php';
+        $testCheck = static fn(string $html) => [str_contains($html, 'id="mobile-app"') && str_contains($html, 'Version 3.0.0') && str_contains($html, 'name="app_file"') && str_contains($html, 'Remove from download page'), 'Advanced settings shows the app on offer, with upload and remove'];
+        break;
+}
+if ($page !== null) {
+    $_SERVER['SCRIPT_NAME'] = '/CampusPresense_2.0/' . $page;
+    $_SERVER['PHP_SELF'] = $_SERVER['SCRIPT_NAME'];
+    ob_start();
+    require __DIR__ . '/../' . $page;
+}
