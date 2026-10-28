@@ -8654,6 +8654,84 @@ body[data-theme="dark"] .an-section .an-card { --s1: #3987e5; --s2: #d95926; --s
 }
 @media (max-width: 300px) { .auth-apps-row { grid-template-columns: minmax(0, 1fr); } }
 
+/* ===== Credits (About page, the app's thank-you, Profile, admin) ===== */
+.legal-doc .about-thanks { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.legal-doc .about-thanks li { margin: 0; }
+.about-thanks li { display: flex; align-items: center; justify-content: center; gap: 10px; padding: 12px 14px; border: 1px solid color-mix(in srgb, var(--accent) 30%, var(--line)); border-radius: 14px; background: color-mix(in srgb, var(--accent) 6%, var(--surface)); text-align: left; }
+.about-thanks li > span:last-child { display: grid; }
+.about-thanks strong { font-size: 15px; }
+.about-thanks small { color: var(--muted); font-size: 12.5px; }
+.about-thanks-heart { display: grid; width: 32px; height: 32px; flex: none; place-items: center; border-radius: 50%; background: var(--accent); color: #fff; font-size: 15px; animation: legal-beat 1.6s ease-in-out infinite; }
+.about-count { display: inline-grid; min-width: 22px; height: 22px; margin-left: 4px; padding: 0 6px; place-items: center; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-size: 12px; font-weight: 800; vertical-align: 2px; }
+.legal-doc .about-testers-lead { margin: 0 0 10px; color: var(--muted); font-size: 13px; text-align: center; }
+.legal-doc .about-testers { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.legal-doc .about-testers li { margin: 0; padding: 5px 11px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface-soft); color: var(--text); font-size: 13px; font-weight: 600; }
+@media (prefers-reduced-motion: reduce) { .about-thanks-heart { animation: none; } }
+
+/* About on phones: every credit fits in a couple of swipes. */
+@media (max-width: 600px) {
+    .legal-doc .legal-lead { font-size: 13.5px; line-height: 1.55; }
+    .legal-doc .legal-pilot { padding: 10px 12px; font-size: 12.5px; line-height: 1.5; }
+    .about-people { margin-top: 18px; }
+    .legal-doc .about-people > h2 { margin-bottom: 10px; font-size: 16px; }
+    .about-team { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+    .about-card, .about-adviser { flex-direction: row; align-items: center; gap: 12px; width: 100%; max-width: none; padding: 10px 12px; text-align: left; }
+    .about-card:hover { transform: none; }
+    .about-avatar { width: 48px; height: 48px; min-width: 48px; max-width: 48px; font-size: 16px; box-shadow: 0 0 0 2px var(--surface); }
+    .about-card h3 { font-size: 14.5px; }
+    .legal-doc .about-role { margin: 1px 0 2px; font-size: 11px; }
+    .about-email { overflow: hidden; font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+    .about-photo-edit svg { width: 18px; height: 18px; }
+    .about-photo-remove, button.about-photo-remove { width: 18px; height: 18px; font-size: 12px; }
+    .about-thanks li { padding: 10px 12px; }
+    .legal-doc .about-testers li { padding: 4px 10px; font-size: 12.5px; }
+    .legal-doc section { padding-top: 14px; }
+    .legal-doc section + section { margin-top: 14px; }
+    .legal-doc .legal-title { margin-bottom: 6px; font-size: 20px; }
+    .legal-doc .legal-lead { margin-bottom: 8px; }
+    .about-people { margin-top: 0; }
+    .about-card .about-email { margin-top: 1px; }
+    .legal-doc .about-signoff { margin-top: 8px; }
+}
+
+/* The app's one-time thank-you and "name in the credits?" */
+.credit-ask fieldset { display: grid; gap: 8px; margin: 0 0 14px; padding: 0; border: 0; text-align: left; }
+.credit-ask legend { margin-bottom: 2px; padding: 0; color: var(--text); font-size: 14px; font-weight: 700; }
+.credit-ask-hint { margin: 0 0 2px; color: var(--muted); font-size: 12.5px; line-height: 1.45; }
+.credit-ask-option { display: flex; align-items: center; gap: 10px; margin: 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface-soft); cursor: pointer; }
+.credit-ask-option:has(input:checked) { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 7%, var(--surface)); }
+.credit-ask-option input { width: 18px; height: 18px; min-height: 0; margin: 0; flex: none; accent-color: var(--accent); }
+.credit-ask-option span { display: grid; }
+.credit-ask-option strong { font-size: 14px; }
+.credit-ask-option small { color: var(--muted); font-size: 12px; }
+.credit-ask-input { width: 100%; min-height: 42px; box-sizing: border-box; }
+.dl-thanks h2:focus { outline: none; }
+
+/* Profile: your pilot tester credit. */
+.settings-credit { display: grid; gap: 8px; }
+.settings-credit > span { display: grid; gap: 2px; }
+.settings-credit small { color: var(--muted); font-size: 12.5px; line-height: 1.45; }
+.settings-credit-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.settings-credit-row input { flex: 1 1 180px; min-width: 0; min-height: 38px; }
+
+/* Admin: Credits page. */
+.credits-card { margin-bottom: 16px; }
+.credits-count { margin-left: 4px; padding: 1px 8px; border-radius: 999px; background: var(--surface-soft); color: var(--muted); font-size: 12px; font-weight: 700; }
+.credit-list { display: grid; gap: 8px; margin: 14px 0 0; padding: 0; list-style: none; }
+.credit-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 10px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface-soft); }
+.credit-row.is-hidden { opacity: .62; }
+.credit-row form { display: none; }
+.credit-row-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 6px 8px; min-width: 0; }
+.credit-row-fields label { margin: 0; }
+.credit-row-fields input { width: 100%; min-height: 36px; box-sizing: border-box; }
+.credit-row-fields small { grid-column: 1 / -1; color: var(--muted); font-size: 12px; }
+.credit-row-hide { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 12.5px; white-space: nowrap; }
+.credit-row-actions { display: flex; gap: 6px; }
+.credit-row-actions .is-danger { color: var(--danger); }
+.credit-add { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) auto; gap: 8px; margin-top: 14px; }
+.credit-add input { min-height: 38px; }
+@media (max-width: 700px) { .credit-row { grid-template-columns: minmax(0, 1fr); } .credit-add { grid-template-columns: minmax(0, 1fr); } }
+
 /* Welcome choice after signing up: the Android app or the web version (preview). */
 .app-choice { width: min(560px, calc(100% - 32px)); }
 .app-choice-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; text-align: left; }
@@ -8669,6 +8747,26 @@ body[data-theme="dark"] .an-section .an-card { --s1: #3987e5; --s2: #d95926; --s
 .dl-choice-tag.is-preview { background: var(--surface); box-shadow: inset 0 0 0 1px var(--line-strong); color: var(--muted); }
 .app-choice-foot { margin: 12px 0 0; color: var(--muted); font-size: 12px; }
 @media (max-width: 520px) { .app-choice-options { grid-template-columns: minmax(0, 1fr); } }
+/* Phones: the welcome choice and the thank-you dialogs fit on one screen. */
+@media (max-width: 600px) {
+    .dl-thanks { width: calc(100% - 24px); max-height: calc(100dvh - 24px); padding: 18px 16px 14px; border-radius: 18px; }
+    .dl-thanks-mark { width: 42px; height: 42px; margin-bottom: 4px; }
+    .dl-thanks-mark svg { width: 21px; height: 21px; }
+    .dl-thanks h2 { margin-bottom: 6px; font-size: 18px; line-height: 1.25; }
+    .dl-thanks-lead { margin-bottom: 12px; font-size: 12.5px; line-height: 1.5; }
+    .app-choice-options { gap: 8px; }
+    .app-choice-option { gap: 4px; padding: 10px 12px; border-radius: 12px; }
+    .app-choice-option strong { font-size: 14px; }
+    .app-choice-option ul { gap: 3px; margin: 0 0 4px; }
+    .app-choice-option li { font-size: 12px; line-height: 1.35; }
+    .app-choice-option li svg { width: 13px; height: 13px; }
+    .app-choice-option .dl-button, .dl-thanks-actions .dl-button { min-height: 40px; font-size: 13.5px; }
+    .dl-choice-tag { padding: 1px 8px; font-size: 9.5px; }
+    .app-choice-foot { margin-top: 8px; font-size: 11.5px; }
+    .credit-ask fieldset { gap: 6px; margin-bottom: 10px; }
+    .credit-ask-option { padding: 8px 10px; }
+    .credit-ask .dl-thanks-actions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 
 .mobile-app-card { margin-bottom: 16px; }
 .mobile-app-current { display: grid; gap: 4px; justify-items: start; margin-top: 14px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface-soft); }

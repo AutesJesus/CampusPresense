@@ -27,6 +27,7 @@
         <dt>Sign-in records</dt><dd>Sign-in attempts with the time and network (IP) address, and email verification codes (stored hashed, expiring after 10 minutes), used to protect your account.</dd>
         <dt>Safety reports</dt><dd>Reports and messages you send through the portal.</dd>
         <dt>Usability survey (optional)</dt><dd>If you fill in "Rate Campus Presense": your answers to its ten statements, the score they make, and an optional comment. It is kept with your account so you can change your answers; results are reported only as totals and averages, never per person.</dd>
+        <dt>Pilot tester credit (optional)</dt><dd>If you choose to be thanked in the credits: the name you pick (your own or a nickname). It is shown publicly on the About page with the other pilot testers. You can change or remove it any time in Profile, and administrators may edit or hide a name that isn't suitable.</dd>
         <dt>Portal use</dt><dd>Which portal pages you open and when you use a few safety features (hotline Call, Text or Copy, "Route to safety", the test point). Only the action and the time are kept, never the number you dialled or where you are.</dd>
     </dl>
 </section>

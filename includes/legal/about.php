@@ -52,6 +52,35 @@ $avatar = static function (array $person) use ($base, $canEditPhotos, $returnTo,
     </article>
 </section>
 
+<?php
+// Special thanks and pilot testers (includes/credits.php); names are managed on admin/credits.php.
+$creditsConn = $GLOBALS['conn'] ?? null;
+$specialThanks = $creditsConn ? credits_list($creditsConn, 'special') : [];
+$pilotTesters = $creditsConn ? credits_list($creditsConn, 'tester') : [];
+?>
+<?php if ($specialThanks): ?>
+<section class="about-people">
+    <h2>Special thanks</h2>
+    <ul class="about-thanks">
+        <?php foreach ($specialThanks as $credit): ?>
+        <li><span class="about-thanks-heart" aria-hidden="true">♥</span><span><strong><?php echo e($credit['display_name']); ?></strong><?php if ($credit['note']): ?><small><?php echo e($credit['note']); ?></small><?php endif; ?></span></li>
+        <?php endforeach; ?>
+    </ul>
+</section>
+<?php endif; ?>
+
+<section class="about-people">
+    <h2>Pilot testers<?php if ($pilotTesters): ?> <span class="about-count"><?php echo count($pilotTesters); ?></span><?php endif; ?></h2>
+    <?php if ($pilotTesters): ?>
+    <p class="about-testers-lead">Thank you for trying Campus Presense first and helping us make it better.</p>
+    <ul class="about-testers">
+        <?php foreach ($pilotTesters as $credit): ?><li><?php echo e($credit['display_name']); ?></li><?php endforeach; ?>
+    </ul>
+    <?php else: ?>
+    <p class="about-testers-lead">Testing the phone app? You'll be asked if you'd like your name here.</p>
+    <?php endif; ?>
+</section>
+
 <section>
     <h2>Questions or feedback</h2>
     <p>Found a bug or have an idea during the pilot? Email any member of the team, or read the <a href="<?php echo e($base); ?>terms.php" data-info-open="terms">Terms and Conditions</a> and <a href="<?php echo e($base); ?>privacy.php" data-info-open="privacy">Privacy Notice</a> to learn how your data is handled.</p>

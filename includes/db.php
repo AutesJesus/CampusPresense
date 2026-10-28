@@ -89,6 +89,10 @@ try {
     while ($column = $userColumns->fetch_assoc()) {
         $existingColumns[$column['Field']] = true;
     }
+    // When the phone app last asked this person about being named in the credits (asked once).
+    if (!isset($existingColumns['credit_prompted_at'])) {
+        $conn->query('ALTER TABLE users ADD COLUMN credit_prompted_at DATETIME NULL');
+    }
     if (!isset($existingColumns['rfid_number'])) {
         $conn->query('ALTER TABLE users ADD COLUMN rfid_number VARCHAR(64) NULL');
     }
@@ -742,6 +746,24 @@ try {
         UNIQUE KEY uniq_usability_respondent (respondent_type, respondent_id),
         INDEX idx_usability_when (created_at)
     ) ENGINE=InnoDB');
+
+    // Credits on the About page (includes/credits.php): special thanks, and pilot testers who chose to be named.
+    $creditsIsNew = !$conn->query("SHOW TABLES LIKE 'credits'")->num_rows;
+    $conn->query('CREATE TABLE IF NOT EXISTS credits (
+        id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+        kind VARCHAR(10) NOT NULL,
+        user_id INT UNSIGNED NULL,
+        display_name VARCHAR(40) NOT NULL,
+        note VARCHAR(80) NULL,
+        is_hidden TINYINT(1) NOT NULL DEFAULT 0,
+        sort_order INT NOT NULL DEFAULT 0,
+        created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP NULL,
+        UNIQUE KEY uniq_credits_user (user_id),
+        INDEX idx_credits_kind (kind, is_hidden),
+        CONSTRAINT fk_credits_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+    ) ENGINE=InnoDB');
+    if ($creditsIsNew) $conn->query("INSERT INTO credits (kind, display_name) VALUES ('special', 'Chu Chu')");
 
     // Departments and programs for the Department / Course dropdown (includes/programs.php). Filled with the
     // campus's current offerings only when the table is first created; administrators edit it after that.
