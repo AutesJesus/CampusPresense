@@ -447,7 +447,7 @@ $icon = static fn(string $name): string => '<svg viewBox="0 0 24 24" aria-hidden
 
     <div class="settings-layout">
         <nav class="settings-nav" aria-label="Profile sections" data-settings-nav>
-            <a href="#personal"><?php echo $icon('person'); ?>Personal info</a>
+            <a href="#personal"><?php echo $icon('person'); ?>Personal<span class="settings-nav-more"> info</span></a>
             <a href="#campus-id"><?php echo $icon('card'); ?>Campus ID</a>
             <a href="#security"><?php echo $icon('lock'); ?>Security</a>
             <a href="#notification-settings"><?php echo $icon('sliders'); ?>Preferences</a>
