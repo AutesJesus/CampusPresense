@@ -8603,6 +8603,22 @@ body[data-theme="dark"] .an-section .an-card { --s1: #3987e5; --s2: #d95926; --s
 @media (max-width: 420px) { .dl-thanks-actions { grid-template-columns: minmax(0, 1fr); } .dl-guide { gap: 8px; } }
 @media (prefers-reduced-motion: reduce) { .dl-thanks[open], .dl-thanks-mark svg { animation: none; } }
 
+/* Welcome choice after signing up: the Android app or the web version (preview). */
+.app-choice { width: min(560px, calc(100% - 32px)); }
+.app-choice-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; text-align: left; }
+.app-choice-option { display: flex; flex-direction: column; gap: 6px; min-width: 0; padding: 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface-soft); }
+.app-choice-option.is-main { border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); background: color-mix(in srgb, var(--accent) 6%, var(--surface)); }
+.app-choice-option strong { font-size: 15px; }
+.app-choice-option ul { display: grid; flex: 1; gap: 6px; margin: 2px 0 6px; padding: 0; list-style: none; }
+.app-choice-option li { display: flex; align-items: flex-start; gap: 7px; color: var(--text); font-size: 12.5px; line-height: 1.4; }
+.app-choice-option li svg { width: 15px; height: 15px; flex: none; margin-top: 1px; fill: none; stroke: var(--ok); stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+.app-choice-option li.is-limited { color: var(--muted); }
+.app-choice-option li.is-limited svg { stroke: var(--muted); }
+.app-choice-option .dl-button { width: 100%; min-height: 44px; padding: 0 12px; border: 0; font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; }
+.dl-choice-tag.is-preview { background: var(--surface); box-shadow: inset 0 0 0 1px var(--line-strong); color: var(--muted); }
+.app-choice-foot { margin: 12px 0 0; color: var(--muted); font-size: 12px; }
+@media (max-width: 520px) { .app-choice-options { grid-template-columns: minmax(0, 1fr); } }
+
 .mobile-app-card { margin-bottom: 16px; }
 .mobile-app-current { display: grid; gap: 4px; justify-items: start; margin-top: 14px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface-soft); }
 .mobile-app-current small { color: var(--muted); font-size: 12.5px; }

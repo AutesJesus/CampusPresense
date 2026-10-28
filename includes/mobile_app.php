@@ -238,3 +238,40 @@ function app_download_thanks(array $steps, string $guideHref, string $guideLabel
         . " document.querySelectorAll('[data-app-download]').forEach((link) => link.addEventListener('click', () => setTimeout(() => { if (!dialog.open) dialog.showModal(); }, 350)));"
         . " dialog.addEventListener('click', (event) => { if (event.target === dialog || event.target.closest('[data-thanks-close]')) dialog.close(); }); })();</script>";
 }
+
+/**
+ * The welcome choice after signing up (register.php marks the new account; the portal shows it once, on the web):
+ * get the Android app, or carry on with the web version (a preview with fewer features). Empty when it isn't due.
+ */
+function app_choice_dialog(string $firstName): string
+{
+    $due = (int) ($_SESSION['app_choice_for'] ?? 0);
+    if ($due === 0 || $due !== (int) (current_user()['id'] ?? 0)) return '';
+    unset($_SESSION['app_choice_for']);
+    if (is_user_app() || mobile_app_is_ios() || !mobile_app_release()) return '';
+    $GLOBALS['app_choice_shown'] = true;
+    $check = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>';
+    $minus = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h12"/></svg>';
+    $line = static fn(string $icon, string $text, string $class = ''): string => '<li' . ($class !== '' ? ' class="' . $class . '"' : '') . '>' . $icon . '<span>' . $text . '</span></li>';
+    return '<dialog class="dl-thanks app-choice" id="app-choice" aria-labelledby="app-choice-title">'
+        . '<span class="dl-thanks-mark" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="6" y="2.5" width="12" height="19" rx="2.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M10.5 18.5h3" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span>'
+        . '<h2 id="app-choice-title">Welcome to Campus Presense' . ($firstName !== '' ? ', ' . e($firstName) : '') . '!</h2>'
+        . '<p class="dl-thanks-lead">Your account is ready. For the best experience, get the Android app, or keep using the web version.</p>'
+        . '<div class="app-choice-options">'
+        . '<div class="app-choice-option is-main"><span class="dl-choice-tag">Recommended</span><strong>Android app</strong><ul>'
+        . $line($check, 'Campus alerts and emergencies as phone notifications')
+        . $line($check, '"Count me on campus" from your phone\'s location')
+        . $line($check, 'Stays signed in; ID and map one tap away')
+        . '</ul><a class="dl-button" href="../download.php">Get the app</a></div>'
+        . '<div class="app-choice-option"><span class="dl-choice-tag is-preview">Preview</span><strong>Web version</strong><ul>'
+        . $line($check, 'Your attendance, campus ID, map and hotlines')
+        . $line($minus, 'No phone notifications (alerts come by email and the bell)', 'is-limited')
+        . $line($minus, 'Not counted on campus automatically', 'is-limited')
+        . '</ul><button type="button" class="dl-button is-quiet" data-app-choice-web>Use the web version</button></div>'
+        . '</div>'
+        . '<p class="app-choice-foot">You can get the app any time from the sign-in page.</p>'
+        . '</dialog>'
+        . "<script>(() => { const dialog = document.getElementById('app-choice'); if (!dialog || !dialog.showModal) return; dialog.showModal();"
+        . " dialog.addEventListener('click', (event) => { if (!event.target.closest('[data-app-choice-web]')) return;"
+        . " document.cookie = 'cp_app_banner_off=1; max-age=2592000; path=/; SameSite=Lax'; dialog.close(); }); })();</script>";
+}
