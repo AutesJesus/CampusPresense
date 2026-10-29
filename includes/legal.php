@@ -9,7 +9,7 @@ const LEGAL_UPDATED = 'October 27, 2026';
 
 /** The capstone team shown on the About page. */
 const PROJECT_TEAM = [
-    ['key' => 'leader', 'name' => 'Cyrel Nieva', 'role' => 'Project Leader', 'email' => 'cyrel.nieva@evsu.edu.ph'],
+    ['key' => 'leader', 'name' => 'Cyrel Nieva', 'role' => 'Project Leader & QA', 'email' => 'cyrel.nieva@evsu.edu.ph'],
     ['key' => 'developer', 'name' => 'Jesus Autes', 'role' => 'Lead Programmer / Developer', 'email' => 'jesus.autes@evsu.edu.ph'],
     ['key' => 'designer', 'name' => 'Sidnhy Aviles Tuazon', 'role' => 'UX/UI Designer & Tester', 'email' => 'sidnhy.tuazon@evsu.edu.ph'],
 ];
