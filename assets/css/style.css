@@ -8704,13 +8704,16 @@ input::-ms-reveal, input::-ms-clear { display: none; }
     .legal-doc .about-signoff { margin-top: 8px; }
 }
 
-/* About, any screen: Team ANT-TEKK as compact cards (photo beside the name), adviser in the same grid. */
+/* About, any screen: "Made by ANT-TEKK" as compact cards (photo beside the name), then the adviser on their own. */
 .about-team-name { display: flex; align-items: center; justify-content: center; gap: 8px; }
 .about-team-name b { color: var(--accent); }
 .about-team-logo { display: inline-grid; width: 34px; height: 34px; flex: none; place-items: center; color: var(--accent); }
 .about-team-logo svg { width: 34px; height: 34px; }
-.about-crew .about-team { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-@media (max-width: 600px) { .about-crew .about-team { grid-template-columns: minmax(0, 1fr); } }
+.about-crew .about-team { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+@media (max-width: 760px) { .about-crew .about-team { grid-template-columns: minmax(0, 1fr); } }
+@media (min-width: 761px) { .about-crew .about-team .about-card { gap: 10px; padding: 12px; } .about-crew .about-team .about-avatar { width: 48px; height: 48px; min-width: 48px; max-width: 48px; font-size: 15px; } }
+.about-advising .about-team { grid-template-columns: minmax(0, 340px); justify-content: center; }
+@media (max-width: 760px) { .about-advising .about-team { grid-template-columns: minmax(0, 1fr); } }
 .about-crew .about-card, .about-crew .about-adviser { flex-direction: row; align-items: center; justify-content: flex-start; gap: 12px; width: auto; max-width: none; margin: 0; padding: 12px 14px; text-align: left; }
 .about-crew .about-card:hover { transform: none; }
 .about-crew .about-card > div { width: auto; min-width: 0; }

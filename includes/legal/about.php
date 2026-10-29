@@ -26,7 +26,7 @@ $avatar = static function (array $person) use ($base, $canEditPhotos, $returnTo,
 <p class="legal-pilot"><strong>For capstone pilot testing.</strong> This system was built as a capstone project and is currently being pilot tested. It is not yet an official school system, so features may change. Thank you for helping us test it!</p>
 
 <section class="about-people about-crew">
-    <h2 class="about-team-name"><span class="about-team-logo" aria-hidden="true"><?php echo ant_tekk_mark(); ?></span><span>Team ANT<b>-</b>TEKK</span></h2>
+    <h2 class="about-team-name"><span class="about-team-logo" aria-hidden="true"><?php echo ant_tekk_mark(); ?></span><span>Made by ANT<b>-</b>TEKK</span></h2>
     <div class="about-team">
         <?php foreach (PROJECT_TEAM as $member): ?>
             <article class="about-card">
@@ -38,6 +38,12 @@ $avatar = static function (array $person) use ($base, $canEditPhotos, $returnTo,
                 </div>
             </article>
         <?php endforeach; ?>
+    </div>
+</section>
+
+<section class="about-people about-crew about-advising">
+    <h2>Capstone adviser</h2>
+    <div class="about-team">
         <article class="about-card about-adviser">
             <?php echo $avatar(PROJECT_ADVISER); ?>
             <div>
