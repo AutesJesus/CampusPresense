@@ -14,6 +14,15 @@ const PROJECT_TEAM = [
     ['key' => 'designer', 'name' => 'Sidnhy Aviles Tuazon', 'role' => 'UX/UI Designer & Tester', 'email' => 'sidnhy.tuazon@evsu.edu.ph'],
 ];
 const PROJECT_ADVISER = ['key' => 'adviser', 'name' => 'Joseph Jaymel Morpos', 'role' => 'Capstone Project Adviser'];
+/** Team ANT-TEKK's ant (assets/img/ant-tekk-mark.svg), inline so it follows the theme colour (currentColor). */
+function ant_tekk_mark(): string
+{
+    return '<svg viewBox="0 0 64 64" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">'
+        . '<path d="M29.5 10.5 26 5.5l-4-1M34.5 10.5 38 5.5l4-1M28.5 24 21 19l-4.5 1M28 28h-9.5l-4 3.5M28.5 32 22 38l-1 5.5M35.5 24 43 19l4.5 1M36 28h9.5l4 3.5M35.5 32 42 38l1 5.5"/></g>'
+        . '<g fill="currentColor"><circle cx="32" cy="14.5" r="5"/><ellipse cx="32" cy="28" rx="4.2" ry="6"/><ellipse cx="32" cy="46" rx="8" ry="11"/></g>'
+        . '<path d="M32 38v8.5l-3.5 3.5M32 46.5l3.5 3.5" fill="none" stroke="var(--surface, #fff)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>'
+        . '<g fill="var(--surface, #fff)"><circle cx="28.5" cy="50" r="1.4"/><circle cx="35.5" cy="50" r="1.4"/><circle cx="32" cy="38" r="1.4"/></g></svg>';
+}
 /** Where team photos are stored (tests point this at a temporary folder). */
 function team_photo_dir(): string
 {

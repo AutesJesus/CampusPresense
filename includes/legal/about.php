@@ -25,8 +25,8 @@ $avatar = static function (array $person) use ($base, $canEditPhotos, $returnTo,
 <p class="legal-lead">Campus Presense is an RFID campus attendance and safety system. Tap your campus ID at the gate to record your entry and exit, check your attendance, find the safest route on the campus map, reach emergency hotlines, and get campus alerts when it matters.</p>
 <p class="legal-pilot"><strong>For capstone pilot testing.</strong> This system was built as a capstone project and is currently being pilot tested. It is not yet an official school system, so features may change. Thank you for helping us test it!</p>
 
-<section class="about-people">
-    <h2>The team</h2>
+<section class="about-people about-crew">
+    <h2 class="about-team-name"><span class="about-team-logo" aria-hidden="true"><?php echo ant_tekk_mark(); ?></span><span>Team ANT<b>-</b>TEKK</span></h2>
     <div class="about-team">
         <?php foreach (PROJECT_TEAM as $member): ?>
             <article class="about-card">
@@ -38,42 +38,28 @@ $avatar = static function (array $person) use ($base, $canEditPhotos, $returnTo,
                 </div>
             </article>
         <?php endforeach; ?>
+        <article class="about-card about-adviser">
+            <?php echo $avatar(PROJECT_ADVISER); ?>
+            <div>
+                <h3><?php echo e(PROJECT_ADVISER['name']); ?></h3>
+                <p class="about-role"><?php echo e(PROJECT_ADVISER['role']); ?></p>
+            </div>
+        </article>
     </div>
 </section>
 
-<section class="about-people">
-    <h2>Capstone project adviser</h2>
-    <article class="about-card about-adviser">
-        <?php echo $avatar(PROJECT_ADVISER); ?>
-        <div>
-            <h3><?php echo e(PROJECT_ADVISER['name']); ?></h3>
-            <p class="about-role"><?php echo e(PROJECT_ADVISER['role']); ?></p>
-        </div>
-    </article>
-</section>
-
 <?php
-// Special thanks and pilot testers (includes/credits.php); names are managed on admin/credits.php.
+// Special thanks: the pilot testers who chose to be named, plus anyone an administrator adds (admin/credits.php).
 $creditsConn = $GLOBALS['conn'] ?? null;
 $specialThanks = $creditsConn ? credits_list($creditsConn, 'special') : [];
 $pilotTesters = $creditsConn ? credits_list($creditsConn, 'tester') : [];
 ?>
-<?php if ($specialThanks): ?>
-<section class="about-people">
-    <h2>Special thanks</h2>
-    <ul class="about-thanks">
-        <?php foreach ($specialThanks as $credit): ?>
-        <li><span class="about-thanks-heart" aria-hidden="true">♥</span><span><strong><?php echo e($credit['display_name']); ?></strong><?php if ($credit['note']): ?><small><?php echo e($credit['note']); ?></small><?php endif; ?></span></li>
-        <?php endforeach; ?>
-    </ul>
-</section>
-<?php endif; ?>
-
-<section class="about-people">
-    <h2>Pilot testers<?php if ($pilotTesters): ?> <span class="about-count"><?php echo count($pilotTesters); ?></span><?php endif; ?></h2>
-    <?php if ($pilotTesters): ?>
-    <p class="about-testers-lead">Thank you for trying Campus Presense first and helping us make it better.</p>
+<section class="about-people about-special">
+    <h2><span class="about-thanks-heart" aria-hidden="true">♥</span> Special thanks</h2>
+    <p class="about-testers-lead">To our pilot testers: thank you for trying Campus Presense first, for your time, and for every scan, report and bit of feedback that helped us make it better.</p>
+    <?php if ($specialThanks || $pilotTesters): ?>
     <ul class="about-testers">
+        <?php foreach ($specialThanks as $credit): ?><li class="is-special"<?php echo $credit['note'] ? ' title="' . e($credit['note']) . '"' : ''; ?>><?php echo e($credit['display_name']); ?></li><?php endforeach; ?>
         <?php foreach ($pilotTesters as $credit): ?><li><?php echo e($credit['display_name']); ?></li><?php endforeach; ?>
     </ul>
     <?php else: ?>
