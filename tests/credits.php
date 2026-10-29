@@ -9,7 +9,7 @@ if (PHP_SAPI !== 'cli') {
     exit;
 }
 
-$scenarios = ['name_rules', 'special_thanks_seeded', 'asked_once_in_the_app', 'answer_with_own_or_custom_name', 'skip_and_remove', 'about_shows_credits', 'profile_row', 'admin_edits_hides_removes', 'admin_adds_special', 'admin_page_needs_permission'];
+$scenarios = ['name_rules', 'no_placeholder_thanks', 'asked_once_in_the_app', 'answer_with_own_or_custom_name', 'skip_and_remove', 'about_shows_credits', 'profile_row', 'admin_edits_hides_removes', 'admin_adds_special', 'admin_page_needs_permission'];
 $scenario = $argv[1] ?? null;
 
 if ($scenario === null) {
@@ -77,9 +77,9 @@ switch ($scenario) {
             && credits_clean_name('x') === null && credits_clean_name(str_repeat('a', CREDIT_NAME_MAX + 1)) === null && credits_clean_name('<b>hi</b>') === null && credits_clean_name('a@b.com') === null,
             'names are tidied, 2 to 40 characters, letters, numbers and simple punctuation only (no tags or emails)'];
         break;
-    case 'special_thanks_seeded':
+    case 'no_placeholder_thanks':
         $names = array_column(credits_list($conn, 'special', true), 'display_name');
-        $testCheck = static fn() => [in_array('Chu Chu', $names, true), 'Chu Chu is in Special thanks'];
+        $testCheck = static fn() => [!in_array('Chu Chu', $names, true), 'the placeholder special thanks is gone'];
         break;
     case 'asked_once_in_the_app':
         $id = $makeUser('ask');
@@ -130,8 +130,8 @@ switch ($scenario) {
         credits_save_user($conn, $hidden, 'Hidden Tester');
         $conn->query("UPDATE credits SET is_hidden = 1 WHERE user_id = {$hidden}");
         $page = 'login.php';
-        $testCheck = static fn(string $html) => [str_contains($html, 'Special thanks') && str_contains($html, 'Chu Chu') && str_contains($html, 'Pilot testers') && str_contains($html, '<li>Visible Tester</li>') && !str_contains($html, 'Hidden Tester'),
-            'About lists Special thanks (Chu Chu) and the pilot testers, leaving out hidden names'];
+        $testCheck = static fn(string $html) => [str_contains($html, 'Team ANT<b>-</b>TEKK') && str_contains($html, 'Special thanks') && str_contains($html, 'To our pilot testers') && str_contains($html, '<li>Visible Tester</li>') && !str_contains($html, 'Hidden Tester') && !str_contains($html, 'Chu Chu'),
+            'About shows Team ANT-TEKK and thanks the pilot testers by name, leaving out hidden names'];
         break;
     case 'profile_row':
         $id = $makeUser('prof');

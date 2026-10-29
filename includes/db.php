@@ -748,7 +748,6 @@ try {
     ) ENGINE=InnoDB');
 
     // Credits on the About page (includes/credits.php): special thanks, and pilot testers who chose to be named.
-    $creditsIsNew = !$conn->query("SHOW TABLES LIKE 'credits'")->num_rows;
     $conn->query('CREATE TABLE IF NOT EXISTS credits (
         id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
         kind VARCHAR(10) NOT NULL,
@@ -763,7 +762,9 @@ try {
         INDEX idx_credits_kind (kind, is_hidden),
         CONSTRAINT fk_credits_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
     ) ENGINE=InnoDB');
-    if ($creditsIsNew) $conn->query("INSERT INTO credits (kind, display_name) VALUES ('special', 'Chu Chu')");
+    // Once: take out the placeholder special thanks the first version added (the section now thanks the pilot testers).
+    $conn->query("INSERT IGNORE INTO system_settings (name, value) VALUES ('credits.placeholder_removed', '1')");
+    if ($conn->affected_rows === 1) $conn->query("DELETE FROM credits WHERE kind = 'special' AND display_name = 'Chu Chu' AND user_id IS NULL");
 
     // Departments and programs for the Department / Course dropdown (includes/programs.php). Filled with the
     // campus's current offerings only when the table is first created; administrators edit it after that.
