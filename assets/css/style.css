@@ -8654,6 +8654,16 @@ body[data-theme="dark"] .an-section .an-card { --s1: #3987e5; --s2: #d95926; --s
 }
 @media (max-width: 300px) { .auth-apps-row { grid-template-columns: minmax(0, 1fr); } }
 
+/* Edge (and the Windows staff app, which runs on Edge WebView2) adds its own "show password" eye and clear button
+   to password fields; our sign-in pages already have a show/hide button, so hide Edge's to avoid two eyes. */
+input::-ms-reveal, input::-ms-clear { display: none; }
+
+/* Already running as an installed app window (the console or portal installed from Edge or Chrome): no "Get the app"
+   prompts. The Campus Presense apps themselves are recognised on the server (is_user_app(), is_staff_app()). */
+@media (display-mode: standalone), (display-mode: minimal-ui), (display-mode: window-controls-overlay), (display-mode: fullscreen) {
+    .app-banner, .auth-apps, .landing-choices .auth-apps { display: none !important; }
+}
+
 /* ===== Credits (About page, the app's thank-you, Profile, admin) ===== */
 .legal-doc .about-thanks { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
 .legal-doc .about-thanks li { margin: 0; }
