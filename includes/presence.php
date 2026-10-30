@@ -15,6 +15,7 @@
  */
 const PRESENCE_GEO_KEEP_DAYS = 2;
 const PRESENCE_TAP_GRACE_SECONDS = 120; // after a card tap, ignore a phone reading that says the opposite for this long
+const PRESENCE_FLIP_SECONDS = 120; // a phone side change that reverses within this long is a GPS blip: both are forgotten
 const PRESENCE_WINDOW_MINUTES = 3;
 const PRESENCE_TOKEN_DAYS = 30;
 const PRESENCE_MIN_SECONDS = 40; // pings closer together than this are ignored
@@ -77,13 +78,32 @@ function presence_geo_record(mysqli $conn, int $userId, bool $inside): bool
 
     // scan_newer: a card tap since this stretch began. Then the phone's reading starts a new stretch, so it is newer
     // than the tap (scanned in, then the phone says outside again = outside). Phone-logged rows don't count here.
-    $stmt = $conn->prepare("SELECT g.id, g.inside, COALESCE((SELECT MAX(s.scanned_at) FROM rfid_scans s WHERE s.user_id = g.user_id AND s.result = 'recognized' AND s.source = 'card') > g.started_at, 0) AS scan_newer
-        FROM user_geo_events g WHERE g.user_id = ? ORDER BY g.started_at DESC, g.id DESC LIMIT 1");
+    $stmt = $conn->prepare("SELECT g.id, g.inside, g.started_at, TIMESTAMPDIFF(SECOND, g.started_at, NOW()) AS age,
+            COALESCE((SELECT MAX(s.scanned_at) FROM rfid_scans s WHERE s.user_id = g.user_id AND s.result = 'recognized' AND s.source = 'card') > g.started_at, 0) AS scan_newer
+        FROM user_geo_events g WHERE g.user_id = ? ORDER BY g.started_at DESC, g.id DESC LIMIT 2");
     $stmt->bind_param('i', $userId);
     $stmt->execute();
-    $latest = $stmt->get_result()->fetch_assoc();
+    [$latest, $before] = $stmt->get_result()->fetch_all(MYSQLI_ASSOC) + [null, null];
     $stmt->close();
     $same = $latest && (bool) $latest['inside'] === $inside && !(int) $latest['scan_newer'];
+    // A flip that flips back within PRESENCE_FLIP_SECONDS (GPS jumping across the fence, or readings arriving
+    // together) was never real: forget that stretch and the entry / exit it logged, and carry on the one before.
+    if (!$same && $latest && $before && !(int) $latest['scan_newer'] && (int) $latest['age'] < PRESENCE_FLIP_SECONDS
+        && (bool) $before['inside'] === $inside && !(int) $before['scan_newer']) {
+        $stmt = $conn->prepare("DELETE FROM rfid_scans WHERE user_id = ? AND source = 'phone' AND scanned_at >= ?");
+        $stmt->bind_param('is', $userId, $latest['started_at']);
+        $stmt->execute();
+        $stmt->close();
+        $stmt = $conn->prepare('DELETE FROM user_geo_events WHERE id = ?');
+        $stmt->bind_param('i', $latest['id']);
+        $stmt->execute();
+        $stmt->close();
+        $stmt = $conn->prepare('UPDATE user_geo_events SET last_seen_at = NOW() WHERE id = ?');
+        $stmt->bind_param('i', $before['id']);
+        $stmt->execute();
+        $stmt->close();
+        return false;
+    }
     if ($same) {
         $stmt = $conn->prepare('UPDATE user_geo_events SET last_seen_at = NOW() WHERE id = ?');
         $stmt->bind_param('i', $latest['id']);

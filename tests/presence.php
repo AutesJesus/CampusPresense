@@ -14,7 +14,7 @@ if (PHP_SAPI !== 'cli') {
 $scenarios = ['token_needs_sign_in', 'token_for_signed_in', 'forged_and_expired_refused', 'ping_counts_once', 'leaving_removes', 'old_pings_expire', 'daily_fingerprint', 'ping_endpoint_needs_no_session', 'occupancy_shows_total',
     'link_needs_consent', 'phone_out_beats_scan_in', 'phone_in_without_scan', 'newer_scan_beats_phone', 'lost_is_not_left', 'off_forgets', 'old_link_refused',
     'open_check_counts', 'open_check_needs_sign_in', 'open_check_rate_limited', 'out_again_after_scan',
-    'phone_exit_logged_next_tap_entry', 'dedicated_scanner_keeps_setting', 'grace_after_tap', 'phone_rows_not_gate_traffic', 'open_check_skip_reason',
+    'phone_exit_logged_next_tap_entry', 'flip_flop_forgotten', 'dedicated_scanner_keeps_setting', 'grace_after_tap', 'phone_rows_not_gate_traffic', 'open_check_skip_reason',
     'area_from_phone', 'area_bad_values_ignored', 'outside_clears_area', 'stale_area_not_shown', 'last_scan_is_a_card_tap',
     'background_ping_sends_area', 'config_needs_sign_in', 'config_has_fence_buildings_grid'];
 $scenario = $argv[1] ?? null;
@@ -251,6 +251,23 @@ switch ($scenario) {
         $inAfterScan = $onCampus($id);
         $changed = presence_geo_record($conn, $id, false);
         $testCheck = static fn() => [$inAfterScan && $changed && !$onCampus($id), 'outside again after an entry scan counts as outside (the same side is not ignored after a scan)'];
+        break;
+    case 'flip_flop_forgotten':
+        // Inside since this morning, then readings that jump across the fence within seconds (the bug in the log:
+        // exit, entry, exit, entry… one second apart). Only a change that holds is logged.
+        [$id, $linked] = $linkedUser();
+        presence_geo_record($conn, $id, true);
+        $conn->query("UPDATE user_geo_events SET started_at = NOW() - INTERVAL 30 MINUTE WHERE user_id = {$id}");
+        $conn->query("UPDATE rfid_scans SET scanned_at = NOW() - INTERVAL 30 MINUTE WHERE user_id = {$id}");
+        foreach ([false, true, false, true, false, true] as $inside) presence_geo_record($conn, $id, $inside);
+        $phoneRows = $conn->query("SELECT direction FROM rfid_scans WHERE user_id = {$id} AND source = 'phone' ORDER BY id")->fetch_all(MYSQLI_ASSOC);
+        $stretches = (int) $conn->query("SELECT COUNT(*) AS n FROM user_geo_events WHERE user_id = {$id}")->fetch_assoc()['n'];
+        $stillIn = $onCampus($id);
+        // A real exit that holds is still logged straight away.
+        presence_geo_record($conn, $id, false);
+        $exitRows = (int) $conn->query("SELECT COUNT(*) AS n FROM rfid_scans WHERE user_id = {$id} AND source = 'phone' AND direction = 'exit'")->fetch_assoc()['n'];
+        $testCheck = static fn() => [array_column($phoneRows, 'direction') === ['entry'] && $stretches === 1 && $stillIn && $exitRows === 1 && !$onCampus($id),
+            'readings that flip back within 2 minutes leave no entry / exit rows; a change that holds is logged at once'];
         break;
     case 'phone_exit_logged_next_tap_entry':
         // Single scanner on Auto: tapped in, the phone saw them outside, so their next tap must be an entry.
