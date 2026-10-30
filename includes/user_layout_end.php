@@ -1,8 +1,7 @@
         </main>
     </div>
 </div>
-<?php if (is_user_app()):
-    // Phone app: the main places as a tab bar along the bottom, within thumb reach.
+<?php // The main places as a tab bar along the bottom, within thumb reach (the app and browsers alike).
     $appTabs = [['home', 'dashboard.php', 'icon-home', 'Home', true], ['history', 'history.php', 'icon-history', 'History', user_can('user.history')],
         ['campus-map', 'campus_map.php', 'icon-map', 'Map', user_can('user.campus_map')], ['hotlines', 'hotlines.php', 'icon-phone', 'Hotlines', user_can('user.hotlines')],
         ['profile', 'settings.php', 'icon-users', 'Profile', true]]; ?>
@@ -11,6 +10,24 @@
     <a href="<?php echo $href; ?>" class="<?php echo ($activeNav ?? '') === $key ? 'is-active' : ''; ?>"<?php echo ($activeNav ?? '') === $key ? ' aria-current="page"' : ''; ?>><svg class="nav-icon" aria-hidden="true"><use href="#<?php echo $icon; ?>"/></svg><span><?php echo $label; ?></span></a>
     <?php endforeach; ?>
 </nav>
+<script>
+    (() => {
+        // The tapped tab lights up at once (the page follows a moment later).
+        document.querySelectorAll('.app-tabbar a').forEach((tab) => tab.addEventListener('click', () => {
+            document.querySelectorAll('.app-tabbar a').forEach((other) => other.classList.toggle('is-active', other === tab));
+        }));
+<?php if (!is_user_app()): ?>
+        // A phone browser opens the full Notifications page from the bell, like the app; a computer keeps the drop-down.
+        document.addEventListener('click', (event) => {
+            if (!event.target.closest('.notification-bell') || !window.matchMedia('(max-width: 760px)').matches) return;
+            event.preventDefault();
+            event.stopImmediatePropagation();
+            location.href = 'notifications.php';
+        }, true);
+<?php endif; ?>
+    })();
+</script>
+<?php if (is_user_app()): // the phone app only: the location check, push and Android prompts ?>
 <?php // Opening the app checks once (on the phone) whether it is inside or outside the fence: assets/js/presence-here.js ?>
 <script>window.campusFence = <?php echo json_encode(presence_fence($conn)); ?>;
 window.campusGrid = <?php echo json_encode(presence_grid($conn)); ?>;
@@ -18,10 +35,6 @@ window.campusBuildings = <?php echo json_encode(array_values(array_filter(array_
 <script src="../assets/js/presence-here.js?v=<?php echo (int) filemtime(__DIR__ . '/../assets/js/presence-here.js'); ?>" defer></script>
 <script>
     (() => {
-        // The tapped tab lights up at once (the page follows a moment later).
-        document.querySelectorAll('.app-tabbar a').forEach((tab) => tab.addEventListener('click', () => {
-            document.querySelectorAll('.app-tabbar a').forEach((other) => other.classList.toggle('is-active', other === tab));
-        }));
         // On a phone the bell opens the full Notifications page (easier to read than a pop-up).
         document.addEventListener('click', (event) => {
             if (!event.target.closest('.notification-bell')) return;
