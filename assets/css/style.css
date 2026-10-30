@@ -8923,8 +8923,18 @@ body.is-app .topbar-title { display: grid; flex: 1; } body.is-app .topbar-crumb,
 /* Landing page background (assets/js/landing-bg.js): a dot grid with light bands, radar and "tap" ripples and
    drifting presence points. Everything stays behind the content and never takes clicks. */
 .landing-bg { position: fixed; inset: 0; z-index: 0; display: block; pointer-events: none; }
-.landing-body { position: relative; overflow-x: hidden; }
+.landing-body { position: relative; overflow-x: clip; }
 .landing { position: relative; z-index: 1; }
+/* A soft spotlight behind the content, so it sits in a clean, bright middle. */
+.landing::before { content: ""; position: absolute; top: 50%; left: 50%; z-index: -1; width: min(1100px, 100vw); height: min(900px, 120vh); pointer-events: none; border-radius: 50%;
+    background: radial-gradient(closest-side, color-mix(in srgb, var(--surface) 92%, transparent), color-mix(in srgb, var(--surface) 55%, transparent) 55%, transparent); transform: translate(-50%, -50%); }
+.landing-hero h1 { background: linear-gradient(100deg, var(--text) 30%, color-mix(in srgb, var(--accent) 80%, var(--text)) 100%); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.landing-mark { box-shadow: 0 0 0 8px color-mix(in srgb, var(--accent) 7%, transparent), 0 14px 36px color-mix(in srgb, var(--accent) 22%, transparent), inset 0 0 0 1px rgba(0, 0, 0, .05); }
+/* Frosted cards: the background shows through, softly; they lift and pick up the brand colour on hover. */
+.landing-choice { border-color: color-mix(in srgb, var(--line) 80%, transparent); background: color-mix(in srgb, var(--surface) 78%, transparent); box-shadow: 0 8px 24px rgba(31, 29, 34, .06); -webkit-backdrop-filter: blur(12px) saturate(1.2); backdrop-filter: blur(12px) saturate(1.2); }
+.landing-choice:hover { border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); background: color-mix(in srgb, var(--surface) 94%, transparent); box-shadow: 0 14px 34px color-mix(in srgb, var(--accent) 16%, rgba(31, 29, 34, .1)); }
+.landing-choice-go { transition: transform .2s ease, color .2s ease; }
+.landing-choice:hover .landing-choice-go { color: var(--accent); transform: translateX(3px); }
 
 /* ---------- Scrollbars: thin and rounded, no arrow buttons, brand red when pointed at ----------
    Chrome, Edge and the apps' WebViews use the ::-webkit-scrollbar parts; Firefox gets the standard properties
