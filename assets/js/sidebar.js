@@ -63,4 +63,21 @@
 
     mobile.addEventListener('change', setViewportMode);
     setViewportMode();
+
+    // Every link loads a new page, which would put a long sidebar back at the top. Keep where it was scrolled to
+    // (this tab only), and make sure the page you opened is in view.
+    const scrollKey = 'campus-presence-sidebar-scroll';
+    const scroller = () => [sidebar, sidebar.querySelector('.side-nav')].find((el) => el && el.scrollHeight > el.clientHeight + 1) || sidebar;
+    const remember = () => { try { sessionStorage.setItem(scrollKey, String(Math.round(scroller().scrollTop))); } catch (_) { /* storage blocked */ } };
+    try {
+        const saved = Number(sessionStorage.getItem(scrollKey));
+        if (saved > 0) scroller().scrollTop = saved;
+    } catch (_) { /* storage blocked */ }
+    const active = sidebar.querySelector('.side-link.is-active');
+    if (active) {
+        const box = scroller().getBoundingClientRect(), link = active.getBoundingClientRect();
+        if (link.top < box.top || link.bottom > box.bottom) active.scrollIntoView({ block: 'nearest' });
+    }
+    sidebar.addEventListener('click', (event) => { if (event.target.closest('a[href]')) remember(); });
+    window.addEventListener('pagehide', remember);
 })();

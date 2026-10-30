@@ -8881,6 +8881,44 @@ body:not(.is-app) .occ-stats .history-stat > div > em.occ-phones span { display:
 @media (max-width: 760px) { .topbar-title { display: none; } .topbar-date { display: none; } }
 body.is-app .topbar-title { display: grid; flex: 1; } body.is-app .topbar-crumb, body.is-app .topbar-icon { display: none; }
 
+/* Security Logs overview, compact: an icon, the number beside its label, one line of detail. */
+.security-overview { gap: 8px; margin-bottom: 12px; }
+.security-tile { --tone: var(--muted); --tone-soft: var(--surface-soft); grid-template-columns: auto auto minmax(0, 1fr); grid-template-rows: auto auto; align-items: center; column-gap: 10px; row-gap: 0; padding: 9px 12px; border-radius: 12px; box-shadow: none; }
+.security-tile-danger { --tone: var(--danger); --tone-soft: color-mix(in srgb, var(--danger) 13%, transparent); box-shadow: none; }
+.security-tile-ok { --tone: var(--ok); --tone-soft: var(--ok-soft, color-mix(in srgb, var(--ok) 13%, transparent)); box-shadow: none; }
+.security-tile-warn { --tone: var(--warn); --tone-soft: var(--warn-soft, color-mix(in srgb, var(--warn) 14%, transparent)); box-shadow: none; }
+.security-tile:not(.security-tile-danger, .security-tile-ok, .security-tile-warn) { --tone: var(--info); --tone-soft: var(--info-soft); }
+.security-tile:hover { border-color: color-mix(in srgb, var(--tone) 45%, var(--line)); transform: translateY(-1px); }
+.security-tile-icon { display: grid; grid-row: 1 / span 2; width: 32px; height: 32px; place-items: center; border-radius: 9px; background: var(--tone-soft); color: var(--tone); }
+.security-tile-icon svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.security-tile strong { grid-column: 2; grid-row: 1 / span 2; margin: 0; color: var(--tone); font-size: 24px; line-height: 1; }
+.security-tile span { grid-column: 3; grid-row: 1; overflow: hidden; color: var(--text); font-size: 12.5px; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
+.security-tile small { grid-column: 3; grid-row: 2; overflow: hidden; font-size: 11.5px; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 760px) { .security-tile { padding: 8px 10px; } .security-tile strong { font-size: 20px; } }
+/* Security Logs, the rest: tabs with icons, quieter rows, one heading per day in the scan lists. */
+.security-tab svg { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; opacity: .75; }
+.security-tab.is-active svg { color: var(--accent); opacity: 1; }
+.security-tab { min-height: 44px; }
+.security-table td { padding-block: 9px; }
+.security-table tbody .security-row { transition: background-color .12s ease; }
+.security-table tbody .security-row:hover { background: color-mix(in srgb, var(--surface-soft) 70%, transparent); }
+.security-scans .day-row th { padding: 8px 16px; border-bottom: 1px solid var(--line); background: var(--surface-soft); color: var(--muted); font-size: 11.5px; font-weight: 700; letter-spacing: .04em; text-align: left; text-transform: uppercase; }
+.security-time { font-variant-numeric: tabular-nums; }
+.security-reader { display: inline-flex; align-items: center; gap: 6px; padding: 2px 9px 2px 7px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface-soft); font-size: 12.5px; white-space: nowrap; }
+.security-reader svg { width: 13px; height: 13px; fill: none; stroke: var(--muted); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.btn-icon-quiet, button.btn-icon-quiet { display: grid; width: 32px; height: 32px; min-height: 32px; padding: 0; place-items: center; border: 1px solid var(--line); border-radius: 8px; background: transparent; color: var(--muted); cursor: pointer; }
+.btn-icon-quiet:hover { border-color: var(--line-strong); background: var(--surface-soft); color: var(--text); }
+.btn-icon-quiet svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+.security-board .row-actions { justify-content: flex-end; gap: 6px; }
+@media (hover: hover) and (min-width: 761px) {
+    /* Edit and delete fade in with the row, so the list reads as a list. */
+    .security-scans .row-actions .btn-icon-quiet, .security-scans .row-actions .btn-icon-danger { opacity: .35; transition: opacity .12s ease; }
+    .security-scans .security-row:hover .row-actions :is(.btn-icon-quiet, .btn-icon-danger), .security-scans .row-actions :focus-visible { opacity: 1; }
+}
+.security-empty-icon { display: grid; width: 46px; height: 46px; margin-bottom: 4px; place-items: center; border-radius: 14px; background: var(--ok-soft, color-mix(in srgb, var(--ok) 13%, transparent)); color: var(--ok); }
+.security-empty-icon svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.credits-entry { margin-bottom: 14px; }
+
 /* Advanced settings > Credits: a short card, and the editor in a popup. */
 .credits-entry-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; }
 .credits-entry-stats { color: var(--muted); font-size: 13px; }
