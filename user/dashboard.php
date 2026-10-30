@@ -252,7 +252,7 @@ $homeOk = flash('ok'); $homeError = flash('error'); // e.g. after answering the 
         <?php else: ?>
         <ul class="me-updates">
             <?php foreach ($notifications as $item): ?>
-            <li class="tone-<?php echo e($item['tone']); ?><?php echo $item['unread'] ? ' is-unread' : ''; ?>"><a href="<?php echo e($item['href']); ?>">
+            <li class="tone-<?php echo e($item['tone']); ?><?php echo $item['unread'] ? ' is-unread' : ''; ?>"><a href="<?php echo e($item['href']); ?>" data-notice data-id="<?php echo (int) $item['id']; ?>" data-category="<?php echo e(NOTIFICATION_CATEGORIES[$item['category']] ?? 'Notification'); ?>" data-when="<?php echo e(date('l, F j, Y · g:i A', strtotime($item['created_at']))); ?>" data-title="<?php echo e($item['title']); ?>" data-body="<?php echo e($item['detail']); ?>"<?php echo $item['has_link'] ? ' data-link="' . e($item['href']) . '"' : ''; ?>>
                 <span class="bell-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><?php echo BELL_ICONS[$item['icon']] ?? BELL_ICONS['info']; ?></svg></span>
                 <span class="me-update-copy"><strong><?php echo e($item['title']); ?></strong><?php if ($item['detail'] !== ''): ?><small><?php echo e(mb_strimwidth($item['detail'], 0, 110, '…')); ?></small><?php endif; ?><time datetime="<?php echo e(date('c', strtotime($item['created_at']))); ?>"><?php echo e(time_ago($item['created_at'])); ?></time></span>
             </a></li>
@@ -261,4 +261,7 @@ $homeOk = flash('ok'); $homeError = flash('error'); // e.g. after answering the 
         <?php endif; ?>
     </section>
 </div>
+<?php // Tapping an update opens it here, in full (the same popup as the Notifications page). ?>
+<?php echo user_notice_dialog('dashboard.php'); ?>
+<script src="../assets/js/notice-dialog.js?v=<?php echo (int) filemtime(__DIR__ . '/../assets/js/notice-dialog.js'); ?>"></script>
 <?php require __DIR__ . '/../includes/user_layout_end.php'; ?>

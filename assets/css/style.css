@@ -8990,6 +8990,12 @@ body.is-app.is-web .sidebar, body.is-app.is-web .sidebar-backdrop { display: non
     .sidebar { scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, .16) transparent; }
 }
 
+/* Notifications in the app: the filters wrap into compact chips, so all of them show without scrolling sideways. */
+:root body.is-app .notice-filters { flex-wrap: wrap; gap: 6px; margin: 0 0 10px; padding: 0; overflow: visible; border-bottom: 0; }
+:root body.is-app .notice-filters a { min-height: 30px; padding: 4px 11px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--muted); font-size: 12.5px; box-shadow: none; }
+:root body.is-app .notice-filters a.is-active { border-color: color-mix(in srgb, var(--accent) 55%, var(--line)); background: var(--accent-soft); color: var(--accent); box-shadow: none; }
+:root body.is-app .notice-filters a span { min-width: 18px; padding: 0 5px; border-radius: 999px; font-size: 10.5px; }
+
 /* Sign-up: profile photo picker (a round preview, choose / change / remove). */
 .auth-photo { display: flex; align-items: center; gap: 14px; margin-bottom: 4px; padding: 12px 14px; border: 1px dashed var(--line-strong); border-radius: 14px; background: var(--surface-soft); }
 .auth-photo-preview { display: grid; width: 64px; height: 64px; flex: none; place-items: center; overflow: hidden; border-radius: 50%; background: var(--surface); box-shadow: 0 0 0 1px var(--line); color: var(--muted); }

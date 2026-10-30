@@ -54,7 +54,7 @@ function user_unread_notification_count(mysqli $conn, int $userId): int
 
 function user_recent_notifications(mysqli $conn, int $userId, int $limit = 8): array
 {
-    $stmt = $conn->prepare('SELECT id, category, tone, title, body, read_at, created_at FROM user_notifications WHERE user_id = ? ORDER BY created_at DESC, id DESC LIMIT ?');
+    $stmt = $conn->prepare('SELECT id, category, tone, title, body, link, read_at, created_at FROM user_notifications WHERE user_id = ? ORDER BY created_at DESC, id DESC LIMIT ?');
     $stmt->bind_param('ii', $userId, $limit);
     $stmt->execute();
     $rows = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);

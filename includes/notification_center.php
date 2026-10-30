@@ -143,7 +143,7 @@ function user_notification_items(mysqli $conn, int $userId, int $limit = 12): ar
         $icon = $row['category'] === 'announcement' ? 'announcement' : ($row['category'] === 'security' ? 'security' : ($row['tone'] === 'ok' ? 'ok' : 'info'));
         $items[] = ['group' => $row['category'], 'type' => 'user', 'id' => (int) $row['id'], 'icon' => $icon, 'tone' => $row['tone'],
             'title' => $row['title'], 'detail' => trim((string) $row['body']), 'created_at' => $row['created_at'],
-            'href' => 'notification_open.php?id=' . (int) $row['id'], 'unread' => !$row['read_at']];
+            'href' => 'notification_open.php?id=' . (int) $row['id'], 'unread' => !$row['read_at'], 'category' => $row['category'], 'has_link' => !empty($row['link'])];
     }
     return $items;
 }
@@ -234,4 +234,26 @@ function notifications_mark_seen(mysqli $conn, int $userId, array $ids): void
     $ids = array_values(array_filter(array_map('intval', $ids)));
     if (!$ids) return;
     $conn->query('UPDATE user_notifications SET seen_at = CURRENT_TIMESTAMP WHERE user_id = ' . $userId . ' AND seen_at IS NULL AND id IN (' . implode(',', $ids) . ')');
+}
+
+/**
+ * The popup that shows one notification in full (Notifications and Home): opened by assets/js/notice-dialog.js,
+ * which also marks it read. $returnTo and $filter bring "Mark as unread" and "Remove" back to the same page.
+ */
+function user_notice_dialog(string $returnTo, string $filter = ''): string
+{
+    $hidden = static fn(string $action): string => '<input type="hidden" name="action" value="' . $action . '"><input type="hidden" name="id" value="" data-dialog-id>'
+        . '<input type="hidden" name="return_to" value="' . e($returnTo) . '"><input type="hidden" name="filter" value="' . e($filter) . '">';
+    return '<dialog class="notice-dialog" id="notice-dialog" aria-labelledby="notice-dialog-title">'
+        . '<div class="notice-dialog-head"><span class="notice-dialog-icon" data-dialog-icon></span>'
+        . '<div class="notice-dialog-heading"><p class="notice-dialog-meta"><span class="notice-dialog-cat" data-dialog-category></span><time data-dialog-when></time></p><h2 id="notice-dialog-title" data-dialog-title></h2></div>'
+        . '<button type="button" class="notice-dialog-close" data-dialog-close aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>'
+        . '<div class="notice-dialog-body" data-dialog-body tabindex="-1" autofocus></div>'
+        . '<div class="notice-dialog-foot">'
+        . '<form method="post" action="notification_action.php" data-native>' . $hidden('mark_unread') . '<button type="submit" class="notice-dialog-quiet"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg>Mark as unread</button></form>'
+        . '<form method="post" action="notification_action.php" data-native>' . $hidden('delete') . '<button type="submit" class="notice-dialog-quiet is-danger"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>Remove</button></form>'
+        . '<span class="notice-dialog-spacer"></span>'
+        . '<a class="notice-dialog-primary" data-dialog-link hidden>View details<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>'
+        . '<button type="button" class="notice-dialog-primary" data-dialog-close data-dialog-done>Done</button>'
+        . '</div></dialog>';
 }
