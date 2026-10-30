@@ -613,9 +613,8 @@ $icon = static fn(string $name): string => '<svg viewBox="0 0 24 24" aria-hidden
 </form>
 <form id="credit-form" method="post" action="credit.php" hidden data-native><input type="hidden" name="_csrf" value="<?php echo e(csrf_token()); ?>"><input type="hidden" name="return" value="profile"><input type="hidden" name="name_choice" value="custom"></form>
 <form id="send-reset-form" method="post" action="settings.php" hidden><input type="hidden" name="_csrf" value="<?php echo e(csrf_token()); ?>"><input type="hidden" name="action" value="send_reset_link"></form>
-<?php if (is_user_app()): ?>
+<?php // Log out (the app and browsers have no sidebar with it) ?>
 <form class="app-logout-row" method="post" action="/CampusPresense_2.0/logout.php"><button class="sidebar-logout app-logout-button" type="submit"><svg class="nav-icon" aria-hidden="true"><use href="#icon-logout"/></svg>Log out</button></form>
-<?php endif; ?>
 </div>
 
 <?php if ($activeMissingReport): ?>
