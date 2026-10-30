@@ -24,6 +24,7 @@
     }
     /** Print from a button: lay the page out for paper first and give map tiles a moment to load. */
     window.campusPrint = () => {
+        if (printing) return; // already on its way to the print window
         prepare();
         setTimeout(() => window.print(), document.querySelector('.leaflet-container') ? 900 : 60);
     };
