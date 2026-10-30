@@ -8365,6 +8365,8 @@ body.mm-pro .geo-layout:fullscreen { padding: 0; background: var(--surface-soft)
 .sus-item { border-top: 1px solid var(--line); }
 .sus-row { padding: 12px 0; }
 .sus-text { display: flex; align-items: flex-start; gap: 10px; margin: 0; font-size: 14px; line-height: 1.45; }
+.sus-text > span { display: grid; gap: 2px; }
+.sus-hint { color: var(--muted); font-size: 12.5px; font-weight: 400; line-height: 1.4; }
 .sus-text b { display: inline-grid; width: 24px; height: 24px; flex: none; place-items: center; border-radius: 50%; background: var(--surface-soft); color: var(--muted); font-size: 12px; }
 .sus-choices { display: contents; }
 .sus-choices label { position: relative; display: grid; margin: 0; cursor: pointer; place-items: center; }
