@@ -7,18 +7,34 @@
  * The table is created in db.php.
  */
 
-/** The ten SUS statements in the standard order (odd ones positive, even ones negative), in plain words. */
+/**
+ * The ten SUS statements in the standard order (odd ones positive, even ones negative: the score depends on it),
+ * reworded in everyday language with the same meaning, as simplified SUS versions do.
+ */
 const SUS_QUESTIONS = [
-    1 => 'I think that I would like to use Campus Presense often.',
-    2 => 'I found Campus Presense unnecessarily complex.',
-    3 => 'I thought Campus Presense was easy to use.',
-    4 => 'I think that I would need the support of a technical person to be able to use Campus Presense.',
-    5 => 'I found the various functions in Campus Presense were well integrated.',
-    6 => 'I thought there was too much inconsistency in Campus Presense.',
-    7 => 'I would imagine that most people would learn to use Campus Presense very quickly.',
-    8 => 'I found Campus Presense very awkward to use.',
-    9 => 'I felt very confident using Campus Presense.',
-    10 => 'I needed to learn a lot of things before I could get going with Campus Presense.',
+    1 => 'I would like to use Campus Presense often.',
+    2 => 'Campus Presense is more complicated than it needs to be.',
+    3 => 'Campus Presense is easy to use.',
+    4 => 'I would need someone to help me use Campus Presense.',
+    5 => 'The parts of Campus Presense work well together.',
+    6 => 'Campus Presense feels inconsistent: similar things work in different ways.',
+    7 => 'Most people would learn to use Campus Presense quickly.',
+    8 => 'Campus Presense is awkward or clumsy to use.',
+    9 => 'I feel confident using Campus Presense.',
+    10 => 'I had to learn a lot before I could start using Campus Presense.',
+];
+/** A short example under each statement, so it is clear what it asks about. */
+const SUS_HINTS = [
+    1 => 'For example, checking your attendance, the campus map or alerts.',
+    2 => 'Too many steps, screens or options for simple things.',
+    3 => 'You can do what you came to do without trouble.',
+    4 => 'Like a friend, a teacher or IT staff showing you how.',
+    5 => 'Attendance, the map, alerts and hotlines feel like one app.',
+    6 => 'Buttons, words or screens that change from page to page.',
+    7 => 'Even someone using it for the first time.',
+    8 => 'Hard to tap, find or move around in.',
+    9 => 'You know what to do and what will happen.',
+    10 => 'You needed a lot of explaining before it made sense.',
 ];
 const SUS_SCALE = [1 => 'Strongly disagree', 2 => 'Disagree', 3 => 'Neutral', 4 => 'Agree', 5 => 'Strongly agree'];
 const SUS_COMMENT_MAX = 500;
@@ -134,7 +150,7 @@ function sus_form(?array $saved, string $action): string
         . '<input type="hidden" name="_csrf" value="' . e(csrf_token()) . '"><input type="hidden" name="action" value="save_usability">'
         . '<div class="sus-scale-head" aria-hidden="true"><span></span>' . implode('', array_map(static fn($label) => '<span>' . e($label) . '</span>', SUS_SCALE)) . '</div><ol class="sus-list">';
     foreach (SUS_QUESTIONS as $number => $text) {
-        $html .= '<li class="sus-item"><div class="sus-row" role="radiogroup" aria-labelledby="sus-q' . $number . '"><p class="sus-text" id="sus-q' . $number . '"><b>' . $number . '</b>' . e($text) . '</p><div class="sus-choices">';
+        $html .= '<li class="sus-item"><div class="sus-row" role="radiogroup" aria-labelledby="sus-q' . $number . '"><p class="sus-text" id="sus-q' . $number . '"><b>' . $number . '</b><span>' . e($text) . (isset(SUS_HINTS[$number]) ? '<small class="sus-hint">' . e(SUS_HINTS[$number]) . '</small>' : '') . '</span></p><div class="sus-choices">';
         foreach (SUS_SCALE as $value => $label) {
             $checked = ($saved['answers'][$number] ?? 0) === $value ? ' checked' : '';
             $html .= '<label title="' . e($label) . '"><input type="radio" name="q[' . $number . ']" value="' . $value . '" required' . $checked . '><span><b>' . $value . '</b><small>' . e($label) . '</small></span></label>';

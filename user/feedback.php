@@ -30,7 +30,7 @@ require __DIR__ . '/../includes/user_layout_start.php';
 <?php if ($ok): ?><div class="alert alert-ok" role="status"><?php echo e($ok); ?></div><?php endif; ?>
 <section class="card sus-card">
     <?php if ($saved): ?><p class="sus-saved">You answered on <?php echo e(date('M j, Y', strtotime($saved['updated_at']))); ?>. Change any answer below and save again.</p><?php endif; ?>
-    <p class="sus-intro">For each statement, pick how much you agree. Think about Campus Presense as a whole: signing in, your attendance history, the campus map, alerts and hotlines.</p>
+    <p class="sus-intro">Read each sentence and pick how much you agree, from <b>1 (strongly disagree)</b> to <b>5 (strongly agree)</b>. Some sentences say something good and some something bad, on purpose, so read each one. There are no right or wrong answers: think about Campus Presense as a whole (signing in, your attendance, the campus map, alerts and hotlines).</p>
     <?php echo sus_form($saved, 'feedback.php'); ?>
 </section>
 <?php require __DIR__ . '/../includes/user_layout_end.php'; ?>
