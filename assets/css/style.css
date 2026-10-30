@@ -8853,6 +8853,112 @@ input::-ms-reveal, input::-ms-clear { display: none; }
 .occ-chart.is-history .occ-col:not(.is-future) { cursor: pointer; }
 .occ-chart.is-history .occ-col:not(.is-future):hover .occ-col-bar { background: var(--accent); }
 body.occ-looking-back .occ-stats .history-stat strong { color: var(--info); }
+
+/* Occupancy stat tiles, compact: the number beside its label and one line of detail; phones as a corner badge. */
+body:not(.is-app) .occ-stats { gap: 6px; margin-bottom: 8px; }
+body:not(.is-app) .occ-stats .history-stat { position: relative; gap: 9px; padding: 7px 10px; border-radius: 11px; box-shadow: none; }
+body:not(.is-app) .occ-stats .history-stat-icon { width: 28px; height: 28px; flex: 0 0 28px; border-radius: 8px; }
+body:not(.is-app) .occ-stats .history-stat-icon svg { width: 15px; height: 15px; }
+body:not(.is-app) .occ-stats .history-stat > div { grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto auto; align-items: center; column-gap: 8px; row-gap: 0; }
+body:not(.is-app) .occ-stats .history-stat > div > strong { grid-column: 1; grid-row: 1 / span 2; font-size: 21px; line-height: 1; }
+body:not(.is-app) .occ-stats .history-stat > div > small { grid-column: 2; grid-row: 1; overflow: hidden; color: var(--text); font-size: 11.5px; font-weight: 700; line-height: 1.25; text-overflow: ellipsis; white-space: nowrap; }
+body:not(.is-app) .occ-stats .history-stat > div > em { grid-column: 2; grid-row: 2; font-size: 10.5px; line-height: 1.3; }
+body:not(.is-app) .occ-stats .history-stat > div > em.occ-phones { position: absolute; top: 5px; right: 7px; margin: 0; padding: 1px 6px; border-radius: 999px; background: var(--surface-soft); font-size: 10px; }
+body:not(.is-app) .occ-stats .history-stat > div > em.occ-phones span { display: none; }
+
+/* ---------- Staff top bar: section above the title, search with its "/" key, date and live time, Print ---------- */
+.topbar-title { display: grid; flex: 0 1 auto; min-width: 0; line-height: 1.15; }
+.topbar-crumb { overflow: hidden; color: var(--muted); font-size: 11px; font-weight: 600; letter-spacing: .02em; text-overflow: ellipsis; white-space: nowrap; }
+.app-top .topbar-title h1 { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.topbar-kbd { flex: none; padding: 0 7px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--muted); font: 700 11px/1.6 inherit; }
+.topbar-search:focus-within .topbar-kbd { display: none; }
+.topbar-date { gap: 7px; padding: 6px 11px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface-soft); font-size: 12.5px; }
+.topbar-date svg { width: 15px; height: 15px; flex-basis: 15px; }
+.topbar-clock { padding-left: 8px; border-left: 1px solid var(--line); color: var(--text); font-weight: 700; font-variant-numeric: tabular-nums; }
+.topbar-icon { display: grid; width: 36px; height: 36px; min-height: 36px; flex: none; padding: 0; place-items: center; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); color: var(--muted); cursor: pointer; }
+.topbar-icon:hover { border-color: var(--line-strong); background: var(--surface-soft); color: var(--text); }
+.topbar-icon svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+@media (max-width: 1100px) { .topbar-kbd { display: none; } }
+@media (max-width: 900px) { .topbar-date > span { display: none; } .topbar-clock { padding-left: 0; border-left: 0; } }
+@media (max-width: 760px) { .topbar-title { display: none; } .topbar-date { display: none; } }
+body.is-app .topbar-title { display: grid; flex: 1; } body.is-app .topbar-crumb, body.is-app .topbar-icon { display: none; }
+
+/* Advanced settings > Credits: a short card, and the editor in a popup. */
+.credits-entry-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; }
+.credits-entry-stats { color: var(--muted); font-size: 13px; }
+.credits-entry-stats b { color: var(--text); }
+.credits-sheet { width: min(760px, calc(100vw - 32px)); max-height: min(86vh, 900px); }
+.credits-sheet[open] { display: flex; flex-direction: column; }
+.credits-sheet-body { min-height: 0; overflow-y: auto; }
+.credits-sheet .credits-card { margin: 0 0 18px; }
+.credits-sheet .credits-card:last-child { margin-bottom: 0; }
+.credits-panel-head h3 { display: flex; align-items: center; margin: 0; font-size: 15px; }
+.credits-panel-head p { margin: 3px 0 0; color: var(--muted); font-size: 12.5px; }
+.credits-sheet .credit-list { margin-top: 10px; }
+.credits-sheet .credit-add { margin-top: 10px; }
+
+/* ---------- Printing (assets/js/print.js): clean pages with the Campus Presense header and footer ---------- */
+.print-brand, .print-only { display: none; }
+@page { size: A4 portrait; margin: 13mm 12mm 15mm;
+    @bottom-left { content: "Campus Presense · campus-presence.site · For campus use only"; color: #77727a; font: 8pt "Plus Jakarta Sans", Arial, sans-serif; }
+    @bottom-right { content: "Page " counter(page) " of " counter(pages); color: #77727a; font: 8pt "Plus Jakarta Sans", Arial, sans-serif; } }
+@page wide { size: A4 landscape; margin: 10mm 11mm 13mm;
+    @bottom-left { content: "Campus Presense · campus-presence.site · For campus use only"; color: #77727a; font: 8pt "Plus Jakarta Sans", Arial, sans-serif; }
+    @bottom-right { content: "Page " counter(page) " of " counter(pages); color: #77727a; font: 8pt "Plus Jakarta Sans", Arial, sans-serif; } }
+@media print {
+    body[data-print="landscape"] .app-shell { page: wide; }
+    :root, body[data-theme="dark"], body.mm-pro .geo-layout { --bg: #fff; --page: #fff; --surface: #fff; --surface-soft: #f6f5f3; --text: #1f1d22; --muted: #5f5a62; --line: #d9d5d0; --line-strong: #bdb8b2; color-scheme: light; }
+    html, body, .app-shell, .app-main, .app-content { background: #fff !important; color: #1f1d22 !important; }
+    * { print-color-adjust: exact; -webkit-print-color-adjust: exact; box-shadow: none !important; text-shadow: none !important; }
+    .sidebar, .sidebar-backdrop, .app-top, .app-banner, .emergency-banner-link, .dashboard-head-actions, .bell, .leaflet-control-container,
+        .panel-resize, .offline-banner, dialog, .sim-window, [data-print-hide] { display: none !important; }
+    .app-shell, .app-main, main.app-content { display: block !important; width: auto !important; max-width: none !important; margin: 0 !important; padding: 0 !important; overflow: visible !important; }
+    .print-brand { display: flex; align-items: center; gap: 10px; margin: 0 0 12px; padding: 0 0 9px; border-bottom: 2px solid #b4505a; break-inside: avoid; break-after: avoid; }
+    .print-brand-mark { display: grid; width: 30px; height: 30px; flex: none; place-items: center; }
+    .print-brand-mark svg, .print-brand-mark img { width: 30px; height: 30px; }
+    .print-brand-name { display: grid; line-height: 1.2; }
+    .print-brand-name strong { color: #b4505a; font-size: 13pt; }
+    .print-brand-name small, .print-brand-meta small { color: #5f5a62; font-size: 8pt; }
+    .print-brand-meta { display: grid; margin-left: auto; line-height: 1.25; text-align: right; }
+    .print-brand-meta strong { font-size: 11pt; }
+    .print-only { display: block; }
+    .dashboard-head { margin: 0 0 8px !important; padding: 0 !important; border: 0 !important; background: none !important; }
+    .dashboard-head h2 { font-size: 15pt; }
+    .card, .history-stat, table, tr, .occ-chart-card { break-inside: avoid; }
+    .card { border: 1px solid #d9d5d0 !important; }
+    a { color: inherit !important; text-decoration: none !important; }
+
+    /* Occupancy: totals, the map, then buildings and the day's chart. */
+    .dashboard-head:has(.occ-print-when) .page-subtitle, .occ-chart-hint { display: none !important; }
+    .occ-print-when { margin: 3px 0 0; color: #1f1d22; font-size: 10pt; font-weight: 700; }
+    .occ-stats { display: grid !important; grid-template-columns: repeat(5, minmax(0, 1fr)) !important; gap: 6px !important; margin-bottom: 8px !important; }
+    .occ-stats .history-stat { padding: 6px 9px !important; border: 1px solid #d9d5d0 !important; }
+    .occ-layout { display: block !important; height: auto !important; }
+    .occ-map-card { margin-bottom: 8px; overflow: hidden; }
+    .occ-map-card .geo-map-toolbar, .occ-strip, .occ-heat-tools, .occ-timebar, .occ-note, .occ-tabs, #occ-panel-people, #occ-panel-readers, .occ-panel-note, .mm-tip { display: none !important; }
+    #occ-map { width: 100% !important; height: 118mm !important; }
+    .occ-side { position: static !important; width: auto !important; height: auto !important; max-height: none !important; margin: 0 0 8px; padding: 8px 10px !important; overflow: visible !important; break-before: page; }
+    #occ-panel-buildings { display: block !important; overflow: visible !important; max-height: none !important; }
+    .occ-buildings { display: grid !important; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; overflow: visible !important; max-height: none !important; }
+    .occ-buildings .occ-building { border: 1px solid #d9d5d0 !important; }
+    .occ-chart-card { padding: 8px 12px !important; }
+
+    /* Map Manager: the map fills a landscape page; the safety list follows on the next. */
+    .geo-layout, body.mm-pro .geo-layout { display: block !important; height: auto !important; min-height: 0 !important; overflow: visible !important; border: 0 !important; border-radius: 0 !important; background: #fff !important; color: #1f1d22 !important; }
+    .mm-strip, .geo-overlay, .geo-panel { display: none !important; }
+    .geo-map-card, .geo-map-card.card { height: auto !important; min-height: 0 !important; border: 1px solid #d9d5d0 !important; background: #fff !important; }
+    .geo-map-frame { flex: none !important; height: auto !important; }
+    #campus-map.mm-map { width: 100% !important; height: 150mm !important; }
+    .safety-print { break-before: page; }
+    .safety-print table { font-size: 9pt; }
+    .safety-print th, .safety-print td { padding: 4px 6px; border-bottom: 1px solid #d9d5d0; text-align: left; vertical-align: top; }
+}
+/* While the page gets ready to print (assets/js/print.js), maps take the paper's size so Leaflet can fit them. */
+body.is-printing #occ-map { width: 1030px !important; height: 446px !important; margin-left: 0 !important; }
+body.is-printing #campus-map.mm-map { width: 1030px !important; height: 567px !important; }
+body.is-printing .geo-map-card.card { height: auto !important; min-height: 0 !important; }
+body.is-printing.mm-pro .geo-layout { height: auto !important; min-height: 0 !important; overflow: visible !important; }
+body.is-printing .geo-map-frame { flex: none !important; height: auto !important; }
 @media (max-width: 760px) {
     .occ-timebar { bottom: 52px; width: calc(100% - 70px); left: calc(50% + 24px); padding: 8px 10px 6px; }
     .occ-tb-when { order: 5; flex-basis: 100%; }

@@ -116,3 +116,41 @@ function credits_prompt_dialog(mysqli $conn, array $profile): string
         . " dialog.querySelectorAll('input[name=name_choice]').forEach((radio) => radio.addEventListener('change', sync));"
         . " dialog.showModal(); dialog.querySelector('h2').focus(); input.required = !input.hidden; })();</script>";
 }
+
+/**
+ * The Credits editor shown in Advanced settings' "Manage credits" popup (admin/backup.php): add Special thanks,
+ * and fix, hide or remove any name. The forms post to admin/credits.php, which comes back to the popup.
+ */
+function credits_admin_panel(mysqli $conn): string
+{
+    $special = credits_list($conn, 'special', true);
+    $testers = credits_list($conn, 'tester', true);
+    $token = e(csrf_token());
+    $row = static function (array $credit, bool $withNote) use ($token): string {
+        $form = 'credit-' . (int) $credit['id'];
+        return '<li class="credit-row' . ($credit['is_hidden'] ? ' is-hidden' : '') . '">'
+            . '<form id="' . $form . '" method="post" action="credits.php" data-native><input type="hidden" name="_csrf" value="' . $token . '"><input type="hidden" name="id" value="' . (int) $credit['id'] . '"></form>'
+            . '<div class="credit-row-fields">'
+            . '<label><span class="visually-hidden">Name</span><input form="' . $form . '" type="text" name="display_name" value="' . e($credit['display_name']) . '" maxlength="' . CREDIT_NAME_MAX . '" required></label>'
+            . ($withNote ? '<label><span class="visually-hidden">Note</span><input form="' . $form . '" type="text" name="note" value="' . e((string) $credit['note']) . '" maxlength="' . CREDIT_NOTE_MAX . '" placeholder="Note (optional)"></label>' : '')
+            . '<small>' . ($credit['username'] ? '@' . e($credit['username']) . ' · ' : '') . 'added ' . e(date('M j, Y', strtotime($credit['created_at']))) . '</small>'
+            . '</div>'
+            . '<label class="credit-row-hide"><input form="' . $form . '" type="checkbox" name="is_hidden" value="1"' . ($credit['is_hidden'] ? ' checked' : '') . '> Hidden</label>'
+            . '<div class="credit-row-actions"><button form="' . $form . '" type="submit" name="action" value="save" class="btn-outline btn-sm">Save</button>'
+            . '<button form="' . $form . '" type="submit" name="action" value="delete" class="btn-outline btn-sm is-danger" formnovalidate onclick="return confirm(\'Remove ' . e(addslashes($credit['display_name'])) . ' from the credits?\')">Remove</button></div>'
+            . '</li>';
+    };
+    $html = '<section class="credits-card" id="special" aria-labelledby="special-title">'
+        . '<header class="credits-panel-head"><h3 id="special-title">Special thanks <span class="credits-count">' . count($special) . '</span></h3><p>People who helped beyond the team, shown before the pilot testers.</p></header>'
+        . ($special ? '<ul class="credit-list">' . implode('', array_map(static fn($credit) => $row($credit, true), $special)) . '</ul>' : '<p class="muted">No special thanks yet.</p>')
+        . '<form method="post" action="credits.php" class="credit-add" data-native><input type="hidden" name="_csrf" value="' . $token . '"><input type="hidden" name="action" value="add_special">'
+        . '<input type="text" name="display_name" maxlength="' . CREDIT_NAME_MAX . '" placeholder="Name" aria-label="Name" required>'
+        . '<input type="text" name="note" maxlength="' . CREDIT_NOTE_MAX . '" placeholder="Note (optional)" aria-label="Note">'
+        . '<button type="submit" class="btn btn-sm">Add</button></form>'
+        . '</section>'
+        . '<section class="credits-card" id="testers" aria-labelledby="testers-title">'
+        . '<header class="credits-panel-head"><h3 id="testers-title">Pilot testers <span class="credits-count">' . count($testers) . '</span></h3><p>Names people chose for themselves. Hidden ones stay saved but don\'t show on the About page.</p></header>'
+        . ($testers ? '<ul class="credit-list">' . implode('', array_map(static fn($credit) => $row($credit, false), $testers)) . '</ul>' : '<p class="muted">No pilot testers have added their name yet. The phone app asks each person once after they sign in.</p>')
+        . '</section>';
+    return $html;
+}
