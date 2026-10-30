@@ -19,7 +19,7 @@
 <?php if (!is_user_app()): ?>
         // A phone browser opens the full Notifications page from the bell, like the app; a computer keeps the drop-down.
         document.addEventListener('click', (event) => {
-            if (!event.target.closest('.notification-bell') || !window.matchMedia('(max-width: 760px)').matches) return;
+            if (!event.target.closest('.notification-bell') || !window.matchMedia('(max-width: 900px)').matches) return;
             event.preventDefault();
             event.stopImmediatePropagation();
             location.href = 'notifications.php';
