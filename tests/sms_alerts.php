@@ -8,7 +8,7 @@ if (PHP_SAPI !== 'cli') {
     exit;
 }
 
-$scenarios = ['number_formats', 'sms_text_is_short', 'alert_by_sms_only', 'alert_by_email_only', 'alert_by_both', 'sms_skips_people_without_numbers', 'test_text_needs_valid_number', 'opted_out_only_get_emergencies', 'delivery_is_timed', 'delivery_reports_are_collected', 'analytics_shows_delivery', 'test_history_tab', 'failed_test_email_is_logged'];
+$scenarios = ['number_formats', 'sms_text_is_short', 'alert_by_sms_only', 'alert_by_email_only', 'alert_by_both', 'sms_skips_people_without_numbers', 'test_text_needs_valid_number', 'opted_out_only_get_emergencies', 'new_accounts_texts_off', 'delivery_is_timed', 'delivery_reports_are_collected', 'analytics_shows_delivery', 'test_history_tab', 'failed_test_email_is_logged'];
 $scenario = $argv[1] ?? null;
 
 if ($scenario === null) {
@@ -122,9 +122,16 @@ switch ($scenario) {
         ob_start();
         require __DIR__ . '/../admin/announcements.php';
         break;
+    case 'new_accounts_texts_off':
+        $makeUser('new', '09173333333');
+        $row = $conn->query("SELECT receive_sms_notifications AS texts, " . alert_sms_where('u') . " AS announcement, " . alert_sms_where('u', true) . " AS emergency FROM users u WHERE username = '{$prefix}new'")->fetch_assoc();
+        $testCheck = static fn() => [(int) $row['texts'] === 0 && !(int) $row['announcement'] && (int) $row['emergency'] === 1,
+            'a new account with a phone number has text alerts off until they turn them on; emergencies still text them'];
+        break;
     case 'opted_out_only_get_emergencies':
         $makeUser('a', '09171111111');
         $makeUser('b', '09172222222');
+        $conn->query("UPDATE users SET receive_sms_notifications = 1 WHERE username = '{$prefix}a'"); // texts start off: a turned them on
         $conn->query("UPDATE users SET receive_sms_notifications = 0 WHERE username = '{$prefix}b'");
         $conn->query("INSERT INTO admins (username, password_hash, must_change_password, role, is_active) VALUES ('{$prefix}-admin', 'x', 0, 'admin', 1)");
         $adminId = (int) $conn->insert_id;

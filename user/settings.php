@@ -531,8 +531,8 @@ $icon = static fn(string $name): string => '<svg viewBox="0 0 24 24" aria-hidden
                 <header class="settings-card-head"><span class="settings-card-icon"><?php echo $icon('sliders'); ?></span><div><h3 id="preferences-title">Preferences</h3><p>How the portal looks, and how we notify you.</p></div></header>
                 <fieldset class="settings-options settings-theme-options">
                     <legend>Appearance</legend>
-                    <label class="settings-option settings-theme"><input type="radio" name="ui_theme" value="light" <?php echo ($profile['ui_theme'] ?? 'light') === 'light' ? 'checked' : ''; ?>><span class="settings-theme-preview is-light" aria-hidden="true"><i></i><i></i><i></i></span><span><strong>Light</strong><small>Bright and neutral</small></span></label>
-                    <label class="settings-option settings-theme"><input type="radio" name="ui_theme" value="dark" <?php echo ($profile['ui_theme'] ?? 'light') === 'dark' ? 'checked' : ''; ?>><span class="settings-theme-preview is-dark" aria-hidden="true"><i></i><i></i><i></i></span><span><strong>Dark</strong><small>Easier on the eyes at night</small></span></label>
+                    <label class="settings-option settings-theme"><input type="radio" name="ui_theme" value="light" <?php echo user_ui_theme($profile['ui_theme'] ?? '') === 'light' ? 'checked' : ''; ?>><span class="settings-theme-preview is-light" aria-hidden="true"><i></i><i></i><i></i></span><span><strong>Light</strong><small>Bright and neutral</small></span></label>
+                    <label class="settings-option settings-theme"><input type="radio" name="ui_theme" value="dark" <?php echo user_ui_theme($profile['ui_theme'] ?? '') === 'dark' ? 'checked' : ''; ?>><span class="settings-theme-preview is-dark" aria-hidden="true"><i></i><i></i><i></i></span><span><strong>Dark</strong><small>Easier on the eyes at night</small></span></label>
                 </fieldset>
                 <div class="settings-divider"></div>
                 <label class="settings-switch" for="receive_email_notifications">
@@ -541,8 +541,8 @@ $icon = static fn(string $name): string => '<svg viewBox="0 0 24 24" aria-hidden
                 </label>
                 <?php $textNumber = campus_sms_number((string) ($profile['phone'] ?? '')); ?>
                 <label class="settings-switch" for="receive_sms_notifications">
-                    <span><strong>Text message (SMS) alerts</strong><small><?php if ($textNumber): ?>Campus alerts by text to <?php echo e($profile['phone']); ?>. <?php else: ?>Add a mobile number above to get texts. <?php endif; ?>Emergency alerts are always texted, even when this is off.</small></span>
-                    <input id="receive_sms_notifications" name="receive_sms_notifications" type="checkbox" role="switch" value="1" <?php echo !isset($profile['receive_sms_notifications']) || !empty($profile['receive_sms_notifications']) ? 'checked' : ''; ?>>
+                    <span><strong>Text message (SMS) alerts</strong><small><?php if ($textNumber): ?>Off unless you turn it on: other campus alerts by text to <?php echo e($profile['phone']); ?>. <?php else: ?>Add a mobile number above to get texts. <?php endif; ?>Emergency alerts are always texted, even when this is off.</small></span>
+                    <input id="receive_sms_notifications" name="receive_sms_notifications" type="checkbox" role="switch" value="1" <?php echo !empty($profile['receive_sms_notifications']) ? 'checked' : ''; ?>>
                 </label>
                 <label class="settings-switch" for="receive_push_notifications">
                     <span><strong>Push notifications</strong><small>Campus alerts and updates pop up on phones where you're signed in to the Campus Presense app. Emergency alerts always come through, even when this is off.</small><small class="settings-push-blocked" data-push-blocked hidden>Android is blocking notifications from this app. <button type="button" class="settings-inline-link" data-push-allow>Allow notifications</button></small></span>

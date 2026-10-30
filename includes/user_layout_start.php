@@ -7,7 +7,7 @@ $themeQuery = $conn->prepare('SELECT ui_theme FROM users WHERE id = ? LIMIT 1');
 $themeUserId = (int) current_user()['id'];
 $themeQuery->bind_param('i', $themeUserId);
 $themeQuery->execute();
-$uiTheme = $themeQuery->get_result()->fetch_assoc()['ui_theme'] ?? 'light';
+$uiTheme = user_ui_theme($themeQuery->get_result()->fetch_assoc()['ui_theme'] ?? '');
 $themeQuery->close();
 // Prefixed names: this layout is required into page scope, so it must not reuse page variable names.
 $userBellUnread = user_unread_notification_count($conn, $themeUserId);

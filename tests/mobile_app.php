@@ -9,7 +9,7 @@ if (PHP_SAPI !== 'cli') {
     exit;
 }
 
-$scenarios = ['none_without_file', 'rejects_bad_files', 'saves_and_describes', 'hand_copied_file', 'remove', 'download_page_offers_file', 'download_page_without_file', 'download_page_iphone', 'banner_on_web_portal', 'banner_hidden_in_app_or_dismissed', 'admin_card',
+$scenarios = ['theme_dark_in_app_by_default', 'none_without_file', 'rejects_bad_files', 'saves_and_describes', 'hand_copied_file', 'remove', 'download_page_offers_file', 'download_page_without_file', 'download_page_iphone', 'banner_on_web_portal', 'banner_hidden_in_app_or_dismissed', 'admin_card',
     'windows_rejects_non_programs', 'windows_saves_separately', 'windows_page_offers_both', 'windows_page_without_file', 'sign_in_buttons', 'sign_in_buttons_hidden', 'staff_console_bar',
     'welcome_choice_after_sign_up', 'welcome_choice_not_due'];
 $scenario = $argv[1] ?? null;
@@ -94,6 +94,12 @@ $_COOKIE = [];
 $page = null;
 
 switch ($scenario) {
+    case 'theme_dark_in_app_by_default':
+        $web = user_ui_theme('');
+        $_COOKIE['campus_app'] = 'user';
+        $testCheck = static fn() => [$web === 'light' && user_ui_theme('') === 'dark' && user_ui_theme(null) === 'dark' && user_ui_theme('light') === 'light' && user_ui_theme('dark') === 'dark',
+            'nobody chose a theme: dark in the phone app, light in a browser; a chosen theme always wins'];
+        break;
     case 'none_without_file':
         $testCheck = static fn() => [mobile_app_release() === null && !mobile_app_banner_due(), 'no APK: nothing on offer and no "Get the app" bar'];
         break;
