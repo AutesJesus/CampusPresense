@@ -8933,6 +8933,25 @@ body.is-app .topbar-title { display: grid; flex: 1; } body.is-app .topbar-crumb,
 .landing { position: relative; z-index: 1; }
 @media (prefers-reduced-motion: reduce) { .landing-body::before { animation: none; } }
 
+/* ---------- Scrollbars: thin and rounded, no arrow buttons, brand red when pointed at ----------
+   Chrome, Edge and the apps' WebViews use the ::-webkit-scrollbar parts; Firefox gets the standard properties
+   (only there: in Chrome, scrollbar-color would switch the parts below off). Bars hidden on purpose stay hidden. */
+::-webkit-scrollbar { width: 11px; height: 11px; }
+::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
+::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
+::-webkit-scrollbar-thumb { min-height: 40px; border: 3px solid transparent; border-radius: 999px; background: color-mix(in srgb, var(--muted) 42%, transparent) padding-box; }
+::-webkit-scrollbar-thumb:hover { border-width: 2px; background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 85%, #fff), var(--accent)) padding-box; }
+::-webkit-scrollbar-thumb:active { background: var(--accent) padding-box; }
+/* The sidebar's bar only shows while the pointer is over the sidebar. */
+.sidebar::-webkit-scrollbar { width: 8px; }
+.sidebar::-webkit-scrollbar-thumb { border-width: 2px; background: transparent padding-box; }
+.sidebar:hover::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, .16) padding-box; }
+.sidebar::-webkit-scrollbar-thumb:hover { background: linear-gradient(180deg, #e0868d, #b4505a) padding-box; }
+@supports not selector(::-webkit-scrollbar) {
+    html { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--muted) 45%, transparent) transparent; }
+    .sidebar { scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, .16) transparent; }
+}
+
 /* Advanced settings > Credits: a short card, and the editor in a popup. */
 .credits-entry-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; }
 .credits-entry-stats { color: var(--muted); font-size: 13px; }
