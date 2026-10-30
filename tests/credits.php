@@ -130,7 +130,7 @@ switch ($scenario) {
         credits_save_user($conn, $hidden, 'Hidden Tester');
         $conn->query("UPDATE credits SET is_hidden = 1 WHERE user_id = {$hidden}");
         $page = 'login.php';
-        $testCheck = static fn(string $html) => [str_contains($html, 'Made by ANT<b>-</b>TEKK') && str_contains($html, 'Capstone adviser') && str_contains($html, 'Project Leader &amp; QA') && str_contains($html, 'Special thanks') && str_contains($html, 'To our pilot testers') && str_contains($html, '<li>Visible Tester</li>') && !str_contains($html, 'Hidden Tester') && !str_contains($html, 'Chu Chu'),
+        $testCheck = static fn(string $html) => [str_contains($html, 'Made by ANT<b>-</b>TEKK') && str_contains($html, 'Capstone adviser') && str_contains($html, 'Project Leader &amp; QA') && str_contains($html, 'Special thanks') && str_contains($html, 'To our pilot testers') && str_contains($html, 'And <b>you</b>, for visiting our site.') && str_contains($html, '<li>Visible Tester</li>') && !str_contains($html, 'Hidden Tester') && !str_contains($html, 'Chu Chu'),
             'About shows Made by ANT-TEKK, the adviser on their own, and thanks the pilot testers by name, leaving out hidden names'];
         break;
     case 'profile_row':

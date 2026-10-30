@@ -68,9 +68,8 @@ $pilotTesters = $creditsConn ? credits_list($creditsConn, 'tester') : [];
         <?php foreach ($specialThanks as $credit): ?><li class="is-special"<?php echo $credit['note'] ? ' title="' . e($credit['note']) . '"' : ''; ?>><?php echo e($credit['display_name']); ?></li><?php endforeach; ?>
         <?php foreach ($pilotTesters as $credit): ?><li><?php echo e($credit['display_name']); ?></li><?php endforeach; ?>
     </ul>
-    <?php else: ?>
-    <p class="about-testers-lead">Testing the phone app? You'll be asked if you'd like your name here.</p>
     <?php endif; ?>
+    <p class="about-thanks-you">And <b>you</b>, for visiting our site.</p>
 </section>
 
 <section>
