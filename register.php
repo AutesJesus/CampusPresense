@@ -158,18 +158,26 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
     }
 
+    // Profile photo (optional): saved only once everything else checks out. Guards see it when the card is tapped.
+    try {
+        $profilePicture = save_profile_image_upload('profile_picture') ?? '';
+    } catch (RuntimeException $photoError) {
+        flash('error', $photoError->getMessage() . ' Your photo was not added; choose it again, or add it later in your profile.');
+        redirect('register.php');
+    }
+
     $hash = password_hash($password, PASSWORD_DEFAULT);
     $hasMiddle = $noMiddleName ? 0 : 1;
     $middleValue = $noMiddleName ? '' : $middleName;
 
     $roleStatus = $requestedRole === 'student' ? 'approved' : 'pending';
     $insert = $conn->prepare("
-        INSERT INTO users (username, id_number, password_hash, first_name, last_name, middle_name, has_middle_name, email, phone, department_course, year_level, rfid_supported, rfid_number, account_role, requested_role, role_request_status, terms_accepted_at, terms_version)
-        VALUES (?, NULLIF(?, ''), ?, ?, ?, ?, ?, ?, ?, ?, NULLIF(?, 0), ?, NULLIF(?, ''), 'student', ?, ?, NOW(), ?)
+        INSERT INTO users (username, id_number, password_hash, first_name, last_name, middle_name, has_middle_name, email, phone, department_course, year_level, rfid_supported, rfid_number, account_role, requested_role, role_request_status, terms_accepted_at, terms_version, profile_picture)
+        VALUES (?, NULLIF(?, ''), ?, ?, ?, ?, ?, ?, ?, ?, NULLIF(?, 0), ?, NULLIF(?, ''), 'student', ?, ?, NOW(), ?, NULLIF(?, ''))
     ");
     $termsVersion = LEGAL_VERSION;
     $insert->bind_param(
-        'ssssssisssiissss',
+        'ssssssisssiisssss',
         $username,
         $idNumber,
         $hash,
@@ -185,7 +193,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $rfidNumber,
         $requestedRole,
         $roleStatus,
-        $termsVersion
+        $termsVersion,
+        $profilePicture
     );
     $insert->execute();
     $newUserId = (int) $conn->insert_id;
@@ -217,7 +226,7 @@ $oldRfid = in_array($old['rfid_supported'] ?? '', ['0', '1'], true) ? $old['rfid
 <div class="auth-note"><?php echo auth_icon('lock'); ?><p><strong>New sign-ups are closed right now.</strong> The campus administrators have paused registration. Please try again later, or contact the campus office if you need an account.</p></div>
 <p class="auth-switch">Already have an account? <a href="login.php">Sign in</a></p>
 <?php else: ?>
-<form class="auth-form auth-register" method="post" action="register.php" id="register-form">
+<form class="auth-form auth-register" method="post" action="register.php" id="register-form" enctype="multipart/form-data">
     <input type="hidden" name="_csrf" value="<?php echo e(csrf_token()); ?>">
 
     <fieldset class="auth-step">
@@ -246,6 +255,17 @@ $oldRfid = in_array($old['rfid_supported'] ?? '', ['0', '1'], true) ? $old['rfid
 
     <fieldset class="auth-step">
         <legend><span>2</span>About you</legend>
+        <div class="auth-photo" data-photo-picker>
+            <span class="auth-photo-preview" data-photo-preview aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg></span>
+            <div class="auth-photo-copy">
+                <strong>Profile photo <span class="settings-optional">optional</span></strong>
+                <small data-photo-note>A clear photo of your face. Guards see it when you tap your ID at the gate. JPG, PNG or WebP, up to 5 MB.</small>
+                <div class="auth-photo-actions">
+                    <label class="btn-outline btn-sm auth-photo-choose"><input type="file" name="profile_picture" accept="image/jpeg,image/png,image/webp" data-photo-input><span data-photo-choose-text>Add a photo</span></label>
+                    <button type="button" class="btn-outline btn-sm" data-photo-remove hidden>Remove</button>
+                </div>
+            </div>
+        </div>
         <div class="auth-grid">
             <div class="auth-field"><label for="first_name">First name</label><input id="first_name" name="first_name" type="text" autocomplete="given-name" required value="<?php echo e($old['first_name'] ?? ''); ?>"></div>
             <div class="auth-field"><label for="last_name">Last name</label><input id="last_name" name="last_name" type="text" autocomplete="family-name" required value="<?php echo e($old['last_name'] ?? ''); ?>"></div>
@@ -382,6 +402,40 @@ $oldRfid = in_array($old['rfid_supported'] ?? '', ['0', '1'], true) ? $old['rfid
         confirm.setCustomValidity(same ? '' : 'The passwords do not match.');
     };
     password.addEventListener('input', syncPassword); confirm.addEventListener('input', syncPassword);
+    // Profile photo: a round preview of the chosen picture; too big or not an image is caught before sending.
+    const photoInput = document.querySelector('[data-photo-input]'), photoPreview = document.querySelector('[data-photo-preview]');
+    const photoNote = document.querySelector('[data-photo-note]'), photoRemove = document.querySelector('[data-photo-remove]'), photoText = document.querySelector('[data-photo-choose-text]');
+    const photoDefault = photoPreview.innerHTML, noteDefault = photoNote.textContent;
+    let photoUrl = '';
+    const resetPhoto = (message) => {
+        photoInput.value = '';
+        if (photoUrl) URL.revokeObjectURL(photoUrl);
+        photoUrl = '';
+        photoPreview.innerHTML = photoDefault;
+        photoPreview.classList.remove('has-photo');
+        photoRemove.hidden = true;
+        photoText.textContent = 'Add a photo';
+        photoNote.textContent = message || noteDefault;
+        photoNote.classList.toggle('is-error', !!message);
+    };
+    photoInput.addEventListener('change', () => {
+        const file = photoInput.files[0];
+        if (!file) { resetPhoto(); return; }
+        if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) { resetPhoto('Choose a JPG, PNG or WebP image.'); return; }
+        if (file.size > 5 * 1024 * 1024) { resetPhoto('That image is over 5 MB. Choose a smaller one.'); return; }
+        if (photoUrl) URL.revokeObjectURL(photoUrl);
+        photoUrl = URL.createObjectURL(file);
+        photoPreview.innerHTML = '';
+        const img = document.createElement('img');
+        img.src = photoUrl; img.alt = '';
+        photoPreview.append(img);
+        photoPreview.classList.add('has-photo');
+        photoRemove.hidden = false;
+        photoText.textContent = 'Change photo';
+        photoNote.textContent = 'Looks good. You can change it later in your profile.';
+        photoNote.classList.remove('is-error');
+    });
+    photoRemove.addEventListener('click', () => resetPhoto());
     // Show the first problem clearly instead of only the browser bubble.
     $('register-form').addEventListener('submit', (event) => {
         syncPassword();
