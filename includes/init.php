@@ -27,6 +27,7 @@ require_once __DIR__ . '/hotlines.php';
 require_once __DIR__ . '/tickets.php';
 require_once __DIR__ . '/rbac.php';
 require_once __DIR__ . '/occupancy.php';
+require_once __DIR__ . '/occupancy_history.php';
 require_once __DIR__ . '/captcha.php';
 require_once __DIR__ . '/id_number.php';
 require_once __DIR__ . '/legal.php';
@@ -463,4 +464,10 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && !defined('CAMPUS_NO_CSRF
         echo 'This form expired. Reload the page and try again.';
         exit;
     }
+}
+
+// Occupancy history: after each web request, save the heat map's counts if this 15-minute slot isn't saved yet
+// (includes/occupancy_history.php). Command-line runs (tests, the cron script) call it themselves.
+if (PHP_SAPI !== 'cli') {
+    register_shutdown_function(static function () use ($conn): void { occupancy_history_tick($conn); });
 }

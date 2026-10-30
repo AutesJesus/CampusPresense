@@ -766,6 +766,19 @@ try {
     $conn->query("INSERT IGNORE INTO system_settings (name, value) VALUES ('credits.placeholder_removed', '1')");
     if ($conn->affected_rows === 1) $conn->query("DELETE FROM credits WHERE kind = 'special' AND display_name = 'Chu Chu' AND user_id IS NULL");
 
+    // Occupancy history (includes/occupancy_history.php): the heat map's counts saved every 15 minutes (every 5 during
+    // an emergency) so staff can look back. Counts only, never who: data_json holds totals, people per building and
+    // per ~25 m area square, each split as {"sex|needs": count}.
+    $conn->query('CREATE TABLE IF NOT EXISTS occupancy_history (
+        id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+        slot_at DATETIME NOT NULL,
+        sampled_at DATETIME NOT NULL,
+        is_emergency TINYINT(1) NOT NULL DEFAULT 0,
+        total INT UNSIGNED NOT NULL DEFAULT 0,
+        data_json MEDIUMTEXT NOT NULL,
+        UNIQUE KEY uniq_occupancy_history_slot (slot_at)
+    ) ENGINE=InnoDB');
+
     // Departments and programs for the Department / Course dropdown (includes/programs.php). Filled with the
     // campus's current offerings only when the table is first created; administrators edit it after that.
     if (!$conn->query("SHOW TABLES LIKE 'campus_programs'")->num_rows) {

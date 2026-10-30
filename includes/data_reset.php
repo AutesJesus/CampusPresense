@@ -17,7 +17,7 @@ function data_reset_unlocked(int $adminId): bool
 
 /** What can be wiped. 'requires': other groups that must go too (so nothing is left pointing nowhere). */
 const DATA_RESET_GROUPS = [
-    'scans' => ['label' => 'Gate scans', 'hint' => 'Every entry and exit tap, including unknown and flagged cards, and phone inside / outside records.', 'tables' => ['rfid_scans', 'user_geo_events']],
+    'scans' => ['label' => 'Gate scans', 'hint' => 'Every entry and exit tap, including unknown and flagged cards, phone inside / outside records and saved occupancy history.', 'tables' => ['rfid_scans', 'user_geo_events', 'occupancy_history']],
     'reports' => ['label' => 'Security reports', 'hint' => 'Lost-ID and "not my scan" reports with their notes.', 'tables' => ['security_reports', 'admin_notification_dismissals']],
     'tickets' => ['label' => 'Concerns (tickets)', 'hint' => 'Concerns sent to Admin, DRRM and Security, with every reply.', 'tables' => ['support_ticket_replies', 'support_tickets']],
     'alerts' => ['label' => 'Campus alerts & notifications', 'hint' => 'Sent alerts and every in-app notification.', 'tables' => ['user_notifications', 'campus_announcements']],
@@ -31,7 +31,7 @@ const DATA_RESET_GROUPS = [
     'roles' => ['label' => 'Role permissions', 'hint' => 'Security, DRRM, student and employee permissions go back to their defaults.', 'tables' => ['role_permissions']],
 ];
 /** Delete order: rows that point at other rows go first. */
-const DATA_RESET_ORDER = ['usage_events', 'user_notifications', 'admin_notification_dismissals', 'security_reports', 'support_ticket_replies', 'support_tickets', 'rfid_scans', 'user_geo_events', 'campus_announcements',
+const DATA_RESET_ORDER = ['usage_events', 'user_notifications', 'admin_notification_dismissals', 'security_reports', 'support_ticket_replies', 'support_tickets', 'rfid_scans', 'user_geo_events', 'occupancy_history', 'campus_announcements',
     'user_email_challenges', 'password_reset_tokens', 'users', 'authentication_attempts', 'admin_audit_logs', 'campus_hazard_zones', 'campus_map_markers',
     'campus_emergency_presets', 'campus_emergency_state', 'campus_geofences', 'custom_map', 'campus_buildings', 'emergency_hotlines', 'role_permissions'];
 
