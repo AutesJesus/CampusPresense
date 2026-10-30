@@ -8956,6 +8956,18 @@ body:not(.is-app) .app-tabbar, body:not(.is-app) .app-logout-row { display: none
     body.is-app.is-web .campus-map-dock { width: max-content; max-width: calc(100% - 24px); }
     body.is-app.is-web .campus-map-dock .campus-route-button { flex: 0 0 auto; min-width: 200px; padding: 0 22px; }
     body.is-app.is-web .campus-map-dock .campus-dock-secondary { min-width: 0; }
+    /* Every other page: the app's screens in a wide centre column, laid out to use the room. */
+    body.is-app.is-web .app-top { padding-inline: max(16px, calc((100% - 1120px) / 2 + 16px)); }
+    body.is-app.is-web .app-content:not(:has(.campus-safety-layout)) { width: min(1120px, 100%); margin: 0 auto; padding: 18px 16px 104px; }
+    body.is-app.is-web .me-stats { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    body.is-app.is-web .me-stats .history-stat em { display: block; }
+    body.is-app.is-web .me-grid { grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); align-items: start; }
+    body.is-app.is-web .me-grid-even { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+    body.is-app.is-web .me-grid-even > section:last-child { order: 0; }
+    body.is-app.is-web .me-week { display: block; }
+    body.is-app.is-web .me-timeline li:nth-child(n+4), body.is-app.is-web .me-updates li:nth-child(n+4) { display: revert; }
+    body.is-app.is-web .history-stats { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    body.is-app.is-web .app-content:has(.settings-hero) { width: min(880px, 100%); } /* forms read better a little narrower */
 }
 body.is-app.is-web .sidebar, body.is-app.is-web .sidebar-backdrop { display: none !important; }
 
