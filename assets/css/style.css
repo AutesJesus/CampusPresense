@@ -4005,14 +4005,14 @@ body[data-theme="dark"] .dash-kpi-hero { background: linear-gradient(135deg, #1f
 .me-timeline { gap: 2px; }
 .me-updates { display: grid; margin: 0; padding: 0; list-style: none; }
 .me-updates li + li { border-top: 1px solid var(--line); }
-.me-updates a { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; align-items: start; gap: 10px; padding: 10px 4px; color: var(--text); text-decoration: none; }
+.me-updates a { display: grid; grid-template-columns: 34px minmax(0, 1fr); align-items: start; gap: 10px; padding: 10px 4px; color: var(--text); text-decoration: none; }
 .me-updates a:hover { background: var(--surface-soft); text-decoration: none; }
 .me-updates .bell-icon { width: 34px; height: 34px; }
 .me-update-copy { display: grid; min-width: 0; gap: 2px; }
 .me-update-copy strong { font-size: 13.5px; font-weight: 500; }
 .me-updates li.is-unread .me-update-copy strong { font-weight: 700; }
 .me-update-copy small { color: var(--muted); font-size: 12.5px; line-height: 1.45; }
-.me-updates time { color: var(--muted); font-size: 12px; white-space: nowrap; }
+.me-updates time { display: block; margin-top: 3px; color: var(--muted); font-size: 11.5px; white-space: nowrap; } /* under the message, so the text uses the full width */
 .me-updates li.is-unread time { color: var(--tone, var(--accent)); font-weight: 700; }
 .me-stats { margin-bottom: 16px; }
 @media (max-width: 1100px) {

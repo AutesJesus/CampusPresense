@@ -254,8 +254,7 @@ $homeOk = flash('ok'); $homeError = flash('error'); // e.g. after answering the 
             <?php foreach ($notifications as $item): ?>
             <li class="tone-<?php echo e($item['tone']); ?><?php echo $item['unread'] ? ' is-unread' : ''; ?>"><a href="<?php echo e($item['href']); ?>">
                 <span class="bell-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><?php echo BELL_ICONS[$item['icon']] ?? BELL_ICONS['info']; ?></svg></span>
-                <span class="me-update-copy"><strong><?php echo e($item['title']); ?></strong><?php if ($item['detail'] !== ''): ?><small><?php echo e(mb_strimwidth($item['detail'], 0, 110, '…')); ?></small><?php endif; ?></span>
-                <time datetime="<?php echo e(date('c', strtotime($item['created_at']))); ?>"><?php echo e(time_ago($item['created_at'])); ?></time>
+                <span class="me-update-copy"><strong><?php echo e($item['title']); ?></strong><?php if ($item['detail'] !== ''): ?><small><?php echo e(mb_strimwidth($item['detail'], 0, 110, '…')); ?></small><?php endif; ?><time datetime="<?php echo e(date('c', strtotime($item['created_at']))); ?>"><?php echo e(time_ago($item['created_at'])); ?></time></span>
             </a></li>
             <?php endforeach; ?>
         </ul>
