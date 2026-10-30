@@ -8920,18 +8920,11 @@ body.is-app .topbar-title { display: grid; flex: 1; } body.is-app .topbar-crumb,
 .security-empty-icon svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .credits-entry { margin-bottom: 14px; }
 
-/* Landing page background (assets/js/landing-bg.js): a dot grid that glows near the pointer, with "tap" rings,
-   over two soft colour glows that drift slowly. Everything stays behind the content and never takes clicks. */
+/* Landing page background (assets/js/landing-bg.js): a dot grid with light bands, radar and "tap" ripples and
+   drifting presence points. Everything stays behind the content and never takes clicks. */
 .landing-bg { position: fixed; inset: 0; z-index: 0; display: block; pointer-events: none; }
 .landing-body { position: relative; overflow-x: hidden; }
-.landing-body::before { content: ""; position: fixed; inset: -25%; z-index: 0; pointer-events: none;
-    background: radial-gradient(28% 32% at 22% 28%, color-mix(in srgb, var(--accent) 24%, transparent), transparent 70%),
-        radial-gradient(26% 30% at 80% 72%, color-mix(in srgb, var(--info) 22%, transparent), transparent 70%),
-        radial-gradient(20% 24% at 72% 16%, color-mix(in srgb, var(--warn) 12%, transparent), transparent 70%);
-    animation: landing-drift 18s ease-in-out infinite alternate; }
-@keyframes landing-drift { 0% { transform: translate3d(-6%, -4%, 0) rotate(0deg) scale(1); } 50% { transform: translate3d(3%, 5%, 0) rotate(5deg) scale(1.06); } 100% { transform: translate3d(7%, -2%, 0) rotate(10deg) scale(1); } }
 .landing { position: relative; z-index: 1; }
-@media (prefers-reduced-motion: reduce) { .landing-body::before { animation: none; } }
 
 /* ---------- Scrollbars: thin and rounded, no arrow buttons, brand red when pointed at ----------
    Chrome, Edge and the apps' WebViews use the ::-webkit-scrollbar parts; Firefox gets the standard properties
