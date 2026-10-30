@@ -367,16 +367,19 @@ $timelineLabel = static function (array $entry): string {
 <?php endif; ?>
 
 <div class="security-overview">
-    <a class="security-tile security-tile-danger" href="<?php echo e(security_url(['status' => 'open'] + SECURITY_LIST_DEFAULTS)); ?>"><span>Open reports</span><strong><?php echo number_format((int) $overview['open_reports']); ?></strong><small>Awaiting review</small></a>
-    <a class="security-tile security-tile-ok" href="<?php echo e(security_url(['status' => 'resolved'] + SECURITY_LIST_DEFAULTS)); ?>"><span>Resolved</span><strong><?php echo number_format((int) $overview['resolved_reports']); ?></strong><small><?php echo (int) $overview['total_reports'] > 0 ? (int) round((int) $overview['resolved_reports'] / (int) $overview['total_reports'] * 100) . '% of all reports' : 'No reports yet'; ?><?php echo $avgResolveLabel ? ' · avg. ' . e($avgResolveLabel) : ''; ?></small></a>
-    <a class="security-tile security-tile-warn" href="<?php echo e(security_url(['tab' => 'flagged'] + SECURITY_LIST_DEFAULTS)); ?>"><span>Flagged today</span><strong><?php echo number_format((int) $overview['flagged_today']); ?></strong><small>Missing cards that were read</small></a>
-    <a class="security-tile" href="<?php echo e(security_url(['tab' => 'unrecognized'] + SECURITY_LIST_DEFAULTS)); ?>"><span>Unknown cards today</span><strong><?php echo number_format((int) $overview['unknown_today']); ?></strong><small>Not linked to any account</small></a>
+    <a class="security-tile security-tile-danger" href="<?php echo e(security_url(['status' => 'open'] + SECURITY_LIST_DEFAULTS)); ?>"><i class="security-tile-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8l-5-5Z"/><path d="M14 3v5h5M9 13h6M9 17h4"/></svg></i><span>Open reports</span><strong><?php echo number_format((int) $overview['open_reports']); ?></strong><small>Awaiting review</small></a>
+    <a class="security-tile security-tile-ok" href="<?php echo e(security_url(['status' => 'resolved'] + SECURITY_LIST_DEFAULTS)); ?>"><i class="security-tile-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m8.5 12.5 2.5 2.5 4.5-5"/></svg></i><span>Resolved</span><strong><?php echo number_format((int) $overview['resolved_reports']); ?></strong><small><?php echo (int) $overview['total_reports'] > 0 ? (int) round((int) $overview['resolved_reports'] / (int) $overview['total_reports'] * 100) . '% of all reports' : 'No reports yet'; ?><?php echo $avgResolveLabel ? ' · avg. ' . e($avgResolveLabel) : ''; ?></small></a>
+    <a class="security-tile security-tile-warn" href="<?php echo e(security_url(['tab' => 'flagged'] + SECURITY_LIST_DEFAULTS)); ?>"><i class="security-tile-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 21V4m0 0h11l-2 4 2 4H5"/></svg></i><span>Flagged today</span><strong><?php echo number_format((int) $overview['flagged_today']); ?></strong><small>Missing cards that were read</small></a>
+    <a class="security-tile" href="<?php echo e(security_url(['tab' => 'unrecognized'] + SECURITY_LIST_DEFAULTS)); ?>"><i class="security-tile-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="12" rx="2"/><path d="M10.2 10a1.9 1.9 0 1 1 2.6 1.8c-.5.2-.8.6-.8 1.1v.3M12 15.6v.1"/></svg></i><span>Unknown cards today</span><strong><?php echo number_format((int) $overview['unknown_today']); ?></strong><small>Not linked to any account</small></a>
 </div>
 
 <section class="card security-board">
     <nav class="security-tabs" aria-label="Security log categories">
-        <?php foreach ($tabInfo as $tabKey => [$tabLabel]): ?>
-            <a class="security-tab <?php echo $params['tab'] === $tabKey ? 'is-active' : ''; ?>" href="<?php echo e(security_url($params, ['tab' => $tabKey, 'type' => null, 'status' => null])); ?>" <?php echo $params['tab'] === $tabKey ? 'aria-current="page"' : ''; ?>><?php echo e($tabLabel); ?><span><?php echo number_format($tabCounts[$tabKey]); ?></span></a>
+        <?php // The same icons as the tiles above.
+        $tabIcons = ['reports' => '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8l-5-5Z"/><path d="M14 3v5h5M9 13h6M9 17h4"/>', 'flagged' => '<path d="M5 21V4m0 0h11l-2 4 2 4H5"/>',
+            'unrecognized' => '<rect x="3" y="6" width="18" height="12" rx="2"/><path d="M10.2 10a1.9 1.9 0 1 1 2.6 1.8c-.5.2-.8.6-.8 1.1v.3M12 15.6v.1"/>'];
+        foreach ($tabInfo as $tabKey => [$tabLabel]): ?>
+            <a class="security-tab <?php echo $params['tab'] === $tabKey ? 'is-active' : ''; ?>" href="<?php echo e(security_url($params, ['tab' => $tabKey, 'type' => null, 'status' => null])); ?>" <?php echo $params['tab'] === $tabKey ? 'aria-current="page"' : ''; ?>><svg viewBox="0 0 24 24" aria-hidden="true"><?php echo $tabIcons[$tabKey] ?? ''; ?></svg><?php echo e($tabLabel); ?><span><?php echo number_format($tabCounts[$tabKey]); ?></span></a>
         <?php endforeach; ?>
     </nav>
 
@@ -407,7 +410,7 @@ $timelineLabel = static function (array $entry): string {
     </div>
 
     <?php if ($rows->num_rows === 0): ?>
-        <div class="empty-state"><strong><?php echo $params['tab'] === 'reports' ? 'No reports found' : ($params['tab'] === 'flagged' ? 'No flagged scans' : 'No unrecognized reads'); ?></strong><p><?php echo $hasFilters ? 'Try different filters or clear them.' : ($params['tab'] === 'reports' ? 'Reports submitted by users will appear here.' : 'Nothing suspicious has been read. All clear.'); ?></p></div>
+        <div class="empty-state security-empty"><i class="security-empty-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 22s8-4 8-11V5l-8-3-8 3v6c0 7 8 11 8 11Z"/><path d="m9 12 2 2 4-4"/></svg></i><strong><?php echo $params['tab'] === 'reports' ? 'No reports found' : ($params['tab'] === 'flagged' ? 'No flagged scans' : 'No unrecognized reads'); ?></strong><p><?php echo $hasFilters ? 'Try different filters or clear them.' : ($params['tab'] === 'reports' ? 'Reports submitted by users will appear here.' : 'Nothing suspicious has been read. All clear.'); ?></p></div>
     <?php elseif ($params['tab'] === 'reports'): ?>
     <div class="table-wrap">
         <table class="security-table">
@@ -434,21 +437,25 @@ $timelineLabel = static function (array $entry): string {
     </div>
     <?php else: ?>
     <div class="table-wrap">
-        <table class="security-table">
-            <thead><tr><th class="cell-check"><input type="checkbox" data-select-all aria-label="Select all scans"></th><th>When</th><th>Card</th><th>Reader</th><th>Operator</th><th>Last 24 h</th><?php if ($params['tab'] === 'flagged'): ?><th>Card owner</th><?php endif; ?><th><span class="visually-hidden">Actions</span></th></tr></thead>
+        <table class="security-table security-scans">
+            <thead><tr><th class="cell-check"><input type="checkbox" data-select-all aria-label="Select all scans"></th><th>Time</th><th>Card</th><th>Reader</th><th>Operator</th><th>Last 24 h</th><?php if ($params['tab'] === 'flagged'): ?><th>Card owner</th><?php endif; ?><th><span class="visually-hidden">Actions</span></th></tr></thead>
             <tbody>
-            <?php while ($row = $rows->fetch_assoc()): $repeated = (int) $row['reads_24h'] >= 3; ?>
+            <?php $scanDay = null; $scanColumns = $params['tab'] === 'flagged' ? 8 : 7;
+            while ($row = $rows->fetch_assoc()): $repeated = (int) $row['reads_24h'] >= 3; $rowDay = date('Y-m-d', strtotime($row['scanned_at'])); ?>
+                <?php if ($rowDay !== $scanDay): $scanDay = $rowDay; // one heading per day instead of the date on every row ?>
+                <tr class="day-row"><th colspan="<?php echo $scanColumns; ?>" scope="colgroup"><?php echo e($rowDay === date('Y-m-d') ? 'Today' : ($rowDay === date('Y-m-d', strtotime('-1 day')) ? 'Yesterday' : date('l, M j, Y', strtotime($rowDay)))); ?></th></tr>
+                <?php endif; ?>
                 <tr class="security-row">
                     <td class="cell-check"><input type="checkbox" class="row-select" name="selected_ids[]" value="<?php echo (int) $row['id']; ?>" form="bulk-scans" aria-label="Select scan from <?php echo e(date('M j g:i A', strtotime($row['scanned_at']))); ?>"></td>
-                    <td class="cell-nowrap"><strong><?php echo e(friendly_time($row['scanned_at'])); ?></strong></td>
+                    <td class="cell-nowrap"><strong class="security-time"><?php echo e(date('g:i A', strtotime($row['scanned_at']))); ?></strong></td>
                     <td><?php echo rfid_masked($row['rfid_number']); ?></td>
-                    <td><?php echo e($row['reader_location'] ?: 'Main Gate'); ?></td>
-                    <td><?php echo e($row['scanned_by'] ?: '—'); ?></td>
+                    <td><span class="security-reader"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 21V8l8-5 8 5v13M9 21v-6h6v6"/></svg><?php echo e($row['reader_location'] ?: 'Main Gate'); ?></span></td>
+                    <td class="muted"><?php echo e($row['scanned_by'] ?: '—'); ?></td>
                     <td><?php if ($repeated): ?><span class="scan-badge scan-badge-warn">Repeated ×<?php echo (int) $row['reads_24h']; ?></span><?php else: ?><?php echo (int) $row['reads_24h']; ?> read<?php echo (int) $row['reads_24h'] === 1 ? '' : 's'; ?><?php endif; ?></td>
                     <?php if ($params['tab'] === 'flagged'): ?><td><?php echo e($row['owner_name'] ?: '—'); ?></td><?php endif; ?>
                     <td class="cell-actions"><div class="row-actions">
                         <?php if (!empty($row['report_id'])): ?><a class="btn btn-outline btn-sm" href="<?php echo e(security_url($params, ['report' => (int) $row['report_id']])); ?>" data-report-open>View report</a><?php endif; ?>
-                        <button type="button" class="btn btn-outline btn-sm open-scan-editor" data-id="<?php echo (int) $row['id']; ?>" data-time="<?php echo e(date('Y-m-d\\TH:i', strtotime($row['scanned_at']))); ?>" data-reader="<?php echo e($row['reader_location'] ?: 'Main Gate'); ?>" data-rfid="<?php echo e($row['rfid_number']); ?>" data-result="<?php echo e($row['result']); ?>">Edit</button>
+                        <button type="button" class="btn-icon-quiet open-scan-editor" title="Edit scan log" aria-label="Edit scan log" data-id="<?php echo (int) $row['id']; ?>" data-time="<?php echo e(date('Y-m-d\\TH:i', strtotime($row['scanned_at']))); ?>" data-reader="<?php echo e($row['reader_location'] ?: 'Main Gate'); ?>" data-rfid="<?php echo e($row['rfid_number']); ?>" data-result="<?php echo e($row['result']); ?>"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4Z"/><path d="m13.5 6.5 4 4"/></svg></button>
                         <form method="post" action="<?php echo e(security_url($params)); ?>" onsubmit="return confirm('Delete this scan log?');"><input type="hidden" name="action" value="delete_scan"><input type="hidden" name="scan_id" value="<?php echo (int) $row['id']; ?>"><input type="hidden" name="return_query" value="<?php echo e($returnQuery); ?>"><button class="btn-icon-danger" type="submit" aria-label="Delete scan log" title="Delete scan log"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6m4-6v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg></button></form>
                     </div></td>
                 </tr>

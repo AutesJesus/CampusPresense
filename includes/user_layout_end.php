@@ -61,7 +61,7 @@ window.campusBuildings = <?php echo json_encode(array_values(array_filter(array_
     });
 </script>
 <script src="../assets/js/notification-bell.js?v=<?php echo (int) filemtime(__DIR__ . '/../assets/js/notification-bell.js'); ?>"></script>
-<script src="../assets/js/sidebar.js"></script>
+<script src="../assets/js/sidebar.js?v=<?php echo (int) filemtime(__DIR__ . '/../assets/js/sidebar.js'); ?>"></script>
 <script src="../assets/js/password-toggle.js"></script>
 <script src="../assets/js/ajax-forms.js?v=<?php echo (int) filemtime(__DIR__ . '/../assets/js/ajax-forms.js'); ?>"></script>
 <script src="../assets/js/offline-banner.js?v=<?php echo (int) filemtime(__DIR__ . '/../assets/js/offline-banner.js'); ?>"></script>

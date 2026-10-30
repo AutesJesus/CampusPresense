@@ -14,7 +14,7 @@
     });
 </script>
 <script src="../assets/js/notification-bell.js?v=<?php echo (int) filemtime(__DIR__ . '/../assets/js/notification-bell.js'); ?>"></script>
-<script src="../assets/js/sidebar.js"></script>
+<script src="../assets/js/sidebar.js?v=<?php echo (int) filemtime(__DIR__ . '/../assets/js/sidebar.js'); ?>"></script>
 <script src="../assets/js/password-toggle.js"></script>
 <script src="../assets/js/rfid-keyboard.js?v=<?php echo (int) filemtime(__DIR__ . '/../assets/js/rfid-keyboard.js'); ?>"></script>
 <script src="../assets/js/dashboard-live.js?v=<?php echo (int) filemtime(__DIR__ . '/../assets/js/dashboard-live.js'); ?>"></script>
