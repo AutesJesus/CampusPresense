@@ -18,6 +18,36 @@ if (isset($_GET['data'])) {
     exit;
 }
 
+// ---------- history: one day's saved counts (includes/occupancy_history.php) ----------
+$historyDate = static function (string $value): string {
+    $date = DateTime::createFromFormat('!Y-m-d', $value);
+    return $date && $date->format('Y-m-d') === $value && $value <= date('Y-m-d') ? $value : date('Y-m-d');
+};
+if (isset($_GET['history'])) {
+    header('Content-Type: application/json');
+    header('Cache-Control: no-store');
+    $day = $historyDate((string) $_GET['history']);
+    echo json_encode(['date' => $day, 'samples' => occupancy_history_day($conn, $day, $seeNeeds), 'range' => occupancy_history_range($conn)], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT);
+    exit;
+}
+// Hour by hour, average and busiest count per building, for reports (counts only).
+if (($_GET['history_export'] ?? '') === 'csv') {
+    $to = $historyDate((string) ($_GET['date'] ?? ''));
+    $days = in_array((int) ($_GET['days'] ?? 1), [1, 7, OCCUPANCY_HISTORY_EXPORT_DAYS], true) ? (int) $_GET['days'] : 1;
+    $from = date('Y-m-d', strtotime("{$to} -" . ($days - 1) . ' days'));
+    $rows = occupancy_history_hours($conn, $buildings, $from, $to);
+    admin_audit_log($conn, 'occupancy_history_exported', 'campus_building', null, ['from' => $from, 'to' => $to, 'rows' => count($rows)]);
+    header('Content-Type: text/csv; charset=utf-8');
+    header('Content-Disposition: attachment; filename="occupancy-by-hour-' . ($from === $to ? $to : "{$from}-to-{$to}") . '.csv"');
+    $out = fopen('php://output', 'w');
+    fputcsv($out, ['Hour', 'Place', 'Average people', 'Most people', 'Capacity', 'Busiest vs capacity', 'Samples']);
+    foreach ($rows as [$hour, $place, $average, $peak, $capacity, $samples]) {
+        fputcsv($out, [$hour, $place, $average, $peak, $capacity ?: '', $capacity ? round($peak / $capacity * 100) . '%' : '', $samples]);
+    }
+    fclose($out);
+    exit;
+}
+
 // ---------- roll call export ----------
 if (($_GET['export'] ?? '') === 'csv') {
     $snapshot = occupancy_snapshot($conn, $buildings, null, $seeNeeds);
@@ -110,6 +140,7 @@ $svg = static fn(string $paths): string => '<svg viewBox="0 0 24 24" aria-hidden
     <div><h2>Building occupancy</h2><p class="page-subtitle">Who is on campus right now, and in which building</p></div>
     <div class="dashboard-head-actions">
         <span class="occ-live" data-occ-live><span class="live-dot" aria-hidden="true"></span><span data-occ-updated>Live</span></span>
+        <button type="button" class="btn-outline btn-sm occ-history-btn" data-occ-history-toggle aria-pressed="false" title="Replay any saved day, hour by hour"><?php echo $svg('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'); ?><span>Look back</span></button>
         <?php // Simulate and Set up buildings live in the map's icon panel; these stay (hidden) as the toggles it presses. ?>
         <button type="button" class="btn-outline" data-occ-simulate aria-pressed="false" hidden><span>Simulate</span></button>
         <?php if ($canSetup): ?><button type="button" class="btn-outline" data-occ-setup aria-pressed="false" hidden><span>Set up buildings</span></button><?php endif; ?>
@@ -236,6 +267,7 @@ $svg = static fn(string $paths): string => '<svg viewBox="0 0 24 24" aria-hidden
             <!-- The page's actions (Simulate and Set up press the hidden header toggles), so they work in full screen too. -->
             <div class="occ-strip-group" role="group" aria-label="Actions">
             <a class="occ-strip-tool" href="occupancy.php?export=csv" data-native data-key="D" data-tip="Roll call (CSV)" data-tip-desc="Download everyone on campus now and where they were last seen." aria-label="Download the roll call (CSV)"><?php echo $svg('<path d="M12 3v12m0 0-4.5-4.5M12 15l4.5-4.5M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/>'); ?></a>
+            <button type="button" class="occ-strip-tool" data-occ-history-toggle data-key="Y" aria-pressed="false" data-tip="Look back" data-tip-desc="Replay any saved day. Counts are saved every 15 minutes (every 5 during an emergency)." aria-label="Look back"><?php echo $svg('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'); ?></button>
             <button type="button" class="occ-strip-tool" data-occ-rail-for="[data-occ-simulate]" data-key="M" aria-pressed="false" data-tip="Simulate crowds" data-tip-desc="Try made-up crowds and people mixes on the map. Nothing is saved." aria-label="Simulate crowds"><?php echo $svg('<path d="M9 3h6M10 3v6.5L4.6 18.4A1.7 1.7 0 0 0 6 21h12a1.7 1.7 0 0 0 1.4-2.6L14 9.5V3M7.5 15h9"/>'); ?></button>
             <?php if ($canSetup): ?><button type="button" class="occ-strip-tool" data-occ-rail-for="[data-occ-setup]" data-key="B" aria-pressed="false" data-tip="Set up buildings" data-tip-desc="Click a building on the map to name it, set its capacity and its door readers." aria-label="Set up buildings"><?php echo $svg('<path d="M4 21V5a1 1 0 0 1 1-1h9a1 1 0 0 1 1 1v16M15 10h4a1 1 0 0 1 1 1v10M2.5 21h19M8 8h3M8 12h3"/>'); ?></button><?php endif; ?>
             </div>
@@ -280,6 +312,30 @@ $svg = static fn(string $paths): string => '<svg viewBox="0 0 24 24" aria-hidden
                     <label class="occ-heat-check"><input type="checkbox" data-heat="hideLabels"><span>Hide building numbers</span></label>
                     <label class="occ-heat-check"><input type="checkbox" data-heat="hideOutlines"><span>Hide building outlines</span></label>
                     <button type="button" class="btn-outline btn-sm" data-occ-heat-reset>Reset to default</button>
+                </div>
+            </div>
+            <!-- Look back: replay a saved day (includes/occupancy_history.php). Counts only; live updates pause meanwhile. -->
+            <div class="occ-timebar" data-occ-history role="group" aria-label="Look back" hidden>
+                <div class="occ-tb-row">
+                    <label class="visually-hidden" for="occ-hist-date">Day</label>
+                    <input type="date" id="occ-hist-date" class="occ-tb-date" data-occ-hist-date max="<?php echo date('Y-m-d'); ?>">
+                    <span class="occ-tb-steps">
+                        <button type="button" class="occ-tb-btn" data-occ-hist-step="-1" title="Earlier" aria-label="Earlier"><?php echo $svg('<path d="m15 6-6 6 6 6"/>'); ?></button>
+                        <button type="button" class="occ-tb-btn is-play" data-occ-hist-play title="Play the day" aria-label="Play the day" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path data-play-icon d="M8 5v14l11-7z"/></svg></button>
+                        <button type="button" class="occ-tb-btn" data-occ-hist-step="1" title="Later" aria-label="Later"><?php echo $svg('<path d="m9 6 6 6-6 6"/>'); ?></button>
+                    </span>
+                    <strong class="occ-tb-when" data-occ-hist-when aria-live="polite">Loading…</strong>
+                    <span class="occ-tb-emerg" data-occ-hist-emerg hidden>Emergency</span>
+                    <button type="button" class="occ-tb-live" data-occ-hist-close><span class="live-dot" aria-hidden="true"></span>Back to live</button>
+                </div>
+                <input type="range" class="occ-tb-slider" data-occ-hist-slider min="0" max="0" value="0" aria-label="Time of day">
+                <div class="occ-tb-foot">
+                    <span data-occ-hist-note></span>
+                    <span class="occ-tb-export">
+                        <label class="visually-hidden" for="occ-hist-days">Export range</label>
+                        <select id="occ-hist-days" data-occ-hist-days><option value="1">This day</option><option value="7">7 days to this day</option><option value="<?php echo OCCUPANCY_HISTORY_EXPORT_DAYS; ?>"><?php echo OCCUPANCY_HISTORY_EXPORT_DAYS; ?> days to this day</option></select>
+                        <a class="occ-tb-btn is-wide" href="occupancy.php?history_export=csv" data-occ-hist-export data-native title="Average and busiest count per building, hour by hour"><?php echo $svg('<path d="M12 3v12m0 0-4.5-4.5M12 15l4.5-4.5M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/>'); ?>By hour (CSV)</a>
+                    </span>
                 </div>
             </div>
             <div class="occ-legend occ-heat-legend" aria-label="Heat map legend" hidden><span>Fewer people</span><i class="occ-heat-scale" aria-hidden="true"></i><span>Most people</span></div>
@@ -327,7 +383,7 @@ $svg = static fn(string $paths): string => '<svg viewBox="0 0 24 24" aria-hidden
 </div>
 
 <section class="card occ-chart-card" aria-labelledby="occ-chart-title">
-    <header class="occ-chart-head"><h3 id="occ-chart-title">On campus today</h3><small class="muted" data-occ-peak></small></header>
+    <header class="occ-chart-head"><h3 id="occ-chart-title" data-occ-chart-title>On campus today</h3><small class="muted" data-occ-peak></small></header>
     <div class="occ-chart" data-occ-chart></div>
 </section>
 
@@ -491,6 +547,8 @@ $svg = static fn(string $paths): string => '<svg viewBox="0 0 24 24" aria-hidden
     const saveLabelSpots = () => { try { localStorage.setItem('occ-label-spots', JSON.stringify(labelSpots)); } catch (_) { /* storage blocked */ } };
     // Simulation: made-up counts (only in this browser). realSnapshot holds the live data meanwhile.
     let simulating = false, realSnapshot = null, simCounts = {}, simGrounds = 0;
+    // Look back: a saved day being replayed ({ date, samples, index, hourly }); liveSnapshot keeps the live data meanwhile.
+    let lookBack = null, liveSnapshot = null;
     let areaPoints = [], areaLayer = null, areaDots = true; // Area heat (Beta): simulated positions [lat, lng, person]
     let colourDots = true; // Area heat dots coloured by sex, ringed when needing assistance
     if (map) {
@@ -641,8 +699,9 @@ $svg = static fn(string $paths): string => '<svg viewBox="0 0 24 24" aria-hidden
         $('[data-occ-over]').textContent = snapshot.overCapacity;
         if ($('[data-occ-phones]')) $('[data-occ-phones]').textContent = snapshot.phones ?? 0;
         $('[data-occ-people-count]').textContent = snapshot.total;
-        $('[data-occ-updated]').textContent = simulating ? 'Simulation · paused' : `Live · ${new Date(snapshot.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`;
+        $('[data-occ-updated]').textContent = simulating ? 'Simulation · paused' : lookBack ? 'History · live paused' : `Live · ${new Date(snapshot.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`;
         $('[data-occ-live]').classList.toggle('is-sim', simulating);
+        $('[data-occ-live]').classList.toggle('is-history', !!lookBack);
         if (simulating) $('[data-occ-roles]').textContent = 'Simulated crowd';
     }
     function renderBuildings() {
@@ -687,6 +746,7 @@ $svg = static fn(string $paths): string => '<svg viewBox="0 0 24 24" aria-hidden
             && (!q || `${p.name} ${p.username} ${p.idNumber} ${p.department}`.toLowerCase().includes(q)));
         const list = $('[data-occ-people]');
         if (simulating) { list.innerHTML = '<li class="occ-empty"><strong>Roll call shows real people only</strong><span>Stop the simulation to see who is on campus.</span></li>'; return; }
+        if (snapshot.history) { list.innerHTML = '<li class="occ-empty"><strong>History keeps counts, never names</strong><span>Go <b>Back to live</b> to see who is on campus now.</span></li>'; return; }
         if (!shown.length) { list.innerHTML = `<li class="occ-empty"><strong>${snapshot.people.length ? 'Nobody matches' : 'Nobody is on campus right now'}</strong><span>${snapshot.people.length ? 'Try another name, place or role.' : 'People appear here when they tap in at a gate, with where they were last seen.'}</span></li>`; return; }
         list.innerHTML = shown.slice(0, 300).map((p) => {
             const initials = p.name.split(/\s+/).map((part) => part[0] || '').join('').slice(0, 2).toUpperCase();
@@ -704,15 +764,21 @@ $svg = static fn(string $paths): string => '<svg viewBox="0 0 24 24" aria-hidden
             <span class="occ-reader-counts" aria-label="Today: ${r.entriesToday} in, ${r.exitsToday} out"><span><b>${r.entriesToday}</b><small>in</small></span><span><b>${r.exitsToday}</b><small>out</small></span></span></li>`).join('');
     }
     function renderChart() {
+        // Live: today so far. Looking back: that day's busiest count per hour (hours with nothing saved stay empty).
         const hours = snapshot.hourly;
-        const peak = Math.max(1, ...hours);
-        const peakHour = hours.indexOf(Math.max(...hours));
+        const counted = hours.filter((value) => value !== undefined);
+        const most = counted.length ? Math.max(...counted) : 0;
+        const peak = Math.max(1, most);
+        const peakHour = hours.indexOf(most);
+        const nowHour = snapshot.history ? snapshot.hourIndex : hours.length - 1;
         const label = (h) => new Date(2000, 0, 1, h).toLocaleTimeString([], { hour: 'numeric' });
-        $('[data-occ-peak]').textContent = Math.max(...hours) ? `Peak ${Math.max(...hours)} people around ${label(peakHour)}` : 'No one has been on campus yet today';
+        $('[data-occ-chart-title]').textContent = snapshot.history ? `On campus · ${new Date(snapshot.at).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' })}` : 'On campus today';
+        $('[data-occ-peak]').textContent = most ? `Peak ${most} people around ${label(peakHour)}${snapshot.history ? ' · click an hour to see it' : ''}` : snapshot.history ? 'Nobody was counted on this day' : 'No one has been on campus yet today';
+        $('[data-occ-chart]').classList.toggle('is-history', !!snapshot.history);
         $('[data-occ-chart]').innerHTML = Array.from({ length: 24 }, (_, h) => {
             const value = hours[h];
             const future = value === undefined;
-            return `<div class="occ-col${future ? ' is-future' : ''}${h === hours.length - 1 ? ' is-now' : ''}" title="${label(h)}: ${future ? '—' : `${value} on campus`}">
+            return `<div class="occ-col${future ? ' is-future' : ''}${h === nowHour ? ' is-now' : ''}" data-hour="${h}" title="${label(h)}: ${future ? (snapshot.history ? 'nothing saved' : '—') : `${value} on campus`}">
                 <span class="occ-col-bar" style="height:${future ? 0 : Math.max(value ? 4 : 0, value / peak * 100)}%"><b>${future || !value ? '' : value}</b></span><small>${h % 3 === 0 ? label(h) : ''}</small></div>`;
         }).join('');
     }
@@ -734,6 +800,7 @@ $svg = static fn(string $paths): string => '<svg viewBox="0 0 24 24" aria-hidden
             if (!response.ok) return;
             const data = await response.json();
             readers = data.readers;
+            if (lookBack) { liveSnapshot = data.snapshot; return; }
             if (simulating) { realSnapshot = data.snapshot; return; }
             snapshot = data.snapshot;
             renderAll();
@@ -1234,6 +1301,7 @@ $svg = static fn(string $paths): string => '<svg viewBox="0 0 24 24" aria-hidden
     }));
     function setSimulating(on) {
         if (on === simulating) return;
+        if (on && lookBack) setLookBack(false); // one mode at a time
         simulating = on;
         simButton.setAttribute('aria-pressed', String(on));
         simButton.querySelector('span').textContent = on ? 'Stop simulation' : 'Simulate';
@@ -1362,13 +1430,14 @@ $svg = static fn(string $paths): string => '<svg viewBox="0 0 24 24" aria-hidden
         const counts = people ? tally(people) : group.counts;
         const total = building ? (snapshot.byBuilding[building.id] || 0) : group.kind === 'grounds' ? (snapshot.grounds || 0) : counts.total;
         $('[data-occ-group-title]').textContent = building ? building.name : group.kind === 'grounds' ? 'On the grounds' : 'Area';
-        $('[data-occ-group-sub]').textContent = `${total}${building && building.capacity ? ` of ${building.capacity}` : ''} ${total === 1 ? 'person' : 'people'}${simulating ? ' · simulated' : ''}`;
+        $('[data-occ-group-sub]').textContent = `${total}${building && building.capacity ? ` of ${building.capacity}` : ''} ${total === 1 ? 'person' : 'people'}${simulating ? ' · simulated' : snapshot.history ? ` · ${new Date(snapshot.at).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}` : ''}`;
         // One row of count tiles (each is also the list's filter), a bar with the sex split, and, when someone needs
         // assistance, one line with the kinds and the PWD types.
         const showNeeds = seeNeeds || simulating;
         const tiles = [['all', 'All', counts.total, 'var(--accent)'], ['male', 'Male', counts.male, SEX_COLOURS.male], ['female', 'Female', counts.female, SEX_COLOURS.female],
             ['other', 'Not given', counts.other, SEX_COLOURS.other], ...(showNeeds ? [['assist', 'Assistance', counts.assist, NEED_INFO.pwd[1]]] : [])];
-        const tileHtml = tiles.map(([key, label, n, colour]) => `<button type="button" class="occ-tile${key === 'assist' ? ' is-ring' : ''}" style="--c:${colour}" data-group-filter="${key}" aria-pressed="${!!people && groupFilter === key}" ${people ? '' : 'disabled'} title="${key === 'assist' ? 'Needs accessibility or special assistance' : label}"><b>${n}</b><span><i></i>${label}</span></button>`).join('');
+        const listed = people && !snapshot.history; // history has counts only, never who
+        const tileHtml = tiles.map(([key, label, n, colour]) => `<button type="button" class="occ-tile${key === 'assist' ? ' is-ring' : ''}" style="--c:${colour}" data-group-filter="${key}" aria-pressed="${!!listed && groupFilter === key}" ${listed ? '' : 'disabled'} title="${key === 'assist' ? 'Needs accessibility or special assistance' : label}"><b>${n}</b><span><i></i>${label}</span></button>`).join('');
         const bar = counts.total ? `<div class="occ-mixbar" aria-hidden="true">${['male', 'female', 'other'].map((key) => counts[key] ? `<i style="--c:${SEX_COLOURS[key]};flex:${counts[key]}"></i>` : '').join('')}</div>` : '';
         const needLine = showNeeds && counts.assist ? `<p class="occ-needs-line">${Object.entries(NEED_INFO).filter(([key]) => counts.needs && counts.needs[key]).map(([key, [label, colour]]) => `<span><i style="--c:${colour}"></i>${label} <b>${counts.needs[key]}</b></span>`).join('')}</p>` : '';
         const pwdLine = counts.pwd && Object.keys(counts.pwd).length ? `<p class="occ-group-pwd">PWD: ${Object.entries(counts.pwd).map(([type, n]) => `${esc(pwdTypes[type] || type)} (${n})`).join(', ')}</p>` : '';
@@ -1376,6 +1445,10 @@ $svg = static fn(string $paths): string => '<svg viewBox="0 0 24 24" aria-hidden
         const list = $('[data-occ-group-list]');
         if (!people) {
             list.innerHTML = '<li class="occ-empty occ-group-empty"><span>Counts only: for an area of the grounds, names are never shown, so where each person is stays private.</span></li>';
+            return;
+        }
+        if (!listed) {
+            list.innerHTML = '<li class="occ-empty occ-group-empty"><span>Counts only: history saves how many people were here, never who.</span></li>';
             return;
         }
         const shown = people.filter((p) => groupFilter === 'all' || (groupFilter === 'assist' ? needsOf(p).length > 0 : sexOf(p) === groupFilter));
@@ -1401,6 +1474,143 @@ $svg = static fn(string $paths): string => '<svg viewBox="0 0 24 24" aria-hidden
         const near = areaPoints.filter((p) => matchWho(p[2] || {}) && event.latlng.distanceTo([p[0], p[1]]) <= 25).map((p) => p[2]);
         if (near.length) openGroup({ kind: 'area', points: near });
     });
+
+    // ---------- Look back: replay a saved day (counts saved every 15 minutes, every 5 during an emergency) ----------
+    const timebar = $('[data-occ-history]'), histSlider = $('[data-occ-hist-slider]'), histDate = $('[data-occ-hist-date]');
+    const histToggles = [...document.querySelectorAll('[data-occ-history-toggle]')];
+    const localDay = (date = new Date()) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+    const timeText = (iso) => new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+    let playTimer = 0, histRequest = 0;
+    /** A saved sample as a snapshot the map and lists can draw. People are anonymous stand-ins (sex and needs only). */
+    function historySnapshot(sample) {
+        const people = [];
+        const add = (buildingId, mixByKind) => Object.entries(mixByKind || {}).forEach(([kind, n]) => {
+            const [sex, list] = kind.split('|');
+            const needs = list ? list.split(',') : [];
+            for (let i = 0; i < n; i++) people.push({ id: 0, name: '', role: '', buildingId, sex, needs, pwd: [] });
+        });
+        const byBuilding = {};
+        buildings.forEach((b) => {
+            const mixByKind = (sample.buildingMix || {})[b.id] || {};
+            byBuilding[b.id] = Object.values(mixByKind).reduce((sum, n) => sum + n, 0);
+            add(b.id, mixByKind);
+        });
+        add(null, sample.groundsMix);
+        return { ...sample, byBuilding, people, hourly: lookBack.hourly, hourIndex: new Date(sample.at).getHours(), history: true };
+    }
+    function emptyHistorySnapshot(date) {
+        return { at: `${date}T12:00:00`, total: 0, inBuildings: 0, grounds: 0, overCapacity: 0, offCampus: 0, offByRole: { Student: 0, Employee: 0 }, byRole: { Student: 0, Employee: 0 },
+            phones: 0, areaCells: [], areaMissing: 0, byBuilding: Object.fromEntries(buildings.map((b) => [b.id, 0])), people: [], hourly: lookBack.hourly, hourIndex: -1, history: true };
+    }
+    function showSample(index) {
+        if (!lookBack) return;
+        const { samples } = lookBack;
+        lookBack.index = Math.max(0, Math.min(samples.length - 1, index));
+        const sample = samples[lookBack.index];
+        snapshot = sample ? historySnapshot(sample) : emptyHistorySnapshot(lookBack.date);
+        histSlider.value = lookBack.index;
+        histSlider.disabled = samples.length < 2;
+        timebar.querySelector('[data-occ-hist-step="-1"]').disabled = !sample || lookBack.index === 0;
+        timebar.querySelector('[data-occ-hist-step="1"]').disabled = !sample || lookBack.index >= samples.length - 1;
+        $('[data-occ-hist-play]').disabled = samples.length < 2;
+        $('[data-occ-hist-when]').textContent = sample ? `${timeText(sample.at)} · ${sample.total} on campus` : 'Nothing saved on this day';
+        $('[data-occ-hist-emerg]').hidden = !(sample && sample.emergency);
+        renderAll();
+        if (sample) say(`${new Date(sample.at).toLocaleDateString([], { weekday: 'long', month: 'short', day: 'numeric' })}, ${timeText(sample.at)}: ${sample.total} on campus, ${sample.inBuildings} in buildings. Counts only, never names.`);
+    }
+    async function loadDay(date, pick) {
+        const request = ++histRequest;
+        stopPlay();
+        $('[data-occ-hist-when]').textContent = 'Loading…';
+        try {
+            const response = await fetch(`occupancy.php?history=${encodeURIComponent(date)}`, { credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json' } });
+            if (!response.ok) throw new Error(String(response.status));
+            const data = await response.json();
+            if (request !== histRequest || !lookBack) return; // a newer day was picked meanwhile
+            const samples = data.samples || [];
+            const hourly = Array.from({ length: 24 }, () => undefined);
+            samples.forEach((s) => { const h = new Date(s.at).getHours(); hourly[h] = Math.max(hourly[h] ?? 0, s.total); });
+            lookBack = { ...lookBack, date: data.date, samples, hourly, index: 0 };
+            histDate.value = data.date;
+            if (data.range && data.range.first) histDate.min = data.range.first;
+            histSlider.max = Math.max(0, samples.length - 1);
+            // Today opens at the latest saved time; another day at its busiest moment.
+            const busiest = samples.reduce((best, s, i) => (s.total > samples[best].total ? i : best), 0);
+            const index = typeof pick === 'number' ? pick : pick === 'last' ? samples.length - 1 : busiest;
+            $('[data-occ-hist-note]').textContent = samples.length
+                ? `${samples.length} saved time${samples.length === 1 ? '' : 's'} · busiest ${timeText(samples[busiest].at)} (${samples[busiest].total})`
+                : `Counts are saved every 15 minutes from ${data.range && data.range.first ? new Date(`${data.range.first}T00:00:00`).toLocaleDateString([], { month: 'short', day: 'numeric' }) : 'today'} on.`;
+            syncExport();
+            showSample(index);
+        } catch (_) {
+            if (request === histRequest) $('[data-occ-hist-when]').textContent = 'Could not load this day. Try again.';
+        }
+    }
+    function syncExport() {
+        if (!lookBack) return;
+        $('[data-occ-hist-export]').href = `occupancy.php?history_export=csv&date=${encodeURIComponent(lookBack.date)}&days=${$('[data-occ-hist-days]').value}`;
+    }
+    function stopPlay() {
+        clearInterval(playTimer);
+        playTimer = 0;
+        const play = $('[data-occ-hist-play]');
+        play.setAttribute('aria-pressed', 'false');
+        play.title = play.ariaLabel = 'Play the day';
+        play.querySelector('[data-play-icon]').setAttribute('d', 'M8 5v14l11-7z');
+    }
+    function setLookBack(on) {
+        if (on === !!lookBack) return;
+        if (on) {
+            if (simulating) setSimulating(false); // one mode at a time
+            if (setupMode && setupButton) setupButton.click();
+            liveSnapshot = snapshot;
+            lookBack = { date: localDay(), samples: [], index: 0, hourly: Array.from({ length: 24 }, () => undefined) };
+            timebar.hidden = false;
+            document.body.classList.add('occ-looking-back');
+            loadDay(lookBack.date, 'last');
+        } else {
+            stopPlay();
+            histRequest++;
+            lookBack = null;
+            timebar.hidden = true;
+            document.body.classList.remove('occ-looking-back');
+            snapshot = liveSnapshot || snapshot;
+            liveSnapshot = null;
+            renderAll();
+            say(statusText());
+            refresh();
+        }
+        histToggles.forEach((button) => button.setAttribute('aria-pressed', String(on)));
+    }
+    histToggles.forEach((button) => button.addEventListener('click', () => setLookBack(!lookBack)));
+    $('[data-occ-hist-close]').addEventListener('click', () => setLookBack(false));
+    histSlider.addEventListener('input', () => { stopPlay(); showSample(Number(histSlider.value)); });
+    histDate.addEventListener('change', () => { if (histDate.value) loadDay(histDate.value, histDate.value === localDay() ? 'last' : 'busiest'); });
+    timebar.querySelectorAll('[data-occ-hist-step]').forEach((button) => button.addEventListener('click', () => { stopPlay(); showSample(lookBack.index + Number(button.dataset.occHistStep)); }));
+    $('[data-occ-hist-days]').addEventListener('change', syncExport);
+    $('[data-occ-hist-play]').addEventListener('click', () => {
+        if (playTimer) { stopPlay(); return; }
+        if (!lookBack || lookBack.samples.length < 2) return;
+        if (lookBack.index >= lookBack.samples.length - 1) showSample(0);
+        const play = $('[data-occ-hist-play]');
+        play.setAttribute('aria-pressed', 'true');
+        play.title = play.ariaLabel = 'Pause';
+        play.querySelector('[data-play-icon]').setAttribute('d', 'M7 5h4v14H7zM13 5h4v14h-4z');
+        playTimer = setInterval(() => {
+            if (!lookBack || lookBack.index >= lookBack.samples.length - 1) { stopPlay(); return; }
+            showSample(lookBack.index + 1);
+        }, 700);
+    });
+    // The day's chart: click an hour to see its busiest saved moment.
+    $('[data-occ-chart]').addEventListener('click', (event) => {
+        const column = event.target.closest('[data-hour]');
+        if (!lookBack || !column) return;
+        const hour = Number(column.dataset.hour);
+        let best = -1;
+        lookBack.samples.forEach((s, i) => { if (new Date(s.at).getHours() === hour && (best < 0 || s.total > lookBack.samples[best].total)) best = i; });
+        if (best >= 0) { stopPlay(); showSample(best); }
+    });
+    if (map) { L.DomEvent.disableClickPropagation(timebar); L.DomEvent.disableScrollPropagation(timebar); }
 
     renderAll();
     setView(view);

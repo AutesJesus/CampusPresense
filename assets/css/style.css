@@ -8823,6 +8823,41 @@ input::-ms-reveal, input::-ms-clear { display: none; }
 .settings-status-chip svg { width: 13px; height: 13px; flex: none; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
 @media (max-width: 600px) { .settings-hero-chips { justify-content: center; } }
 
+/* Occupancy > Look back: a time bar over the top of the map (works in full screen), and the History badge. */
+.occ-history-btn { display: inline-flex; align-items: center; gap: 6px; }
+.occ-history-btn svg, .occ-tb-btn svg { width: 15px; height: 15px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.occ-history-btn[aria-pressed="true"] { border-color: var(--info); background: var(--info-soft); color: var(--info); }
+.occ-live.is-history { background: var(--info-soft); color: var(--info); }
+.occ-live.is-history .live-dot { background: var(--info); animation: none; box-shadow: none; }
+.occ-timebar { position: absolute; bottom: 58px; left: 50%; z-index: 640; display: grid; gap: 6px; width: min(660px, calc(100% - 110px)); padding: 10px 12px 8px; border: 1px solid var(--line); border-radius: 14px; background: color-mix(in srgb, var(--surface) 96%, transparent); box-shadow: 0 10px 28px rgba(20, 18, 24, .2); transform: translateX(-50%); backdrop-filter: blur(6px); }
+.occ-timebar[hidden] { display: none; }
+.occ-tb-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
+.occ-timebar .occ-tb-date { flex: 0 0 auto; width: 142px; min-height: 32px; padding: 4px 8px; border-radius: 9px; font-size: 13px; }
+.occ-tb-steps { display: inline-flex; gap: 2px; }
+.occ-tb-btn { display: inline-grid; width: 32px; height: 32px; padding: 0; place-items: center; border: 1px solid var(--line); border-radius: 9px; background: var(--surface); color: var(--text); cursor: pointer; }
+.occ-tb-btn:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
+.occ-tb-btn:disabled { opacity: .4; cursor: default; }
+.occ-tb-btn.is-play { border-color: transparent; background: var(--accent); color: #fff; }
+.occ-tb-btn.is-play svg { fill: currentColor; stroke: none; }
+.occ-tb-btn.is-play:hover:not(:disabled) { color: #fff; filter: brightness(1.08); }
+.occ-tb-btn.is-wide { display: inline-flex; width: auto; height: 30px; gap: 6px; padding: 0 10px; font-size: 12px; font-weight: 700; text-decoration: none; }
+.occ-tb-when { flex: 1 1 auto; min-width: 0; overflow: hidden; font-size: 13.5px; text-overflow: ellipsis; white-space: nowrap; }
+.occ-tb-emerg { padding: 3px 8px; border-radius: 999px; background: var(--danger-soft, rgba(179, 38, 30, .12)); color: var(--danger, #b3261e); font-size: 11px; font-weight: 800; }
+.occ-tb-emerg[hidden] { display: none; }
+.occ-tb-live { display: inline-flex; align-items: center; gap: 6px; min-height: 30px; padding: 0 11px; border: 0; border-radius: 999px; background: color-mix(in srgb, var(--ok) 14%, transparent); color: var(--ok); font-size: 12px; font-weight: 800; cursor: pointer; white-space: nowrap; }
+.occ-tb-live:hover { background: color-mix(in srgb, var(--ok) 22%, transparent); }
+.occ-tb-slider { width: 100%; margin: 0; accent-color: var(--accent); }
+.occ-tb-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 10px; color: var(--muted); font-size: 11.5px; }
+.occ-tb-export { display: inline-flex; align-items: center; gap: 6px; }
+.occ-timebar .occ-tb-export select { width: auto; min-height: 30px; padding: 3px 26px 3px 8px; border-radius: 9px; font-size: 12px; }
+.occ-chart.is-history .occ-col:not(.is-future) { cursor: pointer; }
+.occ-chart.is-history .occ-col:not(.is-future):hover .occ-col-bar { background: var(--accent); }
+body.occ-looking-back .occ-stats .history-stat strong { color: var(--info); }
+@media (max-width: 760px) {
+    .occ-timebar { bottom: 52px; width: calc(100% - 70px); left: calc(50% + 24px); padding: 8px 10px 6px; }
+    .occ-tb-when { order: 5; flex-basis: 100%; }
+}
+
 /* ---------- Anti-flash guard: keep at the very end of the file ---------- */
 :root { --cp-icon: auto; }
 body { opacity: 1; animation: none; }
