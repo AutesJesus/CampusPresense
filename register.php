@@ -258,7 +258,10 @@ $oldRfid = in_array($old['rfid_supported'] ?? '', ['0', '1'], true) ? $old['rfid
         <div class="auth-grid">
             <div class="auth-field">
                 <label for="email">Email</label>
-                <div class="auth-input"><?php echo auth_icon('mail'); ?><input id="email" name="email" type="email" autocomplete="email" required value="<?php echo e($old['email'] ?? ''); ?>" placeholder="you@example.com"></div>
+                <div class="auth-input"><?php echo auth_icon('mail'); ?><input id="email" name="email" type="email" autocomplete="email" required value="<?php echo e($old['email'] ?? ''); ?>" placeholder="yourname@evsu.edu.ph" data-evsu-email></div>
+                <small class="auth-hint">Recommended: your EVSU email (<b>@evsu.edu.ph</b>) instead of a personal one.</small>
+                <small class="auth-hint evsu-note" data-evsu-note hidden>That looks like a personal email. It works, but your EVSU email is recommended so you're recognized as part of the campus.</small>
+                <script>(() => { const input = document.querySelector('[data-evsu-email]'), note = document.querySelector('[data-evsu-note]'); if (!input || !note) return; const check = () => { const value = input.value.trim().toLowerCase(); note.hidden = !/@[^@\s]+\.[^@\s]+$/.test(value) || /@([a-z0-9-]+\.)*evsu\.edu\.ph$/.test(value); }; input.addEventListener('input', check); check(); })();</script>
             </div>
             <div class="auth-field">
                 <label for="phone">Phone number</label>
