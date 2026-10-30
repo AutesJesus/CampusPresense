@@ -8942,6 +8942,21 @@ body.is-app .topbar-title { display: grid; flex: 1; } body.is-app .topbar-crumb,
    (is-app is switched on by width), the full sidebar layout on a computer, where the tab bar and the Profile page's
    Log out button (the sidebar has both) stay hidden. ---------- */
 body:not(.is-app) .app-tabbar, body:not(.is-app) .app-logout-row { display: none !important; }
+/* The campus map keeps the app's map screen at every width; on a wide screen the tabs sit together in the middle,
+   the "Map key & places" sheet opens as a drawer on the right, and the route buttons stay compact. */
+@media (min-width: 901px) {
+    body.is-app.is-web .app-tabbar { justify-content: center; gap: 6px; }
+    body.is-app.is-web .app-tabbar a { flex: 0 0 104px; }
+    body.is-app.is-web .campus-safety-panel.card { top: calc(var(--app-top-h, 56px) + 12px); right: 12px; bottom: calc(var(--app-tabs-h, 64px) + 12px); left: auto; width: 380px; max-height: none;
+        border: 1px solid var(--line); border-radius: 18px; box-shadow: 0 18px 50px rgba(0, 0, 0, .3); transform: translateX(calc(100% + 24px)); }
+    body.is-app.is-web .campus-safety-panel.card.is-open { transform: none; }
+    body.is-app.is-web .campus-sheet-grip { display: none; }
+    body.is-app.is-web .campus-sheet-scrim:not([hidden]) { background: rgba(0, 0, 0, .18); }
+    body.is-app.is-web .map-status { width: max-content; max-width: min(620px, calc(100% - 24px)); border-radius: 999px; padding: 7px 14px 7px 10px; }
+    body.is-app.is-web .campus-map-dock { width: max-content; max-width: calc(100% - 24px); }
+    body.is-app.is-web .campus-map-dock .campus-route-button { flex: 0 0 auto; min-width: 200px; padding: 0 22px; }
+    body.is-app.is-web .campus-map-dock .campus-dock-secondary { min-width: 0; }
+}
 body.is-app.is-web .sidebar, body.is-app.is-web .sidebar-backdrop { display: none !important; }
 
 /* ---------- Scrollbars: thin and rounded, no arrow buttons, brand red when pointed at ----------
