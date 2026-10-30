@@ -28,15 +28,19 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'GET' && empty($_SERVER['HTTP_X_RE
     <link rel="preload" href="../assets/fonts/plus-jakarta-sans-latin.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="stylesheet" href="../assets/css/style.css?v=<?php echo (int) filemtime(__DIR__ . '/../assets/css/style.css'); ?>">
     <?php echo $layoutHead ?? ''; ?>
-<?php // Browsers get the same look as the phone app (top bar, tab bar along the bottom); on a computer it sits in a
-// centred column. The app-only parts (location check, push, Android prompts) stay in includes/user_layout_end.php.
+<?php // Browsers on a phone-sized screen get the same look as the phone app (top bar, tab bar along the bottom); a
+// computer gets the full layout with the sidebar. The app-only parts (location check, push, Android prompts) stay in
+// includes/user_layout_end.php.
 $layoutWebApp = !is_user_app(); ?>
     <!-- Phone app look: keep the old screen until the next one is ready (no blank flash between tabs), with the top
          bar and tab bar staying put; start loading a tab as soon as it's touched. -->
     <style>@view-transition { navigation: auto; } .app-tabbar { view-transition-name: app-tabbar; } .app-top { view-transition-name: app-top; } ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation-duration: .16s; }</style>
     <script type="speculationrules">{"prefetch": [{"source": "document", "where": {"selector_matches": ".app-tabbar a, .me-actions a"}, "eagerness": "moderate"}]}</script>
 </head>
-<body class="page-enter is-app<?php echo $layoutWebApp ? ' is-web' : ''; ?>" data-theme="<?php echo $uiTheme === 'dark' ? 'dark' : 'light'; ?>" data-offline-message="You're offline. You can look around, but most features need internet."<?php echo user_can('user.campus_map') ? ' data-offline-map="campus_map.php"' : ''; ?>>
+<body class="page-enter<?php echo $layoutWebApp ? ' is-web' : ' is-app'; ?>" data-theme="<?php echo $uiTheme === 'dark' ? 'dark' : 'light'; ?>" data-offline-message="You're offline. You can look around, but most features need internet."<?php echo user_can('user.campus_map') ? ' data-offline-map="campus_map.php"' : ''; ?>>
+<?php if ($layoutWebApp): // the app look on phone-sized screens: set before anything is drawn, and again when the window is resized ?>
+<script>(() => { const small = window.matchMedia('(max-width: 900px)'); const apply = () => document.body.classList.toggle('is-app', small.matches); apply(); small.addEventListener?.('change', apply); })();</script>
+<?php endif; ?>
 <div class="app-shell">
     <aside class="sidebar" id="site-sidebar" aria-label="User navigation">
         <a class="brand sidebar-brand" href="dashboard.php">
