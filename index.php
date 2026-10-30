@@ -17,6 +17,7 @@ if (is_user_app()) redirect('login.php');
     <link rel="stylesheet" href="assets/css/style.css?v=<?php echo (int) filemtime(__DIR__ . '/assets/css/style.css'); ?>">
 </head>
 <body class="landing-body page-enter">
+<canvas class="landing-bg" data-landing-bg aria-hidden="true"></canvas>
 <main class="landing">
     <section class="landing-hero">
         <span class="landing-mark"><?php echo brand_logo_animated('is-intro'); ?></span>
@@ -47,6 +48,7 @@ if (is_user_app()) redirect('login.php');
 </main>
 <script src="assets/js/offline-banner.js?v=<?php echo (int) filemtime(__DIR__ . '/assets/js/offline-banner.js'); ?>"></script>
 <script src="assets/js/motion.js?v=<?php echo (int) filemtime(__DIR__ . '/assets/js/motion.js'); ?>"></script>
+<script src="assets/js/landing-bg.js?v=<?php echo (int) filemtime(__DIR__ . '/assets/js/landing-bg.js'); ?>"></script>
 <?php legal_dialog(); ?>
 </body>
 </html>
