@@ -140,7 +140,6 @@ $svg = static fn(string $paths): string => '<svg viewBox="0 0 24 24" aria-hidden
     <div><h2>Building occupancy</h2><p class="page-subtitle">Who is on campus right now, and in which building</p><p class="print-only occ-print-when" data-occ-print-when></p></div>
     <div class="dashboard-head-actions">
         <span class="occ-live" data-occ-live><span class="live-dot" aria-hidden="true"></span><span data-occ-updated>Live</span></span>
-        <button type="button" class="btn-outline btn-sm occ-history-btn" data-occ-history-toggle aria-pressed="false" title="Replay any saved day, hour by hour"><?php echo $svg('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'); ?><span>Look back</span></button>
         <?php // Simulate and Set up buildings live in the map's icon panel; these stay (hidden) as the toggles it presses. ?>
         <button type="button" class="btn-outline" data-occ-simulate aria-pressed="false" hidden><span>Simulate</span></button>
         <?php if ($canSetup): ?><button type="button" class="btn-outline" data-occ-setup aria-pressed="false" hidden><span>Set up buildings</span></button><?php endif; ?>
@@ -335,6 +334,7 @@ $svg = static fn(string $paths): string => '<svg viewBox="0 0 24 24" aria-hidden
                         <label class="visually-hidden" for="occ-hist-days">Export range</label>
                         <select id="occ-hist-days" data-occ-hist-days><option value="1">This day</option><option value="7">7 days to this day</option><option value="<?php echo OCCUPANCY_HISTORY_EXPORT_DAYS; ?>"><?php echo OCCUPANCY_HISTORY_EXPORT_DAYS; ?> days to this day</option></select>
                         <a class="occ-tb-btn is-wide" href="occupancy.php?history_export=csv" data-occ-hist-export data-native title="Average and busiest count per building, hour by hour"><?php echo $svg('<path d="M12 3v12m0 0-4.5-4.5M12 15l4.5-4.5M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/>'); ?>By hour (CSV)</a>
+                        <button type="button" class="occ-tb-btn is-wide" data-print-page title="Print this moment, or choose Save as PDF in the print window"><?php echo $svg('<path d="M7 9V3h10v6M7 17H4.5A1.5 1.5 0 0 1 3 15.5v-5A1.5 1.5 0 0 1 4.5 9h15a1.5 1.5 0 0 1 1.5 1.5v5a1.5 1.5 0 0 1-1.5 1.5H17"/><path d="M7 14h10v7H7z"/>'); ?>Print / PDF</button>
                     </span>
                 </div>
             </div>
@@ -1615,6 +1615,8 @@ $svg = static fn(string $paths): string => '<svg viewBox="0 0 24 24" aria-hidden
         lookBack.samples.forEach((s, i) => { if (new Date(s.at).getHours() === hour && (best < 0 || s.total > lookBack.samples[best].total)) best = i; });
         if (best >= 0) { stopPlay(); showSample(best); }
     });
+    // The bar keeps its clicks off the map, so its Print / PDF button calls the printer itself.
+    timebar.querySelector('[data-print-page]').addEventListener('click', () => window.campusPrint());
     if (map) { L.DomEvent.disableClickPropagation(timebar); L.DomEvent.disableScrollPropagation(timebar); }
 
     // Printing (assets/js/print.js): the map takes the paper's width and shows the whole campus; back after.

@@ -411,7 +411,7 @@ try { if (localStorage.getItem('mm-ui') !== 'classic') document.body.classList.a
             </div>
             <div class="geo-panel-foot geo-panel-foot-quiet">
                 <span>Click a pin to edit it, or drag it to move it.</span>
-                <button type="button" class="btn-outline btn-sm" id="print-safety">Print map &amp; list</button>
+                <button type="button" class="btn-outline btn-sm" id="print-safety">Print / PDF</button>
             </div>
         </div>
 
@@ -798,7 +798,7 @@ try { if (localStorage.getItem('mm-ui') !== 'classic') document.body.classList.a
         'delete-user-area': ['Delete map area', 'Removes the rectangle; the user map then fits the fence.'],
         'clear-path': ['Clear path', 'Removes the highlighted walking route.'],
         'save-map-data': ['Save buildings & roads', 'Stores the loaded outlines so the campus map loads instantly, even offline.'],
-        'print-safety': ['Print map & list', 'Prints the map on a landscape page, then every safety place and danger area.'],
+        'print-safety': ['Print / PDF', 'Prints the map on a landscape page, then every safety place and danger area. Choose Save as PDF in the print window for a file.'],
         'preset-new': ['Save current setup', 'Saves places and danger areas as they are now, for a one-click emergency start later.'],
         'emergency-start': ['Start emergency mode', 'Shows the emergency banner to everyone, with your message.'],
         'emergency-end': ['End emergency mode', 'Removes the banner; the campus map goes back to normal.'],

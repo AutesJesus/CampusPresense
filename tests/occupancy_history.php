@@ -193,8 +193,8 @@ switch ($scenario) {
     case 'page_has_look_back':
         $staff('admin');
         $page = 'admin/occupancy.php';
-        $testCheck = static fn(string $html) => [substr_count($html, 'data-occ-history-toggle ') === 2 && str_contains($html, 'data-occ-history ') && str_contains($html, 'data-occ-hist-slider') && str_contains($html, 'history_export=csv'),
-            'Occupancy has Look back (header and map tools), the time bar and the hourly export'];
+        $testCheck = static fn(string $html) => [substr_count($html, 'data-occ-history-toggle ') === 1 && str_contains($html, 'data-occ-history-toggle data-key="Y"') && str_contains($html, 'Print / PDF') && str_contains($html, 'data-occ-history ') && str_contains($html, 'data-occ-hist-slider') && str_contains($html, 'history_export=csv'),
+            'Occupancy has Look back in the map tools, the time bar with Print / PDF, and the hourly export'];
         break;
     case 'reset_with_scans':
         $groups = DATA_RESET_GROUPS['scans']['tables'];
