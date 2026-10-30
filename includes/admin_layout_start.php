@@ -21,6 +21,15 @@ $flaggedScanCount = $notificationCounts['scans'];
 $userReportCount = $notificationCounts['reports'];
 $ticketWaitingCount = $layoutScannerOnly ? 0 : ticket_waiting_count($conn);
 $notificationTotal = $notificationCounts['total'];
+// The sidebar group a page sits in, shown above its title in the top bar.
+$layoutSection = [
+    'home' => 'Overview', 'analytics' => 'Overview', 'scanner' => 'Overview', 'scan-history' => 'Overview',
+    'map-manager' => 'Safety & emergency', 'occupancy' => 'Safety & emergency', 'announcements' => 'Safety & emergency', 'hotlines' => 'Safety & emergency', 'tickets' => 'Safety & emergency',
+    'security' => 'Security', 'audit' => 'Security', 'users' => 'People', 'role-requests' => 'People',
+    'settings' => 'System', 'feedback' => 'System', 'backup' => 'System', 'rbac' => 'System',
+][$activeNav] ?? 'Staff portal';
+// Printing (assets/js/print.js): maps and wide tables print in landscape, everything else in portrait.
+$layoutPrint = in_array($activeNav, ['map-manager', 'occupancy', 'analytics', 'scan-history', 'security', 'audit', 'users'], true) ? 'landscape' : 'portrait';
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -34,7 +43,7 @@ $notificationTotal = $notificationCounts['total'];
     <link rel="stylesheet" href="../assets/css/style.css?v=<?php echo (int) filemtime(__DIR__ . '/../assets/css/style.css'); ?>">
     <?php echo $layoutHead ?? ''; ?>
 </head>
-<body class="page-enter" data-theme="<?php echo $uiTheme === 'dark' ? 'dark' : 'light'; ?>" data-offline-message="You're offline. You can still look around, but most features need internet. Gate scans are saved on this device and sync later.">
+<body class="page-enter" data-theme="<?php echo $uiTheme === 'dark' ? 'dark' : 'light'; ?>" data-print="<?php echo $layoutPrint; ?>" data-offline-message="You're offline. You can still look around, but most features need internet. Gate scans are saved on this device and sync later.">
 <div class="app-shell">
     <aside class="sidebar" id="site-sidebar" aria-label="Admin navigation">
         <a class="brand sidebar-brand" href="<?php echo $layoutScannerOnly ? 'scanner.php' : 'dashboard.php'; ?>">
@@ -62,7 +71,6 @@ $notificationTotal = $notificationCounts['total'];
             <?php if (admin_can_any(['users.view', 'users.manage'])): ?><div class="side-nav-group-label">People</div><?php endif; ?>
             <?php if (admin_can('users.view')): ?><a class="side-link <?php echo $activeNav === 'users' ? 'is-active' : ''; ?>" href="users.php"><svg class="nav-icon" aria-hidden="true"><use href="#icon-users"/></svg><span>User Management</span></a><?php endif; ?>
             <?php if (admin_can('users.manage')): ?><a class="side-link <?php echo $activeNav === 'role-requests' ? 'is-active' : ''; ?>" href="role_requests.php"><svg class="nav-icon" aria-hidden="true"><use href="#icon-user-check"/></svg><span>Role Requests</span><?php if ($pendingRoleCount > 0): ?><span class="nav-count"><?php echo $pendingRoleCount > 99 ? '99+' : $pendingRoleCount; ?></span><?php endif; ?></a><?php endif; ?>
-            <?php if (admin_can('users.manage')): ?><a class="side-link <?php echo $activeNav === 'credits' ? 'is-active' : ''; ?>" href="credits.php"><svg class="nav-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 20.5s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.4a4.3 4.3 0 0 1 7.5 2.9c0 5.6-7.5 10.2-7.5 10.2Z"/></svg><span>Credits</span></a><?php endif; ?>
             <div class="side-nav-group-label">System</div>
             <a class="side-link <?php echo $activeNav === 'settings' ? 'is-active' : ''; ?>" href="settings.php"><svg class="nav-icon" aria-hidden="true"><use href="#icon-user"/></svg><span>Profile</span></a>
             <?php if (!$layoutScannerOnly): ?><a class="side-link <?php echo $activeNav === 'feedback' ? 'is-active' : ''; ?>" href="feedback.php"><svg class="nav-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1 6.2-5.5-2.9-5.5 2.9 1-6.2L3 9.6l6.2-.9Z"/></svg><span>Rate Campus Presense</span></a><?php endif; ?>
@@ -85,12 +93,19 @@ $notificationTotal = $notificationCounts['total'];
     <div class="app-main">
         <header class="app-top">
             <button class="sidebar-toggle" type="button" aria-controls="site-sidebar" aria-expanded="true" aria-label="Hide navigation" title="Hide navigation"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
-            <h1><?php echo e($pageHeading); ?></h1>
-            <?php if (!$layoutScannerOnly): ?><form class="topbar-search" method="get" action="security.php" role="search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 5 5"/></svg><input type="search" name="q" aria-label="Search users, logs, or RFID tags" placeholder="Search users, logs, RFID tags…"></form><?php endif; ?>
-            <span class="topbar-date"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/></svg><?php echo e(date('D, M j, Y')); ?></span>
+            <div class="topbar-title"><span class="topbar-crumb"><?php echo e($layoutSection); ?></span><h1><?php echo e($pageHeading); ?></h1></div>
+            <?php if (!$layoutScannerOnly): ?><form class="topbar-search" method="get" action="security.php" role="search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 5 5"/></svg><input type="search" name="q" aria-label="Search users, logs, or RFID tags" placeholder="Search users, logs, RFID tags…" data-topbar-search><kbd class="topbar-kbd" title="Press / to search">/</kbd></form><?php endif; ?>
+            <span class="topbar-date"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/></svg><span><?php echo e(date('D, M j')); ?></span><time class="topbar-clock" data-topbar-clock><?php echo e(date('g:i A')); ?></time></span>
+            <button type="button" class="topbar-icon" data-print-page title="Print this page (Ctrl+P)" aria-label="Print this page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 9V3h10v6M7 17H4.5A1.5 1.5 0 0 1 3 15.5v-5A1.5 1.5 0 0 1 4.5 9h15a1.5 1.5 0 0 1 1.5 1.5v5a1.5 1.5 0 0 1-1.5 1.5H17"/><path d="M7 14h10v7H7z"/></svg></button>
             <?php if (!$layoutScannerOnly) echo render_bell('admin', $notificationTotal); ?>
         </header>
         <main class="app-content">
+            <!-- Only on paper (assets/js/print.js): who we are, what this is, and when and by whom it was printed. -->
+            <div class="print-brand" aria-hidden="true">
+                <span class="print-brand-mark"><?php echo brand_logo(); ?></span>
+                <span class="print-brand-name"><strong>Campus Presense</strong><small>EVSU – Ormoc City Campus · Staff portal</small></span>
+                <span class="print-brand-meta"><strong><?php echo e($pageHeading); ?></strong><small>Printed <time data-print-time><?php echo e(date('M j, Y, g:i A')); ?></time> by <?php echo e($layoutAdminName ?? (current_admin()['username'] ?? 'staff')); ?></small></span>
+            </div>
 <?php if (!in_array($activeNav, ['map-manager', 'occupancy'], true) && windows_app_banner_due()): // console in a Windows browser (not over the full-screen maps); "Not now" hides it for 30 days on this browser ?>
             <?php echo app_banner('cp_staff_app_banner_off', '../download_windows.php', 'Get the Windows app', 'Run the console in its own window from the Start menu, with the offline scanner ready when the internet drops.', '<rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4"/>'); ?>
 <?php endif; ?>

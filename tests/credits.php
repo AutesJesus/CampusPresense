@@ -9,7 +9,7 @@ if (PHP_SAPI !== 'cli') {
     exit;
 }
 
-$scenarios = ['name_rules', 'no_placeholder_thanks', 'asked_once_in_the_app', 'answer_with_own_or_custom_name', 'skip_and_remove', 'about_shows_credits', 'profile_row', 'admin_edits_hides_removes', 'admin_adds_special', 'admin_page_needs_permission'];
+$scenarios = ['name_rules', 'no_placeholder_thanks', 'asked_once_in_the_app', 'answer_with_own_or_custom_name', 'skip_and_remove', 'about_shows_credits', 'profile_row', 'admin_edits_hides_removes', 'admin_adds_special', 'admin_page_needs_permission', 'managed_in_advanced_settings'];
 $scenario = $argv[1] ?? null;
 
 if ($scenario === null) {
@@ -171,6 +171,17 @@ switch ($scenario) {
         $_SESSION['admin'] = ['id' => $makeStaff('drrm'), 'username' => "{$prefix}-drrm", 'role' => 'drrm', 'must_change_password' => 0];
         $page = 'admin/credits.php';
         $testCheck = static fn(string $html) => [!str_contains($html, 'id="testers"'), 'staff without "Manage users" cannot open Credits'];
+        break;
+    case 'managed_in_advanced_settings':
+        $id = $makeUser('adv');
+        credits_save_user($conn, $id, 'Popup Name');
+        $_SESSION['admin'] = ['id' => $makeStaff('admin'), 'username' => "{$prefix}-admin", 'role' => 'admin', 'must_change_password' => 0];
+        $_SESSION['flash']['ok'] = 'Saved Popup Name.';
+        $_GET = ['credits' => 'open'];
+        $page = 'admin/backup.php';
+        $testCheck = static fn(string $html) => [str_contains($html, 'id="credits-dialog"') && str_contains($html, 'data-open-now') && str_contains($html, 'value="Popup Name"')
+            && preg_match('~<dialog[^>]*id="credits-dialog".*Saved Popup Name\..*</dialog>~s', $html) && !str_contains($html, 'href="credits.php"') && str_contains($html, 'data-credits-open'),
+            'Credits are managed in a popup in Advanced settings (no sidebar link); after saving it opens again with the message inside'];
         break;
 }
 if ($page !== null) {

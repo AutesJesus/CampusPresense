@@ -269,8 +269,9 @@ $icons = [
 <div class="dashboard-head">
     <div><h2>Advanced settings</h2><p class="page-subtitle">Email service, the Android and Windows apps, encrypted backups and restore, and database tools</p></div>
 </div>
-<?php if ($error): ?><div class="alert alert-error" role="alert"><?php echo e($error); ?></div><?php endif; ?>
-<?php if ($ok): ?><div class="alert alert-ok" role="status"><?php echo e($ok); ?></div><?php endif; ?>
+<?php $creditsFlash = ($_GET['credits'] ?? '') === 'open'; // credits messages show in their popup ?>
+<?php if ($error && !$creditsFlash): ?><div class="alert alert-error" role="alert"><?php echo e($error); ?></div><?php endif; ?>
+<?php if ($ok && !$creditsFlash): ?><div class="alert alert-ok" role="status"><?php echo e($ok); ?></div><?php endif; ?>
 
 <?php $mailers = campus_mail_providers(); $activeMailer = campus_mail_provider(); ?>
 <section class="settings-card mail-service" id="email-service" aria-labelledby="mail-service-title">
@@ -335,6 +336,46 @@ foreach ($appCards as $kind => $card): $appRelease = mobile_app_release($kind); 
     </form>
 </section>
 <?php endforeach; ?>
+
+<?php if (admin_can('users.manage')): // Credits on the About page, edited in a popup (includes/credits.php)
+    $creditsOpen = ($_GET['credits'] ?? '') === 'open';
+    $creditTesters = credits_list($conn, 'tester', true);
+    $creditSpecial = credits_list($conn, 'special', true); ?>
+<section class="settings-card credits-entry" id="credits" aria-labelledby="credits-title">
+    <header class="settings-card-head"><span class="settings-card-icon"><?php echo $svg('<path d="M12 20.5s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.4a4.3 4.3 0 0 1 7.5 2.9c0 5.6-7.5 10.2-7.5 10.2Z"/>'); ?></span><div><h3 id="credits-title">Credits</h3><p>Who's thanked on the About page: Special thanks, and the names pilot testers chose in the phone app.</p></div></header>
+    <div class="credits-entry-row">
+        <span class="credits-entry-stats"><b><?php echo count($creditTesters); ?></b> pilot tester<?php echo count($creditTesters) === 1 ? '' : 's'; ?> · <b><?php echo count($creditSpecial); ?></b> special thanks<?php $hiddenCredits = count(array_filter(array_merge($creditTesters, $creditSpecial), static fn($c) => $c['is_hidden'])); echo $hiddenCredits ? ' · ' . $hiddenCredits . ' hidden' : ''; ?></span>
+        <button type="button" class="btn-outline btn-sm" data-credits-open aria-haspopup="dialog">Manage credits</button>
+    </div>
+</section>
+<dialog class="report-sheet credits-sheet" id="credits-dialog" aria-labelledby="credits-dialog-title"<?php echo $creditsOpen ? ' data-open-now' : ''; ?>>
+    <header class="report-sheet-head">
+        <span class="occ-dialog-icon" aria-hidden="true"><?php echo $svg('<path d="M12 20.5s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.4a4.3 4.3 0 0 1 7.5 2.9c0 5.6-7.5 10.2-7.5 10.2Z"/>'); ?></span>
+        <div class="report-sheet-title"><h2 id="credits-dialog-title">Credits</h2><p>Shown on the About page. Fix, hide or remove any name; changes are in the audit log.</p></div>
+        <button type="button" class="user-manage-close" data-credits-close aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+    </header>
+    <div class="report-sheet-body credits-sheet-body">
+        <?php if ($creditsOpen && $error): ?><div class="alert alert-error" role="alert"><?php echo e($error); ?></div><?php endif; ?>
+        <?php if ($creditsOpen && $ok): ?><div class="alert alert-ok" role="status"><?php echo e($ok); ?></div><?php endif; ?>
+        <?php echo credits_admin_panel($conn); ?>
+    </div>
+</dialog>
+<script>
+(() => {
+    const dialog = document.getElementById('credits-dialog');
+    document.querySelector('[data-credits-open]').addEventListener('click', () => dialog.showModal());
+    dialog.querySelector('[data-credits-close]').addEventListener('click', () => dialog.close());
+    dialog.addEventListener('click', (event) => { if (event.target === dialog) dialog.close(); });
+    // Back from saving a change: open again, at the list that changed, and tidy the address.
+    if (dialog.hasAttribute('data-open-now')) {
+        dialog.showModal();
+        const target = location.hash && dialog.querySelector(location.hash);
+        if (target) target.scrollIntoView({ block: 'start' });
+        history.replaceState(null, '', 'backup.php#credits');
+    }
+})();
+</script>
+<?php endif; ?>
 
 <div class="backup-layout">
     <div class="backup-column">

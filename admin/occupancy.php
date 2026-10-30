@@ -137,7 +137,7 @@ require __DIR__ . '/../includes/admin_layout_start.php';
 $svg = static fn(string $paths): string => '<svg viewBox="0 0 24 24" aria-hidden="true">' . $paths . '</svg>';
 ?>
 <div class="dashboard-head">
-    <div><h2>Building occupancy</h2><p class="page-subtitle">Who is on campus right now, and in which building</p></div>
+    <div><h2>Building occupancy</h2><p class="page-subtitle">Who is on campus right now, and in which building</p><p class="print-only occ-print-when" data-occ-print-when></p></div>
     <div class="dashboard-head-actions">
         <span class="occ-live" data-occ-live><span class="live-dot" aria-hidden="true"></span><span data-occ-updated>Live</span></span>
         <button type="button" class="btn-outline btn-sm occ-history-btn" data-occ-history-toggle aria-pressed="false" title="Replay any saved day, hour by hour"><?php echo $svg('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'); ?><span>Look back</span></button>
@@ -149,7 +149,7 @@ $svg = static fn(string $paths): string => '<svg viewBox="0 0 24 24" aria-hidden
 <?php if ($emergency['active']): ?><div class="alert alert-error occ-emergency" role="alert"><strong>Emergency mode is on.</strong> Use <strong>Roll call</strong> to see everyone still on campus and where they were last seen.</div><?php endif; ?>
 
 <section class="history-stats occ-stats" aria-label="Right now">
-    <div class="history-stat"><span class="history-stat-icon tone-info" aria-hidden="true"><?php echo $svg('<path d="M16 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2m6-10a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm12 10v-2a4 4 0 0 0-3-3.9m-1-12a4 4 0 0 1 0 7.8"/>'); ?></span><div><small>On campus now</small><strong data-occ-total><?php echo $snapshot['total']; ?></strong><em data-occ-roles><?php echo e(occupancy_people_text($snapshot['byRole'])); ?></em><em class="occ-phones" title="People who turned on Count me on campus in the phone app, heard in the last <?php echo PRESENCE_WINDOW_MINUTES; ?> minutes. Anonymous: a total only.">📱 <b data-occ-phones><?php echo (int) $snapshot['phones']; ?></b> phones on campus (app)</em></div></div>
+    <div class="history-stat"><span class="history-stat-icon tone-info" aria-hidden="true"><?php echo $svg('<path d="M16 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2m6-10a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm12 10v-2a4 4 0 0 0-3-3.9m-1-12a4 4 0 0 1 0 7.8"/>'); ?></span><div><small>On campus now</small><strong data-occ-total><?php echo $snapshot['total']; ?></strong><em data-occ-roles><?php echo e(occupancy_people_text($snapshot['byRole'])); ?></em><em class="occ-phones" title="People who turned on Count me on campus in the phone app, heard in the last <?php echo PRESENCE_WINDOW_MINUTES; ?> minutes. Anonymous: a total only.">📱 <b data-occ-phones><?php echo (int) $snapshot['phones']; ?></b><span> phones (app)</span></em></div></div>
     <div class="history-stat"><span class="history-stat-icon tone-muted" aria-hidden="true"><?php echo $svg('<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/>'); ?></span><div><small>Off campus</small><strong data-occ-off><?php echo (int) $snapshot['offCampus']; ?></strong><em data-occ-off-roles><?php echo e(occupancy_people_text($snapshot['offByRole'])); ?></em></div></div>
     <div class="history-stat"><span class="history-stat-icon tone-ok" aria-hidden="true"><?php echo $svg('<path d="M4 21V5a1 1 0 0 1 1-1h9a1 1 0 0 1 1 1v16M15 10h4a1 1 0 0 1 1 1v10M2.5 21h19M8 8h3M8 12h3M8 16h3"/>'); ?></span><div><small>Inside buildings</small><strong data-occ-in><?php echo $snapshot['inBuildings']; ?></strong><em><?php echo count($buildings); ?> building<?php echo count($buildings) === 1 ? '' : 's'; ?> set up</em></div></div>
     <div class="history-stat"><span class="history-stat-icon tone-warn" aria-hidden="true"><?php echo $svg('<path d="M3 20h18M6 20v-4a6 6 0 0 1 12 0v4M12 4v3M5 8l2 2M19 8l-2 2"/>'); ?></span><div><small>On the grounds</small><strong data-occ-grounds><?php echo $snapshot['grounds']; ?></strong><em>Entered campus, not in a building</em></div></div>
@@ -702,6 +702,11 @@ $svg = static fn(string $paths): string => '<svg viewBox="0 0 24 24" aria-hidden
         $('[data-occ-updated]').textContent = simulating ? 'Simulation · paused' : lookBack ? 'History · live paused' : `Live · ${new Date(snapshot.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`;
         $('[data-occ-live]').classList.toggle('is-sim', simulating);
         $('[data-occ-live]').classList.toggle('is-history', !!lookBack);
+        // On paper: which moment this is.
+        const moment = new Date(snapshot.at);
+        $('[data-occ-print-when]').textContent = simulating ? 'Simulated crowds (made-up numbers, not real counts)'
+            : snapshot.history ? `Saved counts for ${moment.toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })}, ${moment.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}${snapshot.emergency ? ' · during an emergency' : ''}`
+            : `Live counts at ${moment.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}, ${moment.toLocaleDateString([], { month: 'long', day: 'numeric', year: 'numeric' })}`;
         if (simulating) $('[data-occ-roles]').textContent = 'Simulated crowd';
     }
     function renderBuildings() {
@@ -773,7 +778,7 @@ $svg = static fn(string $paths): string => '<svg viewBox="0 0 24 24" aria-hidden
         const nowHour = snapshot.history ? snapshot.hourIndex : hours.length - 1;
         const label = (h) => new Date(2000, 0, 1, h).toLocaleTimeString([], { hour: 'numeric' });
         $('[data-occ-chart-title]').textContent = snapshot.history ? `On campus · ${new Date(snapshot.at).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' })}` : 'On campus today';
-        $('[data-occ-peak]').textContent = most ? `Peak ${most} people around ${label(peakHour)}${snapshot.history ? ' · click an hour to see it' : ''}` : snapshot.history ? 'Nobody was counted on this day' : 'No one has been on campus yet today';
+        $('[data-occ-peak]').innerHTML = most ? `Peak ${most} people around ${label(peakHour)}${snapshot.history ? '<span class="occ-chart-hint"> · click an hour to see it</span>' : ''}` : snapshot.history ? 'Nobody was counted on this day' : 'No one has been on campus yet today';
         $('[data-occ-chart]').classList.toggle('is-history', !!snapshot.history);
         $('[data-occ-chart]').innerHTML = Array.from({ length: 24 }, (_, h) => {
             const value = hours[h];
@@ -1611,6 +1616,16 @@ $svg = static fn(string $paths): string => '<svg viewBox="0 0 24 24" aria-hidden
         if (best >= 0) { stopPlay(); showSample(best); }
     });
     if (map) { L.DomEvent.disableClickPropagation(timebar); L.DomEvent.disableScrollPropagation(timebar); }
+
+    // Printing (assets/js/print.js): the map takes the paper's width and shows the whole campus; back after.
+    document.addEventListener('campus:print', () => {
+        if (!map) return;
+        map.invalidateSize({ pan: false });
+        const all = [fence, ...buildings.map((b) => b.polygon)].filter(Boolean);
+        if (all.length) map.fitBounds(L.geoJSON({ type: 'FeatureCollection', features: all.map((g) => ({ type: 'Feature', geometry: g, properties: {} })) }).getBounds(), { padding: [16, 16], animate: false });
+        drawMap();
+    });
+    document.addEventListener('campus:print-done', () => { fitMapHeight(); drawMap(); });
 
     renderAll();
     setView(view);

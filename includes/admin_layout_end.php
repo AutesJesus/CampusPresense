@@ -26,6 +26,7 @@
 <script src="../assets/js/motion.js?v=<?php echo (int) filemtime(__DIR__ . '/../assets/js/motion.js'); ?>"></script>
 <script src="../assets/js/rfid-reveal.js?v=<?php echo (int) filemtime(__DIR__ . '/../assets/js/rfid-reveal.js'); ?>"></script>
 <script src="../assets/js/table-cards.js?v=<?php echo (int) filemtime(__DIR__ . '/../assets/js/table-cards.js'); ?>"></script>
+<script src="../assets/js/print.js?v=<?php echo (int) filemtime(__DIR__ . '/../assets/js/print.js'); ?>"></script>
 <?php legal_dialog('../'); ?>
 <?php logout_dialog($layoutAdminName ?? 'Admin', false); ?>
 </body>
