@@ -8,7 +8,7 @@ if (PHP_SAPI !== 'cli') {
 }
 
 $scenarios = ['pages_render', 'login_success', 'login_wrong_password', 'admin_login_success', 'register_student', 'register_employee_with_card', 'register_keeps_input', 'reset_link_invalid', 'register_skips_code', 'unverified_login_signs_in', 'verify_code_signs_in', 'verify_wrong_code', 'code_reused_within_a_minute', 'unverified_sees_banner', 'verified_has_no_banner', 'verify_page_sends_code', 'verify_page_accepts_code', 'verify_page_refuses_wrong_code', 'register_needs_robot_check', 'register_honeypot_refused', 'register_too_fast_refused', 'login_check_after_two_wrong', 'register_saves_student_number', 'register_needs_student_number', 'register_student_number_taken', 'register_number_equal_to_username', 'login_with_student_number', 'student_number_login_keeps_typed_value', 'register_needs_terms', 'legal_pages_render',
-    'register_saves_sex_and_assistance', 'register_needs_sex', 'register_pwd_needs_a_type', 'register_keeps_assistance_on_error'];
+    'register_saves_sex_and_assistance', 'register_needs_sex', 'register_photo_checked', 'register_pwd_needs_a_type', 'register_keeps_assistance_on_error'];
 $scenario = $argv[1] ?? null;
 
 if ($scenario === null) {
@@ -140,6 +140,19 @@ switch ($scenario) {
             return [$data && $data['sex'] === 'male' && $data['needs'] === ['pwd', 'other'] && $data['pwd'] === ['visual', 'deaf'] && $data['other'] === 'Needs help on stairs',
                 'sign-up saves sex, the assistance needs, several disability types and the "Other" text (unknown values dropped)'];
         };
+        break;
+    case 'register_photo_checked':
+        // A photo that is not an image is refused (nothing is created); the form takes files and shows the picker.
+        $fake = tempnam(sys_get_temp_dir(), 'zzph');
+        file_put_contents($fake, 'not an image');
+        $_FILES = ['profile_picture' => ['name' => 'me.jpg', 'type' => 'image/jpeg', 'tmp_name' => $fake, 'error' => UPLOAD_ERR_OK, 'size' => 12]];
+        $page = 'register.php';
+        $_SERVER['REQUEST_METHOD'] = 'POST';
+        $_POST = $registration();
+        $form = (string) file_get_contents(__DIR__ . '/../register.php');
+        $testCheck = static fn() => [$userRow("{$prefix}-new") === null && str_contains($_SESSION['flash']['error'] ?? '', 'Choose a JPG, PNG, or WebP image')
+            && str_contains($form, 'enctype="multipart/form-data"') && str_contains($form, 'name="profile_picture"'),
+            'sign-up has an optional profile photo; a file that is not a picture is refused and no account is made'];
         break;
     case 'register_needs_sex':
         $page = 'register.php';
