@@ -8675,6 +8675,8 @@ input::-ms-reveal, input::-ms-clear { display: none; }
 .about-count { display: inline-grid; min-width: 22px; height: 22px; margin-left: 4px; padding: 0 6px; place-items: center; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-size: 12px; font-weight: 800; vertical-align: 2px; }
 .legal-doc .about-testers-lead { margin: 0 0 10px; color: var(--muted); font-size: 13px; text-align: center; }
 .legal-doc .about-testers { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.legal-doc .about-thanks-you { margin: 12px 0 0; color: var(--text); font-size: 14px; font-weight: 600; text-align: center; }
+.legal-doc .about-thanks-you b { color: var(--accent); }
 .legal-doc .about-testers li { margin: 0; padding: 5px 11px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface-soft); color: var(--text); font-size: 13px; font-weight: 600; }
 @media (prefers-reduced-motion: reduce) { .about-thanks-heart { animation: none; } }
 
