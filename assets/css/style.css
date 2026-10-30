@@ -5179,10 +5179,8 @@ body { opacity: 1; animation: none; }
 .landing-foot p { margin: 2px 0; }
 .landing-foot a { color: var(--muted); text-decoration: underline; text-underline-offset: 2px; }
 .landing-foot a:hover { color: var(--accent); }
-body.page-enter .landing > * { animation: motion-rise .48s var(--ease-out, ease-out) backwards; }
-body.page-enter .landing > :nth-child(2) { animation-delay: .08s; }
-body.page-enter .landing > :nth-child(3) { animation-delay: .16s; }
-@media (prefers-reduced-motion: reduce) { body.page-enter .landing > * { animation: none; } .landing-choice:hover { transform: none; } }
+/* The landing page has its own entrance (below, after the logo): the general page-enter rise would restart it. */
+@media (prefers-reduced-motion: reduce) { .landing-choice:hover { transform: none; } }
 /* Analytics page (admin/analytics.php) --------------------------------------------- */
 .an-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 20px; margin-bottom: 14px; }
 .an-head h2 { margin: 0 0 4px; font-size: 26px; letter-spacing: -.01em; }
@@ -5630,6 +5628,7 @@ input:-webkit-autofill:focus { box-shadow: 0 0 0 1000px var(--surface-soft) inse
 .landing-hero > .landing-tagline { animation-delay: .45s; }
 .landing-hero > .landing-pill { animation-delay: .55s; }
 .landing-choices { animation-delay: .65s; }
+.landing-foot { animation: bl-rise .6s cubic-bezier(.2, .8, .3, 1) .75s both; }
 @keyframes bl-rise { from { opacity: 0; transform: translateY(8px); } }
 
 /* Sign-in loading screen */
@@ -5658,7 +5657,7 @@ input:-webkit-autofill:focus { box-shadow: 0 0 0 1000px var(--surface-soft) inse
 @keyframes bl-loop-base { 0%, 45% { stroke-dashoffset: 1; } 65%, 80% { stroke-dashoffset: 0; } 100% { stroke-dashoffset: -1; } }
 @media (prefers-reduced-motion: reduce) {
     .brand-logo-animated path { stroke-dashoffset: 0 !important; transform: none !important; animation: none !important; }
-    .landing-mark, .landing-mark::after, .auth-loader-mark::after, .landing-hero > *, .landing-choices { animation: none !important; }
+    .landing-mark, .landing-mark::after, .auth-loader-mark::after, .landing-hero > *, .landing-choices, .landing-foot { animation: none !important; }
     .auth-loader-bar i { animation-duration: 2.4s; }
 }
 /* Users page: Programs dialog (the Department / Course list). */
@@ -8677,6 +8676,8 @@ input::-ms-reveal, input::-ms-clear { display: none; }
 .legal-doc .about-testers { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin: 0; padding: 0; list-style: none; }
 .legal-doc .about-thanks-you { margin: 12px 0 0; color: var(--text); font-size: 14px; font-weight: 600; text-align: center; }
 .legal-doc .about-thanks-you b { color: var(--accent); }
+.legal-doc .about-testers + .about-testers-lead { margin: 12px 0 0; }
+.legal-doc .about-testers-lead + .about-thanks-you { margin-top: 6px; }
 .legal-doc .about-testers li { margin: 0; padding: 5px 11px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface-soft); color: var(--text); font-size: 13px; font-weight: 600; }
 @media (prefers-reduced-motion: reduce) { .about-thanks-heart { animation: none; } }
 
@@ -8918,6 +8919,19 @@ body.is-app .topbar-title { display: grid; flex: 1; } body.is-app .topbar-crumb,
 .security-empty-icon { display: grid; width: 46px; height: 46px; margin-bottom: 4px; place-items: center; border-radius: 14px; background: var(--ok-soft, color-mix(in srgb, var(--ok) 13%, transparent)); color: var(--ok); }
 .security-empty-icon svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .credits-entry { margin-bottom: 14px; }
+
+/* Landing page background (assets/js/landing-bg.js): a dot grid that glows near the pointer, with "tap" rings,
+   over two soft colour glows that drift slowly. Everything stays behind the content and never takes clicks. */
+.landing-bg { position: fixed; inset: 0; z-index: 0; display: block; pointer-events: none; }
+.landing-body { position: relative; overflow-x: hidden; }
+.landing-body::before { content: ""; position: fixed; inset: -25%; z-index: 0; pointer-events: none;
+    background: radial-gradient(26% 30% at 24% 28%, color-mix(in srgb, var(--accent) 16%, transparent), transparent 70%),
+        radial-gradient(24% 28% at 78% 72%, color-mix(in srgb, var(--info) 14%, transparent), transparent 70%),
+        radial-gradient(18% 22% at 70% 18%, color-mix(in srgb, var(--warn) 8%, transparent), transparent 70%);
+    animation: landing-drift 28s ease-in-out infinite alternate; }
+@keyframes landing-drift { from { transform: translate3d(-4%, -3%, 0) rotate(0deg); } to { transform: translate3d(5%, 4%, 0) rotate(7deg); } }
+.landing { position: relative; z-index: 1; }
+@media (prefers-reduced-motion: reduce) { .landing-body::before { animation: none; } }
 
 /* Advanced settings > Credits: a short card, and the editor in a popup. */
 .credits-entry-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; }

@@ -62,13 +62,13 @@ $pilotTesters = $creditsConn ? credits_list($creditsConn, 'tester') : [];
 ?>
 <section class="about-people about-special">
     <h2><span class="about-thanks-heart" aria-hidden="true">♥</span> Special thanks</h2>
-    <p class="about-testers-lead">To our pilot testers: thank you for trying Campus Presense first, for your time, and for every scan, report and bit of feedback that helped us make it better.</p>
     <?php if ($specialThanks || $pilotTesters): ?>
     <ul class="about-testers">
         <?php foreach ($specialThanks as $credit): ?><li class="is-special"<?php echo $credit['note'] ? ' title="' . e($credit['note']) . '"' : ''; ?>><?php echo e($credit['display_name']); ?></li><?php endforeach; ?>
         <?php foreach ($pilotTesters as $credit): ?><li><?php echo e($credit['display_name']); ?></li><?php endforeach; ?>
     </ul>
     <?php endif; ?>
+    <p class="about-testers-lead">To our pilot testers: thank you for trying Campus Presense first, for your time, and for every scan, report and bit of feedback that helped us make it better.</p>
     <p class="about-thanks-you">And <b>you</b>, for visiting our site.</p>
 </section>
 
