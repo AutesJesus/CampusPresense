@@ -8637,7 +8637,7 @@ body[data-theme="dark"] .an-section .an-card { --s1: #3987e5; --s2: #d95926; --s
     body.auth-body:not(.is-app) .auth-panel > :last-child { margin-bottom: 0; }
 
     /* Landing: smaller hero, slimmer choices. */
-    .landing { gap: 16px; padding: 22px 0 16px; justify-content: flex-start; }
+    .landing { min-height: 100vh; min-height: 100svh; gap: 16px; padding: 22px 0 16px; justify-content: center; } /* centred on the screen, no gap at the bottom */
     .landing-hero { gap: 6px; }
     .landing-mark { width: 60px; height: 60px; margin-bottom: 2px; padding: 6px; border-radius: 18px; }
     .landing-hero h1 { margin: 0; font-size: 26px; }
