@@ -38,8 +38,8 @@ $layoutWebApp = !is_user_app(); ?>
     <script type="speculationrules">{"prefetch": [{"source": "document", "where": {"selector_matches": ".app-tabbar a, .me-actions a"}, "eagerness": "moderate"}]}</script>
 </head>
 <body class="page-enter<?php echo $layoutWebApp ? ' is-web' : ' is-app'; ?>" data-theme="<?php echo $uiTheme === 'dark' ? 'dark' : 'light'; ?>" data-offline-message="You're offline. You can look around, but most features need internet."<?php echo user_can('user.campus_map') ? ' data-offline-map="campus_map.php"' : ''; ?>>
-<?php if ($layoutWebApp): // the app look on phone-sized screens: set before anything is drawn, and again when the window is resized ?>
-<script>(() => { const small = window.matchMedia('(max-width: 900px)'); const apply = () => document.body.classList.toggle('is-app', small.matches); apply(); small.addEventListener?.('change', apply); })();</script>
+<?php if ($layoutWebApp): // the app look on phone-sized screens (the campus map always): set before anything is drawn, and again on resize ?>
+<script>(() => { const always = <?php echo ($activeNav ?? '') === 'campus-map' ? 'true' : 'false'; ?>; const small = window.matchMedia('(max-width: 900px)'); const apply = () => document.body.classList.toggle('is-app', always || small.matches); apply(); small.addEventListener?.('change', apply); })();</script>
 <?php endif; ?>
 <div class="app-shell">
     <aside class="sidebar" id="site-sidebar" aria-label="User navigation">
