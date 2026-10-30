@@ -275,3 +275,9 @@ function app_choice_dialog(string $firstName): string
         . " dialog.addEventListener('click', (event) => { if (!event.target.closest('[data-app-choice-web]')) return;"
         . " document.cookie = 'cp_app_banner_off=1; max-age=2592000; path=/; SameSite=Lax'; dialog.close(); }); })();</script>";
 }
+
+/** A student's or employee's theme: what they picked in Profile, otherwise dark in the phone app and light in a browser. */
+function user_ui_theme(?string $saved): string
+{
+    return in_array($saved, ['light', 'dark'], true) ? $saved : (is_user_app() ? 'dark' : 'light');
+}

@@ -121,11 +121,11 @@ try {
         $conn->query('ALTER TABLE users ADD COLUMN deleted_at TIMESTAMP NULL');
     }
     if (!isset($existingColumns['ui_theme'])) {
-        $conn->query("ALTER TABLE users ADD COLUMN ui_theme VARCHAR(10) NOT NULL DEFAULT 'light'");
+        $conn->query("ALTER TABLE users ADD COLUMN ui_theme VARCHAR(10) NOT NULL DEFAULT ''");
     }
-    // Text-message alerts: on unless the person turns them off (emergencies are always texted).
+    // Off unless the person turns it on (emergencies are texted regardless: campus_alerts.php).
     if (!isset($existingColumns['receive_sms_notifications'])) {
-        $conn->query('ALTER TABLE users ADD COLUMN receive_sms_notifications TINYINT(1) NOT NULL DEFAULT 1');
+        $conn->query('ALTER TABLE users ADD COLUMN receive_sms_notifications TINYINT(1) NOT NULL DEFAULT 0');
     }
     // Phone app push notifications (Firebase): on unless the person turns them off (emergencies always push).
     if (!isset($existingColumns['receive_push_notifications'])) {
@@ -765,6 +765,18 @@ try {
     // Once: take out the placeholder special thanks the first version added (the section now thanks the pilot testers).
     $conn->query("INSERT IGNORE INTO system_settings (name, value) VALUES ('credits.placeholder_removed', '1')");
     if ($conn->affected_rows === 1) $conn->query("DELETE FROM credits WHERE kind = 'special' AND display_name = 'Chu Chu' AND user_id IS NULL");
+    // Once: an empty theme means "not chosen yet" (dark in the phone app, light in a browser: user_ui_theme()). The
+    // old default stored "light" for everyone, and almost nobody changed it, so those go back to "not chosen".
+    $conn->query("INSERT IGNORE INTO system_settings (name, value) VALUES ('users.theme_unset', '1')");
+    if ($conn->affected_rows === 1) {
+        $conn->query("ALTER TABLE users MODIFY ui_theme VARCHAR(10) NOT NULL DEFAULT ''");
+        $conn->query("UPDATE users SET ui_theme = '' WHERE ui_theme = 'light'");
+    }
+    // Once: text-message alerts start off for new accounts (people turn them on in Profile); existing choices stay.
+    $conn->query("INSERT IGNORE INTO system_settings (name, value) VALUES ('users.sms_default_off', '1')");
+    if ($conn->affected_rows === 1) {
+        $conn->query('ALTER TABLE users MODIFY receive_sms_notifications TINYINT(1) NOT NULL DEFAULT 0');
+    }
 
     // Occupancy history (includes/occupancy_history.php): the heat map's counts saved every 15 minutes (every 5 during
     // an emergency) so staff can look back. Counts only, never who: data_json holds totals, people per building and
