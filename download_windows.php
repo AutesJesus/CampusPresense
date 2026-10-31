@@ -29,8 +29,7 @@ $perks = [
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Staff app for Windows | Campus Presense</title>
-    <meta name="description" content="Download Campus Presense Staff for Windows: the admin, security and DRRM console in its own window.">
-    <?php echo page_head_guard() . page_head_icons(); ?>
+    <?php $pageDescription = 'Download Campus Presense Staff for Windows: the admin, security and DRRM console in its own window.'; echo page_head_guard() . page_head_icons(); ?>
     <link rel="preload" href="assets/fonts/plus-jakarta-sans-latin.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="stylesheet" href="assets/css/style.css?v=<?php echo (int) filemtime(__DIR__ . '/assets/css/style.css'); ?>">
 </head>

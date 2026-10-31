@@ -28,8 +28,7 @@ $perks = [
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Get the app | Campus Presense</title>
-    <meta name="description" content="Download the Campus Presense Android app: campus alerts, your campus ID and the emergency map on your phone.">
-    <?php echo page_head_guard() . page_head_icons(); ?>
+    <?php $pageDescription = 'Download the Campus Presense Android app: campus alerts, your campus ID and the emergency map on your phone.'; echo page_head_guard() . page_head_icons(); ?>
     <link rel="preload" href="assets/fonts/plus-jakarta-sans-latin.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="stylesheet" href="assets/css/style.css?v=<?php echo (int) filemtime(__DIR__ . '/assets/css/style.css'); ?>">
 </head>
