@@ -9144,6 +9144,22 @@ label.auth-photo-preview:hover { box-shadow: 0 0 0 2px color-mix(in srgb, var(--
     .auth-photo-actions > .btn-outline { min-height: 30px; padding: 0 10px; font-size: 12.5px; }
 }
 
+/* Campus map's "Map key & safety places" sheet (app look): no padding above the sticky header, so nothing shows
+   through above it while scrolling, and a more compact layout. */
+:root body.is-app .campus-safety-panel.card { padding-top: 0 !important; }
+:root body.is-app .campus-sheet-head { padding: 12px 12px 8px; }
+:root body.is-app .campus-sheet-head strong { font-size: 14px; }
+:root body.is-app .campus-sheet-grip { top: 4px; }
+:root body.is-app .campus-sheet-close, :root body.is-app button.campus-sheet-close { width: 28px; min-height: 28px; height: 28px; }
+:root body.is-app .campus-safety-panel .campus-safety-section { gap: 6px; padding: 8px 12px; }
+:root body.is-app .campus-safety-panel .safety-search input { min-height: 36px; font-size: 13.5px; }
+:root body.is-app .campus-safety-panel .safety-chips { gap: 5px; }
+:root body.is-app .campus-safety-panel .safety-chips button, :root body.is-app .campus-safety-panel .safety-chip { min-height: 30px; padding: 0 10px 0 4px; font-size: 12.5px; }
+:root body.is-app .campus-safety-panel .campus-safety-group h4 { margin: 6px 0 0; font-size: 10.5px; }
+:root body.is-app .campus-safety-panel .safety-row, :root body.is-app .campus-safety-panel button.safety-row { min-height: 0; padding: 6px 4px; }
+:root body.is-app .campus-safety-panel .safety-row-copy strong { font-size: 13.5px; }
+:root body.is-app .campus-safety-panel .safety-row-copy small { font-size: 11.5px; }
+
 /* Survey: "Which feature do you like most?" as tappable chips; Analytics shows the picks as bars. */
 .sus-favorite { display: grid; gap: 10px; margin: 18px 0 4px; padding: 0; border: 0; }
 .sus-favorite legend { margin-bottom: 10px; padding: 0; font-size: 14px; font-weight: 700; }
