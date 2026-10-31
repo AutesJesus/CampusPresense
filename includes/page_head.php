@@ -24,7 +24,26 @@ function page_head_icons(string $base = ''): string
     $icon = static fn(string $file): string => e($base . 'assets/img/' . $file) . '?v=' . (int) @filemtime(__DIR__ . '/../assets/img/' . $file);
     return '<link rel="icon" href="' . $icon('favicon-32.png') . '" sizes="32x32" type="image/png">'
         . '<link rel="icon" href="' . $icon('favicon.svg') . '" type="image/svg+xml">'
-        . '<link rel="apple-touch-icon" href="' . $icon('apple-touch-icon.png') . '">';
+        . '<link rel="apple-touch-icon" href="' . $icon('apple-touch-icon.png') . '">'
+        . page_head_share();
+}
+
+/**
+ * The link preview when the site is shared (Messenger, Facebook, Discord…): the logo card in assets/img/share.png.
+ * Without it, those apps pick any picture on the page, such as a team photo from the About section.
+ */
+function page_head_share(): string
+{
+    $https = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') || ($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https';
+    $host = preg_replace('/[^A-Za-z0-9.:-]/', '', (string) ($_SERVER['HTTP_HOST'] ?? 'campus-presence.site'));
+    $image = ($https ? 'https' : 'http') . '://' . $host . '/CampusPresense_2.0/assets/img/share.png?v=' . (int) @filemtime(__DIR__ . '/../assets/img/share.png');
+    // A page can set its own text first ($GLOBALS['pageDescription']), e.g. the download pages.
+    $text = (string) ($GLOBALS['pageDescription'] ?? 'RFID campus attendance and safety for EVSU - Ormoc City Campus: your attendance, campus ID, safety map and alerts.');
+    return '<meta name="description" content="' . e($text) . '">'
+        . '<meta property="og:type" content="website"><meta property="og:site_name" content="Campus Presense"><meta property="og:title" content="Campus Presense">'
+        . '<meta property="og:description" content="' . e($text) . '">'
+        . '<meta property="og:image" content="' . e($image) . '"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="Campus Presense logo">'
+        . '<meta name="twitter:card" content="summary_large_image"><meta name="twitter:image" content="' . e($image) . '">';
 }
 
 /**
