@@ -262,7 +262,7 @@ $oldRfid = in_array($old['rfid_supported'] ?? '', ['0', '1'], true) ? $old['rfid
             </div>
             <div class="auth-photo-copy">
                 <strong>Profile photo <span class="settings-optional">optional</span></strong>
-                <small data-photo-note>Guards see it when you tap your ID at the gate, so use an ID-style photo. You can drag and zoom it to fit.</small>
+                <small data-photo-note>Guards see it when you tap your ID, so use an ID-style photo.</small>
                 <ul class="auth-photo-tips" aria-label="A good photo">
                     <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>Face clearly visible</li>
                     <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>Plain background</li>
