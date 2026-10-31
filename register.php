@@ -256,12 +256,20 @@ $oldRfid = in_array($old['rfid_supported'] ?? '', ['0', '1'], true) ? $old['rfid
     <fieldset class="auth-step">
         <legend><span>2</span>About you</legend>
         <div class="auth-photo" data-photo-picker>
-            <label class="auth-photo-preview" for="profile_picture" data-photo-preview data-crop-preview="profile_picture" title="Add a profile photo"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg></label>
+            <div class="auth-photo-avatar">
+                <label class="auth-photo-preview" for="profile_picture" data-photo-preview data-crop-preview="profile_picture" title="Add a profile photo"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg></label>
+                <label class="auth-photo-badge" for="profile_picture" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg></label>
+            </div>
             <div class="auth-photo-copy">
                 <strong>Profile photo <span class="settings-optional">optional</span></strong>
-                <small data-photo-note>An ID-style photo of your face. Guards see it when you tap your ID at the gate. You can drag and zoom it to fit.</small>
+                <small data-photo-note>Guards see it when you tap your ID at the gate, so use an ID-style photo. You can drag and zoom it to fit.</small>
+                <ul class="auth-photo-tips" aria-label="A good photo">
+                    <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>Face clearly visible</li>
+                    <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>Plain background</li>
+                    <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>No filters</li>
+                </ul>
                 <div class="auth-photo-actions">
-                    <label class="btn-outline btn-sm auth-photo-choose" for="profile_picture"><span data-photo-choose-text>Add a photo</span></label>
+                    <label class="btn-outline btn-sm auth-photo-choose" for="profile_picture"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg><span data-photo-choose-text>Add a photo</span></label>
                     <button type="button" class="btn-outline btn-sm" data-photo-remove hidden>Remove</button>
                 </div>
             </div>
