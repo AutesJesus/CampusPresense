@@ -74,6 +74,7 @@ $perks = [
             <li><strong>Open the downloaded file</strong> from the notification or your Downloads folder.</li>
             <li><strong>If asked, allow "Install unknown apps"</strong> for your browser, then go back.</li>
             <li><strong>Tap Install</strong>, open Campus Presense and sign in with your usual account. If Google Play Protect stops it, see below.</li>
+            <li><strong>Set location to "Allow all the time"</strong> so your time on campus is recorded accurately. <a href="#allow-location">See how</a>.</li>
         </ol>
     </section>
 
@@ -103,6 +104,22 @@ $perks = [
             <code><?php echo e($release['sha256']); ?></code>
         </details>
     </section>
+
+    <section class="dl-section" id="allow-location" aria-labelledby="dl-location">
+        <h2 id="dl-location">After installing: allow location "all the time"</h2>
+        <p class="dl-lead">To record your time on campus accurately, please set Campus Presense's location permission to <b>Allow all the time</b>, and keep the app on your phone for about a week while we pilot test it. Thank you!</p>
+        <div class="dl-guide dl-guide-single">
+            <figure>
+                <img src="assets/img/install/location-allow-all.jpg?v=<?php echo (int) @filemtime(__DIR__ . '/assets/img/install/location-allow-all.jpg'); ?>" width="540" height="1062" loading="lazy" alt="Android's Location permission screen for Campus Presense, with Allow all the time selected and highlighted.">
+                <figcaption><span>1</span><p>On your phone, open <b>Settings</b> › <b>Apps</b> › <b>Campus Presense</b> › <b>Permissions</b> › <b>Location</b>, then choose <b>Allow all the time</b>.</p></figcaption>
+            </figure>
+        </div>
+        <div class="dl-why-blocked dl-location-why">
+            <p><strong>Your location stays private.</strong> Your exact location never leaves your phone; Campus Presense only learns whether you're inside or outside the campus.</p>
+            <p><strong>It's only about the campus.</strong> The check uses the campus fence: when you're away, it simply notes that you're off campus, nothing more.</p>
+            <p><strong>You're in control.</strong> You can turn it off anytime in the app under Profile › Count me on campus.</p>
+        </div>
+    </section>
     <?php endif; ?>
 
     <footer class="landing-foot">
@@ -115,6 +132,7 @@ $perks = [
     'If asked, allow <b>Install unknown apps</b> for your browser.',
     'If Google Play Protect blocks it, tap <b>More details</b>, then <b>Install anyway</b>.',
     'Open Campus Presense and sign in with your usual account.',
+    'Set location to <b>Allow all the time</b> (see the guide on this page) so your time on campus is recorded accurately.',
 ], '#play-protect', 'Show the Play Protect guide'); ?>
 <script src="assets/js/motion.js?v=<?php echo (int) filemtime(__DIR__ . '/assets/js/motion.js'); ?>"></script>
 <?php legal_dialog(); ?>
