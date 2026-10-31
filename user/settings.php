@@ -572,7 +572,13 @@ $icon = static fn(string $name): string => '<svg viewBox="0 0 24 24" aria-hidden
                         if (!box) return;
                         if (!window.CampusApp) { box.closest('[data-presence-row]').hidden = true; return; }
                         box.checked = window.CampusApp.presenceOn();
-                        box.addEventListener('change', () => { box.disabled = true; window.CampusApp.setPresence(box.checked); });
+                        const apply = (on) => { box.checked = on; box.disabled = true; window.CampusApp.setPresence(on); };
+                        // Turning it on is when Android asks for location: show the "Allow all the time" guide first.
+                        box.addEventListener('change', () => {
+                            if (!box.checked || !window.campusLocationGuide) { apply(box.checked); return; }
+                            box.checked = false;
+                            window.campusLocationGuide(() => apply(true));
+                        });
                         window.campusPresenceChanged = (on) => { box.checked = on; box.disabled = false; };
                     })();
                 </script>
