@@ -256,15 +256,16 @@ $oldRfid = in_array($old['rfid_supported'] ?? '', ['0', '1'], true) ? $old['rfid
     <fieldset class="auth-step">
         <legend><span>2</span>About you</legend>
         <div class="auth-photo" data-photo-picker>
-            <span class="auth-photo-preview" data-photo-preview aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg></span>
+            <label class="auth-photo-preview" for="profile_picture" data-photo-preview data-crop-preview="profile_picture" title="Add a profile photo"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg></label>
             <div class="auth-photo-copy">
                 <strong>Profile photo <span class="settings-optional">optional</span></strong>
-                <small data-photo-note>A clear photo of your face. Guards see it when you tap your ID at the gate. JPG, PNG or WebP, up to 5 MB.</small>
+                <small data-photo-note>An ID-style photo of your face. Guards see it when you tap your ID at the gate. You can drag and zoom it to fit.</small>
                 <div class="auth-photo-actions">
-                    <label class="btn-outline btn-sm auth-photo-choose"><input type="file" name="profile_picture" accept="image/jpeg,image/png,image/webp" data-photo-input><span data-photo-choose-text>Add a photo</span></label>
+                    <label class="btn-outline btn-sm auth-photo-choose" for="profile_picture"><span data-photo-choose-text>Add a photo</span></label>
                     <button type="button" class="btn-outline btn-sm" data-photo-remove hidden>Remove</button>
                 </div>
             </div>
+            <input class="profile-crop-input" id="profile_picture" name="profile_picture" type="file" accept="image/jpeg,image/png,image/webp" data-crop-kind="avatar" data-photo-input>
         </div>
         <div class="auth-grid">
             <div class="auth-field"><label for="first_name">First name</label><input id="first_name" name="first_name" type="text" autocomplete="given-name" required value="<?php echo e($old['first_name'] ?? ''); ?>"></div>
@@ -402,15 +403,13 @@ $oldRfid = in_array($old['rfid_supported'] ?? '', ['0', '1'], true) ? $old['rfid
         confirm.setCustomValidity(same ? '' : 'The passwords do not match.');
     };
     password.addEventListener('input', syncPassword); confirm.addEventListener('input', syncPassword);
-    // Profile photo: a round preview of the chosen picture; too big or not an image is caught before sending.
+    // Profile photo: "Add a photo" shows the photo guide, then the adjuster (drag and zoom), the same as Profile
+    // (assets/js/profile-crop.js). The adjusted picture lands in the round preview; Remove or Cancel puts it back.
     const photoInput = document.querySelector('[data-photo-input]'), photoPreview = document.querySelector('[data-photo-preview]');
     const photoNote = document.querySelector('[data-photo-note]'), photoRemove = document.querySelector('[data-photo-remove]'), photoText = document.querySelector('[data-photo-choose-text]');
     const photoDefault = photoPreview.innerHTML, noteDefault = photoNote.textContent;
-    let photoUrl = '';
     const resetPhoto = (message) => {
         photoInput.value = '';
-        if (photoUrl) URL.revokeObjectURL(photoUrl);
-        photoUrl = '';
         photoPreview.innerHTML = photoDefault;
         photoPreview.classList.remove('has-photo');
         photoRemove.hidden = true;
@@ -422,19 +421,14 @@ $oldRfid = in_array($old['rfid_supported'] ?? '', ['0', '1'], true) ? $old['rfid
         const file = photoInput.files[0];
         if (!file) { resetPhoto(); return; }
         if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) { resetPhoto('Choose a JPG, PNG or WebP image.'); return; }
-        if (file.size > 5 * 1024 * 1024) { resetPhoto('That image is over 5 MB. Choose a smaller one.'); return; }
-        if (photoUrl) URL.revokeObjectURL(photoUrl);
-        photoUrl = URL.createObjectURL(file);
-        photoPreview.innerHTML = '';
-        const img = document.createElement('img');
-        img.src = photoUrl; img.alt = '';
-        photoPreview.append(img);
+        if (file.name !== 'avatar-photo.png') return; // the picture as chosen: the adjuster opens and hands back the framed one
         photoPreview.classList.add('has-photo');
         photoRemove.hidden = false;
         photoText.textContent = 'Change photo';
         photoNote.textContent = 'Looks good. You can change it later in your profile.';
         photoNote.classList.remove('is-error');
     });
+    photoInput.addEventListener('photo-crop-cancel', () => resetPhoto());
     photoRemove.addEventListener('click', () => resetPhoto());
     // Show the first problem clearly instead of only the browser bubble.
     $('register-form').addEventListener('submit', (event) => {
@@ -443,5 +437,7 @@ $oldRfid = in_array($old['rfid_supported'] ?? '', ['0', '1'], true) ? $old['rfid
     });
 })();
 </script>
+<?php echo profile_photo_dialogs(); // the photo guide and the adjuster, the same as Profile ?>
+<script src="assets/js/profile-crop.js?v=<?php echo (int) filemtime(__DIR__ . '/assets/js/profile-crop.js'); ?>"></script>
 <?php endif; ?>
 <?php auth_page_end(); ?>

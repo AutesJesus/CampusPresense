@@ -647,23 +647,7 @@ $icon = static fn(string $name): string => '<svg viewBox="0 0 24 24" aria-hidden
     </form>
 </dialog>
 <?php endif; ?>
-<dialog class="photo-guide" id="photo-guide" aria-labelledby="photo-guide-title">
-    <div class="photo-guide-body">
-        <span class="photo-guide-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="12" cy="11" r="3.2"/><path d="M6.5 18a6 6 0 0 1 11 0"/></svg></span>
-        <h2 id="photo-guide-title">Use a clear ID-style photo</h2>
-        <p>Campus security and gate staff use your profile photo to confirm it's really you. Please use a photo like the one on your school ID.</p>
-        <ul class="photo-guide-list">
-            <li>Your face clearly visible, looking at the camera</li>
-            <li>Plain, light background and good lighting</li>
-            <li>No filters, stickers, edits or cartoon / anime pictures</li>
-            <li>No sunglasses, caps or masks (religious wear is fine)</li>
-            <li>Only you in the photo</li>
-        </ul>
-        <p class="photo-guide-note">Photos that don't clearly show you may be removed by an administrator.</p>
-        <div class="photo-guide-actions"><button type="button" class="btn-outline" data-photo-guide-cancel>Cancel</button><button type="button" data-photo-guide-choose autofocus>Choose a photo</button></div>
-    </div>
-</dialog>
-<dialog class="image-crop-dialog" id="profile-image-crop" aria-labelledby="image-crop-title"><div class="image-crop-content"><div><p class="kicker">Photo adjustment</p><h2 id="image-crop-title">Position your photo</h2><p class="muted">Drag the image to choose what appears in the frame.</p></div><div class="image-crop-frame" data-crop-frame><img alt="Image crop preview" draggable="false"></div><label class="image-crop-zoom">Zoom <input type="range" min="1" max="3" step="0.01" value="1" data-crop-zoom data-no-dirty></label><div class="dialog-actions"><button type="button" class="btn btn-outline" data-crop-cancel>Cancel</button><button type="button" data-crop-apply>Use this crop</button></div></div></dialog>
+<?php echo profile_photo_dialogs(); ?>
 <script>
 (() => {
     const noMiddle = document.getElementById('no_middle_name');
