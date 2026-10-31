@@ -9009,6 +9009,39 @@ body.is-app.is-web .sidebar, body.is-app.is-web .sidebar-backdrop { display: non
     :root .app-tabbar a.is-pressed .nav-icon { animation: none; }
 }
 
+/* Offline scanner as a gate kiosk: fills the screen, a live clock, a big result card that pops in its colour on
+   each tap, and a pulsing "scanning" ring while it waits. */
+.osc-body .osc { min-height: 100vh; min-height: 100dvh; grid-template-rows: auto auto auto 1fr; box-sizing: border-box; }
+.osc-body .osc-main { align-items: stretch; min-height: 0; }
+.osc-body .osc-scan { display: flex; flex-direction: column; gap: 14px; padding: 18px; }
+.osc-clock { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
+.osc-clock strong { font-size: clamp(26px, 3.4vw, 38px); font-weight: 800; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.osc-clock span { color: var(--muted); font-size: 13.5px; font-weight: 600; }
+.osc-body .osc-form input { min-height: 60px; font-size: 20px; letter-spacing: .02em; }
+.osc-body .osc-form button[type="submit"] { min-height: 60px; padding-inline: 26px; font-size: 16px; }
+.osc-body .osc-result { flex: 1; flex-direction: column; justify-content: center; gap: 14px; min-height: 230px; padding: 24px; text-align: center;
+    background: radial-gradient(circle at 50% 35%, color-mix(in srgb, var(--tone) 14%, transparent), transparent 65%), var(--surface-soft); transition: border-color .3s ease, background .3s ease; }
+.osc-body .osc-result > div { display: grid; flex: none; gap: 6px; align-content: start; justify-items: center; }
+.osc-body .osc-result strong { font-size: clamp(24px, 2.6vw, 32px); line-height: 1.15; }
+.osc-body .osc-result span[data-osc-result-detail] { max-width: 42ch; color: var(--muted); font-size: 14.5px; line-height: 1.5; }
+.osc-body .osc-result-icon { position: relative; width: 92px; height: 92px; padding: 12px; border-radius: 26px; box-shadow: 0 10px 30px rgba(0, 0, 0, .25); }
+.osc-body .osc-result-icon svg { width: 100%; height: 100%; }
+.osc-body .osc-result[data-state="idle"] .osc-result-icon::before, .osc-body .osc-result[data-state="idle"] .osc-result-icon::after {
+    content: ""; position: absolute; inset: -6px; border: 2px solid color-mix(in srgb, var(--accent) 55%, transparent); border-radius: 32px; animation: osc-scan-ring 2.4s ease-out infinite; }
+.osc-body .osc-result[data-state="idle"] .osc-result-icon::after { animation-delay: 1.2s; }
+@keyframes osc-scan-ring { from { opacity: .9; transform: scale(1); } to { opacity: 0; transform: scale(1.45); } }
+.osc-body .osc-result.is-new { animation: osc-result-pop .5s cubic-bezier(.34, 1.56, .64, 1); }
+.osc-body .osc-result.is-new .osc-result-icon { animation: osc-icon-pop .5s cubic-bezier(.34, 1.56, .64, 1); }
+@keyframes osc-result-pop { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--tone) 55%, transparent); } 100% { box-shadow: 0 0 0 18px transparent; } }
+@keyframes osc-icon-pop { 0% { transform: scale(.82); } 100% { transform: scale(1); } }
+.osc-body .osc-log { display: flex; flex-direction: column; min-height: 0; }
+.osc-body .osc-list { flex: 1; max-height: calc(100vh - 250px); }
+.osc-body .osc-list:empty { display: none; }
+.osc-body .osc-empty:not([hidden]) { flex: 1; align-content: center; }
+@media (prefers-reduced-motion: reduce) {
+    .osc-body .osc-result-icon::before, .osc-body .osc-result-icon::after, .osc-body .osc-result.is-new, .osc-body .osc-result.is-new .osc-result-icon { animation: none !important; }
+}
+
 /* Phone app: the "please allow location all the time" guide (location_guide_dialog()). */
 .location-guide { width: min(440px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); padding: 0; overflow: hidden; border: 1px solid var(--line); border-radius: 20px; background: var(--surface); color: var(--text); box-shadow: 0 24px 60px rgba(0, 0, 0, .35); }
 .location-guide::backdrop { background: rgba(10, 10, 14, .55); }

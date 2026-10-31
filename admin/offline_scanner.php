@@ -49,6 +49,7 @@ $themeQuery->close();
 
     <main class="osc-main<?php echo staff_scanner_only() ? ' is-scan-only' : ''; ?>">
         <section class="card osc-scan" aria-labelledby="osc-scan-title">
+            <div class="osc-clock" aria-hidden="true"><strong data-osc-time>--:--</strong><span data-osc-date></span></div>
             <div class="osc-controls">
                 <div class="osc-modes" role="radiogroup" aria-label="Direction">
                     <?php foreach (['auto' => 'Auto', 'entry' => 'Entry', 'exit' => 'Exit'] as $mode => $label): ?>
@@ -91,5 +92,24 @@ $themeQuery->close();
 <script src="<?php echo e($asset('assets/js/offline-banner.js')); ?>"></script>
 <script src="<?php echo e($asset('assets/js/offline-scanner.js')); ?>"></script>
 <script src="<?php echo e($asset('assets/js/motion.js')); ?>"></script>
+<script>
+    (() => {
+        // Kiosk touches: a live clock, and the result card pops in its colour on every tap (offline-scanner.js sets data-state).
+        const time = document.querySelector('[data-osc-time]'), date = document.querySelector('[data-osc-date]');
+        const tick = () => {
+            const now = new Date();
+            time.textContent = now.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', second: '2-digit' });
+            date.textContent = now.toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' });
+        };
+        tick();
+        setInterval(tick, 1000);
+        const result = document.querySelector('[data-osc-result]');
+        if (result) new MutationObserver(() => {
+            result.classList.remove('is-new');
+            void result.offsetWidth; // restart the animation
+            result.classList.add('is-new');
+        }).observe(result.querySelector('[data-osc-result-title]'), { childList: true, characterData: true, subtree: true });
+    })();
+</script>
 </body>
 </html>
