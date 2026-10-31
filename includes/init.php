@@ -390,15 +390,15 @@ function profile_photo_dialogs(): string
     <div class="photo-guide-body">
         <span class="photo-guide-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="12" cy="11" r="3.2"/><path d="M6.5 18a6 6 0 0 1 11 0"/></svg></span>
         <h2 id="photo-guide-title">Use a clear ID-style photo</h2>
-        <p>Campus security and gate staff use your profile photo to confirm it\'s really you. Please use a photo like the one on your school ID.</p>
+        <p>Gate staff use it to confirm it\'s really you, so use a photo like your school ID.</p>
         <ul class="photo-guide-list">
-            <li>Your face clearly visible, looking at the camera</li>
-            <li>Plain, light background and good lighting</li>
-            <li>No filters, stickers, edits or cartoon / anime pictures</li>
+            <li>Face clearly visible, looking at the camera</li>
+            <li>Plain background, good lighting</li>
+            <li>No filters, stickers or cartoons</li>
             <li>No sunglasses, caps or masks (religious wear is fine)</li>
             <li>Only you in the photo</li>
         </ul>
-        <p class="photo-guide-note">Photos that don\'t clearly show you may be removed by an administrator.</p>
+        <p class="photo-guide-note">Unclear photos may be removed by an administrator.</p>
         <div class="photo-guide-actions"><button type="button" class="btn-outline" data-photo-guide-cancel>Cancel</button><button type="button" data-photo-guide-choose autofocus>Choose a photo</button></div>
     </div>
 </dialog>
