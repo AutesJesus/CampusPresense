@@ -8,7 +8,7 @@ if (PHP_SAPI !== 'cli') {
     exit;
 }
 
-$scenarios = ['scoring', 'parse_rules', 'one_answer_per_person', 'summary_groups_and_items', 'user_page_saves', 'staff_page_saves', 'scanner_cannot_open', 'analytics_shows_score'];
+$scenarios = ['scoring', 'classic_answers_still_count', 'parse_rules', 'one_answer_per_person', 'summary_groups_and_items', 'user_page_saves', 'staff_page_saves', 'scanner_cannot_open', 'analytics_shows_score'];
 $scenario = $argv[1] ?? null;
 
 if ($scenario === null) {
@@ -59,8 +59,10 @@ $makeStaff = static function (string $name, string $role) use ($conn, $prefix): 
     $conn->query("INSERT INTO admins (username, password_hash, must_change_password, role, is_active) VALUES ('{$prefix}-{$name}', 'x', 0, '{$role}', 1)");
     return (int) $conn->insert_id;
 };
-// Best possible answers (score 100) and the most neutral (score 50).
-$best = [1 => 5, 2 => 1, 3 => 5, 4 => 1, 5 => 5, 6 => 1, 7 => 5, 8 => 1, 9 => 5, 10 => 1];
+// Best possible answers (score 100: every statement is positive) and the most neutral (score 50).
+$best = array_fill(1, 10, 5);
+// The same opinions given to the classic wording (version 1, even statements negative).
+$classicBest = [1 => 5, 2 => 1, 3 => 5, 4 => 1, 5 => 5, 6 => 1, 7 => 5, 8 => 1, 9 => 5, 10 => 1];
 $neutral = array_fill(1, 10, 3);
 $post = static function (array $answers, string $comment = ''): void {
     $_SERVER['REQUEST_METHOD'] = 'POST';
@@ -73,9 +75,18 @@ $page = null;
 
 switch ($scenario) {
     case 'scoring':
-        $worst = [1 => 1, 2 => 5, 3 => 1, 4 => 5, 5 => 1, 6 => 5, 7 => 1, 8 => 5, 9 => 1, 10 => 5];
-        $testCheck = static fn() => [sus_score($best) === 100.0 && sus_score($worst) === 0.0 && sus_score($neutral) === 50.0 && sus_grade(90) === 'Excellent' && sus_grade(68) === 'OK' && sus_grade(75) === 'Good' && sus_grade(20) === 'Awful',
-            'SUS scores 0 to 100 (odd statements answer − 1, even 5 − answer, × 2.5) with the usual grades'];
+        $worst = array_fill(1, 10, 1);
+        $testCheck = static fn() => [sus_score($best) === 100.0 && sus_score($worst) === 0.0 && sus_score($classicBest, 1) === 100.0 && sus_score(array_fill(1, 10, 3), 1) === 50.0 && count(array_filter(SUS_QUESTIONS, static fn($text) => preg_match('/\b(not|need someone|awkward|inconsistent|complicated than)\b/i', $text) && !str_contains($text, 'not complicated'))) === 0 && sus_score($neutral) === 50.0 && sus_grade(90) === 'Excellent' && sus_grade(68) === 'OK' && sus_grade(75) === 'Good' && sus_grade(20) === 'Awful',
+            'all-positive SUS scores 0 to 100 (each answer − 1, × 2.5), classic answers keep their own scoring, with the usual grades'];
+        break;
+    case 'classic_answers_still_count':
+        // An answer saved before the wording became all positive: same score, shown and averaged as today's wording.
+        $id = $makeUser('classic');
+        $conn->query("INSERT INTO usability_responses (respondent_type, respondent_id, role, answers, version, score) VALUES ('user', {$id}, 'student', '5151515151', 1, 100)");
+        $saved = sus_load($conn, 'user', $id);
+        $summary = sus_summary($conn, date('Y-m-d 00:00:00'), date('Y-m-d 00:00:00', strtotime('+1 day')));
+        $testCheck = static fn() => [$saved['answers'] === array_fill(1, 10, 5) && $summary['mean'] === 100.0 && abs($summary['items'][1]['mean'] - 5) < 0.001 && $summary['items'][1]['positive'] === true,
+            'answers to the old mixed wording keep their score, and read as today\'s all-positive wording in the form and the averages'];
         break;
     case 'parse_rules':
         $missing = sus_parse(['q' => [1 => 5]]);

@@ -302,7 +302,7 @@ function location_guide_dialog(string $base = '../'): string
         . '<figcaption>Phone <b>Settings</b> › <b>Apps</b> › <b>Campus Presense</b> › <b>Permissions</b> › <b>Location</b> › <b>Allow all the time</b></figcaption></figure>'
         . '<ul class="location-guide-points">'
         . $point('<path d="M12 22s8-4 8-11V5l-8-3-8 3v6c0 7 8 11 8 11Z"/><path d="m9 12 2 2 4-4"/>', 'Your location stays private.', ' Your exact location never leaves your phone. We only learn whether you\'re inside or outside the campus.')
-        . $point('<path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11Z"/><circle cx="12" cy="10" r="2.4"/>', 'It only counts you on campus.', ' The check works around the campus fence only, so nothing is tracked when you\'re elsewhere.')
+        . $point('<path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11Z"/><circle cx="12" cy="10" r="2.4"/>', 'It only counts you on campus.', ' The check is only about the campus fence. When you\'re away, it simply notes that you\'re off campus, nothing more.')
         . $point('<circle cx="12" cy="12" r="9"/><path d="M9 12h6"/>', 'You\'re in control.', ' Turn it off anytime in Profile › Count me on campus.')
         . '</ul>'
         . '<div class="location-guide-actions"><button type="button" class="btn-outline" data-location-guide-close>Maybe later</button><button type="button" data-location-guide-close autofocus>Got it</button></div>'

@@ -8,45 +8,56 @@
  */
 
 /**
- * The ten SUS statements in the standard order (odd ones positive, even ones negative: the score depends on it),
- * reworded in everyday language with the same meaning, as simplified SUS versions do.
+ * The all-positive SUS (Sauro and Lewis 2011): the ten statements all say something good, so people who skim can't
+ * answer a negative one the wrong way. Same order and meaning as the classic SUS, in everyday words; scored the same
+ * 0–100. Answers given to the classic wording (version 1, half the statements negative) keep their own scoring.
  */
+const SUS_VERSION = 2;
 const SUS_QUESTIONS = [
     1 => 'I would like to use Campus Presense often.',
-    2 => 'Campus Presense is more complicated than it needs to be.',
+    2 => 'Campus Presense is simple, not complicated.',
     3 => 'Campus Presense is easy to use.',
-    4 => 'I would need someone to help me use Campus Presense.',
+    4 => 'I could use Campus Presense without anyone helping me.',
     5 => 'The parts of Campus Presense work well together.',
-    6 => 'Campus Presense feels inconsistent: similar things work in different ways.',
+    6 => 'Campus Presense feels consistent: similar things work the same way.',
     7 => 'Most people would learn to use Campus Presense quickly.',
-    8 => 'Campus Presense is awkward or clumsy to use.',
+    8 => 'Campus Presense is smooth and comfortable to use.',
     9 => 'I feel confident using Campus Presense.',
-    10 => 'I had to learn a lot before I could start using Campus Presense.',
+    10 => 'I could start using Campus Presense without learning a lot first.',
 ];
 /** A short example under each statement, so it is clear what it asks about. */
 const SUS_HINTS = [
     1 => 'For example, checking your attendance, the campus map or alerts.',
-    2 => 'Too many steps, screens or options for simple things.',
+    2 => 'Just the steps and options you need for simple things.',
     3 => 'You can do what you came to do without trouble.',
-    4 => 'Like a friend, a teacher or IT staff showing you how.',
+    4 => 'No friend, teacher or IT staff had to show you how.',
     5 => 'Attendance, the map, alerts and hotlines feel like one app.',
-    6 => 'Buttons, words or screens that change from page to page.',
+    6 => 'Buttons, words and screens behave the same on every page.',
     7 => 'Even someone using it for the first time.',
-    8 => 'Hard to tap, find or move around in.',
+    8 => 'Easy to tap, find things and move around in.',
     9 => 'You know what to do and what will happen.',
-    10 => 'You needed a lot of explaining before it made sense.',
+    10 => 'It made sense without a lot of explaining.',
 ];
 const SUS_SCALE = [1 => 'Strongly disagree', 2 => 'Disagree', 3 => 'Neutral', 4 => 'Agree', 5 => 'Strongly agree'];
 const SUS_COMMENT_MAX = 500;
 /** Groups for the results: the answer's role is one of these keys (staff roles all count as Staff). */
 const SUS_GROUPS = ['student' => 'Students', 'employee' => 'Employees', 'staff' => 'Staff'];
 
-/** The 0–100 score: odd statements count (answer − 1), even ones (5 − answer); the sum times 2.5. */
-function sus_score(array $answers): float
+/**
+ * The 0–100 score: each statement counts (answer − 1), the sum times 2.5. For the classic wording (version 1) the
+ * even statements were negative and count (5 − answer).
+ */
+function sus_score(array $answers, int $version = SUS_VERSION): float
 {
     $sum = 0;
-    foreach (SUS_QUESTIONS as $number => $_) $sum += $number % 2 ? ((int) $answers[$number] - 1) : (5 - (int) $answers[$number]);
+    foreach (SUS_QUESTIONS as $number => $_) $sum += $version === 1 && $number % 2 === 0 ? (5 - (int) $answers[$number]) : ((int) $answers[$number] - 1);
     return $sum * 2.5;
+}
+
+/** An answer to statement $number as it reads in the all-positive wording (classic negative ones flip: 6 − answer). */
+function sus_positive_answer(int $number, int $answer, int $version): int
+{
+    return $version === 1 && $number % 2 === 0 ? 6 - $answer : $answer;
 }
 
 /** An adjective for a score (Bangor, Kortum and Miller 2009); 68 is the usual average. */
@@ -81,25 +92,29 @@ function sus_save(mysqli $conn, string $type, int $id, string $role, array $answ
     $score = sus_score($answers);
     $digits = implode('', array_map('intval', $answers));
     $commentValue = $comment === '' ? null : $comment;
-    $stmt = $conn->prepare('INSERT INTO usability_responses (respondent_type, respondent_id, role, answers, score, comment) VALUES (?, ?, ?, ?, ?, ?)
-        ON DUPLICATE KEY UPDATE role = VALUES(role), answers = VALUES(answers), score = VALUES(score), comment = VALUES(comment), updated_at = NOW()');
-    $stmt->bind_param('sissds', $type, $id, $role, $digits, $score, $commentValue);
+    $version = SUS_VERSION;
+    $stmt = $conn->prepare('INSERT INTO usability_responses (respondent_type, respondent_id, role, answers, version, score, comment) VALUES (?, ?, ?, ?, ?, ?, ?)
+        ON DUPLICATE KEY UPDATE role = VALUES(role), answers = VALUES(answers), version = VALUES(version), score = VALUES(score), comment = VALUES(comment), updated_at = NOW()');
+    $stmt->bind_param('sissids', $type, $id, $role, $digits, $version, $score, $commentValue);
     $stmt->execute();
     $stmt->close();
     return $score;
 }
 
-/** This person's saved answers, or null: ['answers' => [1..10 => n], 'comment', 'score', 'updated_at']. */
+/**
+ * This person's saved answers, or null: ['answers' => [1..10 => n], 'comment', 'score', 'updated_at']. Answers given
+ * to the classic wording come back as they read in today's all-positive wording, so the form shows the same opinion.
+ */
 function sus_load(mysqli $conn, string $type, int $id): ?array
 {
-    $stmt = $conn->prepare('SELECT answers, comment, score, COALESCE(updated_at, created_at) AS updated_at FROM usability_responses WHERE respondent_type = ? AND respondent_id = ?');
+    $stmt = $conn->prepare('SELECT answers, version, comment, score, COALESCE(updated_at, created_at) AS updated_at FROM usability_responses WHERE respondent_type = ? AND respondent_id = ?');
     $stmt->bind_param('si', $type, $id);
     $stmt->execute();
     $row = $stmt->get_result()->fetch_assoc();
     $stmt->close();
     if (!$row) return null;
     $answers = [];
-    foreach (str_split((string) $row['answers']) as $index => $digit) $answers[$index + 1] = (int) $digit;
+    foreach (str_split((string) $row['answers']) as $index => $digit) $answers[$index + 1] = sus_positive_answer($index + 1, (int) $digit, (int) $row['version']);
     return ['answers' => $answers, 'comment' => (string) ($row['comment'] ?? ''), 'score' => (float) $row['score'], 'updated_at' => $row['updated_at']];
 }
 
@@ -109,7 +124,7 @@ function sus_load(mysqli $conn, string $type, int $id): ?array
  */
 function sus_summary(mysqli $conn, string $from, string $to): array
 {
-    $stmt = $conn->prepare('SELECT role, answers, score FROM usability_responses WHERE COALESCE(updated_at, created_at) >= ? AND COALESCE(updated_at, created_at) < ?');
+    $stmt = $conn->prepare('SELECT role, answers, version, score FROM usability_responses WHERE COALESCE(updated_at, created_at) >= ? AND COALESCE(updated_at, created_at) < ?');
     $stmt->bind_param('ss', $from, $to);
     $stmt->execute();
     $rows = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
@@ -134,8 +149,9 @@ function sus_summary(mysqli $conn, string $from, string $to): array
     }
     $items = [];
     foreach (SUS_QUESTIONS as $number => $text) {
-        $values = array_map(static fn($row) => (int) substr((string) $row['answers'], $number - 1, 1), $rows);
-        $items[] = ['number' => $number, 'text' => $text, 'positive' => (bool) ($number % 2), 'mean' => $values ? array_sum($values) / count($values) : null];
+        // Every statement as it reads today (all positive), so older answers to the classic wording count the same way.
+        $values = array_map(static fn($row) => sus_positive_answer($number, (int) substr((string) $row['answers'], $number - 1, 1), (int) $row['version']), $rows);
+        $items[] = ['number' => $number, 'text' => $text, 'positive' => true, 'mean' => $values ? array_sum($values) / count($values) : null];
     }
     $histogram = array_fill(0, 10, 0); // 0–9.9, 10–19.9 … 90–100
     foreach ($scores as $score) $histogram[min(9, (int) floor($score / 10))]++;

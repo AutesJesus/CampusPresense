@@ -746,6 +746,10 @@ try {
         UNIQUE KEY uniq_usability_respondent (respondent_type, respondent_id),
         INDEX idx_usability_when (created_at)
     ) ENGINE=InnoDB');
+    // Which wording the answers were given to: 1 = the classic SUS (half the statements negative), 2 = all positive.
+    if (!$conn->query("SHOW COLUMNS FROM usability_responses LIKE 'version'")->num_rows) {
+        $conn->query('ALTER TABLE usability_responses ADD COLUMN version TINYINT UNSIGNED NOT NULL DEFAULT 1 AFTER answers');
+    }
 
     // Credits on the About page (includes/credits.php): special thanks, and pilot testers who chose to be named.
     $conn->query('CREATE TABLE IF NOT EXISTS credits (
