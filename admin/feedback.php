@@ -5,11 +5,11 @@ require_once __DIR__ . '/../includes/init.php';
 require_admin();
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'save_usability') {
-    $parsed = sus_parse($_POST);
+    $parsed = sus_parse($_POST, 'staff');
     if (isset($parsed['error'])) {
         flash('error', $parsed['error']);
     } else {
-        $score = sus_save($conn, 'staff', (int) current_admin()['id'], staff_role(), $parsed['answers'], $parsed['comment']);
+        $score = sus_save($conn, 'staff', (int) current_admin()['id'], staff_role(), $parsed['answers'], $parsed['comment'], $parsed['favorite']);
         flash('ok', 'Thank you! Your answers were saved (your score: ' . number_format($score, 1) . ' out of 100). You can change them any time.');
     }
     redirect('feedback.php');
@@ -31,6 +31,6 @@ require __DIR__ . '/../includes/admin_layout_start.php';
 <section class="card sus-card">
     <?php if ($saved): ?><p class="sus-saved">You answered on <?php echo e(date('M j, Y', strtotime($saved['updated_at']))); ?>. Change any answer below and save again.</p><?php endif; ?>
     <p class="sus-intro">Read each sentence and pick how much you agree, from <b>1 (strongly disagree)</b> to <b>5 (strongly agree)</b>. Every sentence describes something good, so pick 5 when it is completely true for you. There are no right or wrong answers: think about Campus Presense as a whole (the pages you use for your work, like the scanner, the map, alerts and reports).</p>
-    <?php echo sus_form($saved, 'feedback.php'); ?>
+    <?php echo sus_form($saved, 'feedback.php', 'staff'); ?>
 </section>
 <?php require __DIR__ . '/../includes/admin_layout_end.php'; ?>

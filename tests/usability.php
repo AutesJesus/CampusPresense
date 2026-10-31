@@ -8,7 +8,7 @@ if (PHP_SAPI !== 'cli') {
     exit;
 }
 
-$scenarios = ['scoring', 'classic_answers_still_count', 'parse_rules', 'one_answer_per_person', 'summary_groups_and_items', 'user_page_saves', 'staff_page_saves', 'scanner_cannot_open', 'analytics_shows_score'];
+$scenarios = ['scoring', 'favorite_feature', 'classic_answers_still_count', 'parse_rules', 'one_answer_per_person', 'summary_groups_and_items', 'user_page_saves', 'staff_page_saves', 'scanner_cannot_open', 'analytics_shows_score'];
 $scenario = $argv[1] ?? null;
 
 if ($scenario === null) {
@@ -87,6 +87,24 @@ switch ($scenario) {
         $summary = sus_summary($conn, date('Y-m-d 00:00:00'), date('Y-m-d 00:00:00', strtotime('+1 day')));
         $testCheck = static fn() => [$saved['answers'] === array_fill(1, 10, 5) && $summary['mean'] === 100.0 && abs($summary['items'][1]['mean'] - 5) < 0.001 && $summary['items'][1]['positive'] === true,
             'answers to the old mixed wording keep their score, and read as today\'s all-positive wording in the form and the averages'];
+        break;
+    case 'favorite_feature':
+        // The optional favourite: only the right list's choices count; it is saved, loaded and counted.
+        $ok = sus_parse(['q' => $best, 'favorite_feature' => 'campus_map'], 'user');
+        $wrongList = sus_parse(['q' => $best, 'favorite_feature' => 'occupancy'], 'user');
+        $staffOk = sus_parse(['q' => $best, 'favorite_feature' => 'occupancy'], 'staff');
+        $a = $makeUser('fa');
+        $b = $makeUser('fb');
+        sus_save($conn, 'user', $a, 'student', $best, '', 'campus_map');
+        sus_save($conn, 'user', $b, 'student', $best, '', 'campus_map');
+        sus_save($conn, 'user', $makeUser('fc'), 'student', $best, '');
+        $saved = sus_load($conn, 'user', $a);
+        $summary = sus_summary($conn, date('Y-m-d 00:00:00'), date('Y-m-d 00:00:00', strtotime('+1 day')));
+        $form = sus_form(null, 'feedback.php', 'user');
+        $testCheck = static fn() => [$ok['favorite'] === 'campus_map' && $wrongList['favorite'] === '' && $staffOk['favorite'] === 'occupancy' && $saved['favorite'] === 'campus_map'
+            && $summary['favoriteAnswers'] === 2 && $summary['favorites'][0]['label'] === 'Campus map & route to safety' && $summary['favorites'][0]['count'] === 2
+            && str_contains($form, 'Which feature do you like most?') && str_contains($form, 'value="campus_map"') && !str_contains($form, 'value="occupancy"'),
+            'the optional favourite feature is checked against the right list, saved, loaded and counted for Analytics'];
         break;
     case 'parse_rules':
         $missing = sus_parse(['q' => [1 => 5]]);

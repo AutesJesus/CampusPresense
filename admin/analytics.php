@@ -486,12 +486,22 @@ require __DIR__ . '/../includes/admin_layout_start.php';
                 'tooltip' => 'Score ' . ($i * 10) . ' to ' . ($i === 9 ? 100 : $i * 10 + 9.9) . ': ' . $count . ' answer' . ($count === 1 ? '' : 's')], array_keys($sus['histogram']), $sus['histogram'])); ?>
         </article>
         <article class="card an-card">
-            <header class="an-card-head"><h3>Each statement</h3><p>Average answer (1 to 5). For odd statements higher is better; for even ones (negative wording) lower is better.</p></header>
+            <header class="an-card-head"><h3>Each statement</h3><p>Average answer (1 to 5); every statement is positive, so higher is better.</p></header>
             <ol class="an-sus-items">
-                <?php foreach ($sus['items'] as $item): $good = $item['positive'] ? ($item['mean'] - 1) / 4 : (5 - $item['mean']) / 4; ?>
+                <?php foreach ($sus['items'] as $item): $good = ($item['mean'] - 1) / 4; // every statement positive ?>
                 <li><span class="an-sus-q"><b>Q<?php echo $item['number']; ?></b><?php echo e($item['text']); ?></span><span class="an-meter"><i class="<?php echo $good >= .6 ? 'is-good' : ($good < .4 ? 'is-bad' : ''); ?>" style="width:<?php echo round(($item['mean'] - 1) / 4 * 100, 1); ?>%"></i></span><b><?php echo number_format($item['mean'], 2); ?></b></li>
                 <?php endforeach; ?>
             </ol>
+        </article>
+        <article class="card an-card">
+            <header class="an-card-head"><h3>Favourite feature</h3><p><?php echo $sus['favoriteAnswers'] ? $num($sus['favoriteAnswers']) . ' of ' . $num($sus['responses']) . ' people picked one (optional question)' : 'Nobody has picked a favourite feature yet (optional question)'; ?></p></header>
+            <?php if ($sus['favorites']): $topPick = max(1, $sus['favorites'][0]['count']); ?>
+            <ul class="an-bars an-favorites">
+                <?php foreach ($sus['favorites'] as $pick): ?>
+                <li><span class="an-bars-label"><?php echo e($pick['label']); ?></span><span class="an-bars-track"><i style="width:<?php echo round($pick['count'] / $topPick * 100, 1); ?>%"></i></span><span class="an-bars-value"><b><?php echo $num($pick['count']); ?></b><small><?php echo e(analytics_percent($pick['count'], $sus['favoriteAnswers'])); ?></small></span></li>
+                <?php endforeach; ?>
+            </ul>
+            <?php else: ?><p class="an-empty">Answers will show here once testers pick a favourite.</p><?php endif; ?>
         </article>
         <?php endif; ?>
     </div>
