@@ -12,10 +12,37 @@
 </nav>
 <script>
     (() => {
-        // The tapped tab lights up at once (the page follows a moment later).
-        document.querySelectorAll('.app-tabbar a').forEach((tab) => tab.addEventListener('click', () => {
-            document.querySelectorAll('.app-tabbar a').forEach((other) => other.classList.toggle('is-active', other === tab));
-        }));
+        // Tab bar: a line slides to the tab that is open, and the tapped icon gives a little bounce. On the next page
+        // the line starts from the tab you came from, so it looks like one motion. The tapped tab lights up at once.
+        const tabbar = document.querySelector('.app-tabbar');
+        if (tabbar) {
+            const tabs = [...tabbar.querySelectorAll('a')];
+            const ink = document.createElement('span');
+            ink.className = 'app-tabbar-ink';
+            ink.setAttribute('aria-hidden', 'true');
+            tabbar.append(ink);
+            const place = (tab, animate) => {
+                if (!tab) { ink.hidden = true; return; }
+                ink.hidden = false;
+                ink.classList.toggle('is-still', !animate);
+                const box = tab.getBoundingClientRect(), bar = tabbar.getBoundingClientRect();
+                ink.style.transform = `translateX(${box.left - bar.left + box.width / 2 - 16}px)`;
+            };
+            const active = tabbar.querySelector('a.is-active');
+            let from = -1;
+            try { from = Number(sessionStorage.getItem('cp-tab-from') ?? -1); sessionStorage.removeItem('cp-tab-from'); } catch (_) { /* storage blocked */ }
+            place(tabs[from] && tabs[from] !== active ? tabs[from] : active, false);
+            requestAnimationFrame(() => requestAnimationFrame(() => place(active, true)));
+            window.addEventListener('resize', () => place(tabbar.querySelector('a.is-active'), false));
+            tabs.forEach((tab) => tab.addEventListener('click', () => {
+                try { sessionStorage.setItem('cp-tab-from', String(tabs.indexOf(tabbar.querySelector('a.is-active')))); } catch (_) { /* storage blocked */ }
+                tabs.forEach((other) => other.classList.toggle('is-active', other === tab));
+                tab.classList.remove('is-pressed');
+                void tab.offsetWidth; // restart the bounce
+                tab.classList.add('is-pressed');
+                place(tab, true);
+            }));
+        }
 <?php if (!is_user_app()): ?>
         // A phone browser opens the full Notifications page from the bell, like the app; a computer keeps the drop-down.
         document.addEventListener('click', (event) => {

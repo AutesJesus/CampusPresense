@@ -8992,6 +8992,23 @@ body.is-app.is-web .sidebar, body.is-app.is-web .sidebar-backdrop { display: non
     .sidebar { scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, .16) transparent; }
 }
 
+/* Tab bar (app and browser): no bubble behind the icon. A glowing line on the top edge slides to the open tab
+   (includes/user_layout_end.php), the open icon lifts a little and the tapped one bounces. */
+:root .app-tabbar .nav-icon, :root body.is-app .app-tabbar .nav-icon { padding: 3px 0; border-radius: 0; background: none !important; transition: transform .35s cubic-bezier(.34, 1.56, .64, 1), color .2s ease; }
+:root .app-tabbar a, :root body.is-app .app-tabbar a { border-radius: 12px; transition: color .25s ease; }
+:root .app-tabbar a.is-active .nav-icon { transform: translateY(-2px) scale(1.08); }
+:root .app-tabbar a.is-active span { font-weight: 800; }
+:root .app-tabbar a.is-pressed .nav-icon { animation: tab-pop .45s cubic-bezier(.34, 1.56, .64, 1); }
+@keyframes tab-pop { 0% { transform: scale(1); } 35% { transform: translateY(1px) scale(.82); } 100% { transform: translateY(-2px) scale(1.08); } }
+.app-tabbar-ink { position: absolute; top: -1px; left: 0; width: 32px; height: 3px; border-radius: 0 0 4px 4px; background: var(--accent); box-shadow: 0 2px 12px color-mix(in srgb, var(--accent) 70%, transparent); pointer-events: none;
+    transition: transform .5s cubic-bezier(.34, 1.4, .64, 1); }
+.app-tabbar-ink.is-still { transition: none; }
+.app-tabbar-ink[hidden] { display: none; }
+@media (prefers-reduced-motion: reduce) {
+    .app-tabbar-ink, :root .app-tabbar .nav-icon { transition: none; }
+    :root .app-tabbar a.is-pressed .nav-icon { animation: none; }
+}
+
 /* Notifications in the app: the filters wrap into compact chips, so all of them show without scrolling sideways. */
 :root body.is-app .notice-filters { flex-wrap: wrap; gap: 6px; margin: 0 0 10px; padding: 0; overflow: visible; border-bottom: 0; }
 :root body.is-app .notice-filters a { min-height: 30px; padding: 4px 11px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--muted); font-size: 12.5px; box-shadow: none; }
