@@ -1,4 +1,20 @@
+// Profile photo (sign-up and Profile, profile_photo_dialogs()): the guide to a proper photo shows before the file
+// picker, then the adjuster lets the person drag and zoom the picture into the frame; the input then holds the
+// cropped picture. Cancelling the adjuster clears the input and fires "photo-crop-cancel" on it.
 (() => {
+    // ---------- the photo guide first: what a proper photo looks like ----------
+    const photoGuide = document.getElementById('photo-guide');
+    const photoInput = document.getElementById('profile_picture');
+    if (photoGuide && photoInput) {
+        document.querySelectorAll('label[for="profile_picture"]').forEach((label) => label.addEventListener('click', (event) => {
+            event.preventDefault();
+            photoGuide.showModal();
+        }));
+        photoGuide.querySelector('[data-photo-guide-cancel]').addEventListener('click', () => photoGuide.close());
+        photoGuide.querySelector('[data-photo-guide-choose]').addEventListener('click', () => { photoGuide.close(); photoInput.click(); });
+        photoGuide.addEventListener('click', (event) => { if (event.target === photoGuide) photoGuide.close(); });
+    }
+
     const dialog = document.getElementById('profile-image-crop');
     if (!dialog) return;
 
@@ -41,6 +57,8 @@
             if (!file) return;
             activeInput = input;
             title.textContent = input.dataset.cropKind === 'cover' ? 'Position your cover photo' : 'Position your profile photo';
+            const hint = dialog.querySelector('[data-crop-hint]');
+            if (hint) hint.textContent = input.dataset.cropKind === 'cover' ? 'Drag the image to choose what appears in the frame.' : 'Drag to centre your face in the circle, and zoom so your head and shoulders fit, like an ID photo.';
             frame.classList.toggle('is-cover-crop', input.dataset.cropKind === 'cover');
             zoomControl.value = '1';
             if (sourceUrl) URL.revokeObjectURL(sourceUrl);
@@ -72,8 +90,9 @@
     });
     ['pointerup', 'pointercancel', 'lostpointercapture'].forEach((eventName) => frame.addEventListener(eventName, () => { dragPoint = null; }));
 
+    const cancelCrop = () => { if (activeInput) { activeInput.value = ''; activeInput.dispatchEvent(new Event('photo-crop-cancel')); } };
     dialog.querySelector('[data-crop-cancel]').addEventListener('click', () => {
-        if (activeInput) activeInput.value = '';
+        cancelCrop();
         dialog.close();
     });
     dialog.querySelector('[data-crop-apply]').addEventListener('click', () => {
@@ -113,10 +132,10 @@
             dialog.close();
         }, 'image/png');
     });
-    dialog.addEventListener('cancel', () => { if (activeInput) activeInput.value = ''; });
+    dialog.addEventListener('cancel', cancelCrop);
     dialog.addEventListener('click', (event) => {
         if (event.target === dialog) {
-            if (activeInput) activeInput.value = '';
+            cancelCrop();
             dialog.close();
         }
     });

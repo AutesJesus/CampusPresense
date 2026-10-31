@@ -1542,6 +1542,8 @@ body[data-theme="dark"] .profile-heading-badge-alert { border-color:#784248; bac
 .image-crop-content .muted { margin:5px 0 0; font-size:12px; }
 .image-crop-frame { position:relative; width:min(78vw,360px); aspect-ratio:1; justify-self:center; overflow:hidden; border:1px solid var(--line); border-radius:12px; background:#111923; cursor:grab; touch-action:none; }
 .image-crop-frame:active { cursor:grabbing; }
+/* Profile photos show as circles: a round guide, with the rest of the frame dimmed (not for cover photos). */
+.image-crop-frame:not(.is-cover-crop)::after { content: ""; position: absolute; inset: 0; z-index: 1; pointer-events: none; border-radius: inherit; background: radial-gradient(circle at center, transparent 0 47%, rgba(255, 255, 255, .75) 47.4% 47.9%, rgba(10, 10, 14, .5) 48.3%); }
 .image-crop-frame.is-cover-crop { width:min(100%,560px); aspect-ratio:3.2; }
 .image-crop-frame img { position:absolute; max-width:none; user-select:none; -webkit-user-drag:none; }
 .image-crop-zoom { display:grid; gap:8px; color:var(--muted); font-size:12px; font-weight:700; }
@@ -9002,11 +9004,14 @@ body.is-app.is-web .sidebar, body.is-app.is-web .sidebar-backdrop { display: non
 .auth-photo-preview svg { width: 30px; height: 30px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 .auth-photo-preview.has-photo { box-shadow: 0 0 0 2px var(--accent); }
 .auth-photo-preview img { width: 100%; height: 100%; object-fit: cover; }
+label.auth-photo-preview { cursor: pointer; transition: box-shadow .15s ease; }
+label.auth-photo-preview:hover { box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 55%, transparent); }
 .auth-photo-copy { display: grid; gap: 4px; min-width: 0; }
 .auth-photo-copy strong { font-size: 13.5px; }
 .auth-photo-copy small { color: var(--muted); font-size: 12px; line-height: 1.45; }
 .auth-photo-copy small.is-error { color: var(--danger); }
-.auth-photo-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 2px; }
+.auth-photo-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 2px; }
+.auth-photo-actions > .btn-outline { display: inline-flex; align-items: center; min-height: 32px; margin: 0; padding: 0 12px; }
 .auth-photo-choose { position: relative; cursor: pointer; }
 .auth-photo-choose input { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
 .auth-photo-choose:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
