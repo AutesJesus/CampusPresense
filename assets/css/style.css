@@ -8537,6 +8537,11 @@ body[data-theme="dark"] .an-section .an-card { --s1: #3987e5; --s2: #d95926; --s
 .dl-steps li::before { position: absolute; top: 0; left: 0; display: grid; width: 26px; height: 26px; place-items: center; border-radius: 50%; background: var(--accent-soft); color: var(--accent); font-size: 12.5px; font-weight: 800; content: counter(dl-step); }
 .dl-steps strong { color: var(--text); }
 .dl-note { margin: 0; padding: 10px 12px; border-radius: 12px; background: var(--surface-soft); color: var(--muted); font-size: 12.5px; line-height: 1.5; }
+/* Allow location guide: one phone screenshot, centred, and the reasons in a green "safe" box. */
+.dl-lead { margin: 0; color: var(--muted); font-size: 13.5px; line-height: 1.55; }
+.dl-lead b { color: var(--text); }
+.dl-guide.dl-guide-single { grid-template-columns: minmax(0, 300px); justify-content: center; }
+.dl-location-why { background: color-mix(in srgb, var(--ok) 9%, var(--surface)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ok) 24%, transparent); }
 .dl-new { padding: 12px 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); }
 .dl-new h3 { margin: 0 0 4px; font-size: 14px; }
 .dl-new p { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.5; }
