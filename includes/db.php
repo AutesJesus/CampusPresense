@@ -750,6 +750,10 @@ try {
     if (!$conn->query("SHOW COLUMNS FROM usability_responses LIKE 'version'")->num_rows) {
         $conn->query('ALTER TABLE usability_responses ADD COLUMN version TINYINT UNSIGNED NOT NULL DEFAULT 1 AFTER answers');
     }
+    // The optional "favourite feature" answer (a key of SUS_FEATURES).
+    if (!$conn->query("SHOW COLUMNS FROM usability_responses LIKE 'favorite_feature'")->num_rows) {
+        $conn->query('ALTER TABLE usability_responses ADD COLUMN favorite_feature VARCHAR(30) NULL AFTER comment');
+    }
 
     // Credits on the About page (includes/credits.php): special thanks, and pilot testers who chose to be named.
     $conn->query('CREATE TABLE IF NOT EXISTS credits (

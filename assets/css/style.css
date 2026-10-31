@@ -9144,6 +9144,19 @@ label.auth-photo-preview:hover { box-shadow: 0 0 0 2px color-mix(in srgb, var(--
     .auth-photo-actions > .btn-outline { min-height: 30px; padding: 0 10px; font-size: 12.5px; }
 }
 
+/* Survey: "Which feature do you like most?" as tappable chips; Analytics shows the picks as bars. */
+.sus-favorite { display: grid; gap: 10px; margin: 18px 0 4px; padding: 0; border: 0; }
+.sus-favorite legend { margin-bottom: 10px; padding: 0; font-size: 14px; font-weight: 700; }
+.sus-favorite legend small { margin-left: 4px; color: var(--muted); font-size: 12px; font-weight: 500; }
+.sus-favorite-options { display: flex; flex-wrap: wrap; gap: 8px; }
+.sus-favorite-options label { position: relative; margin: 0; cursor: pointer; }
+.sus-favorite-options input { position: absolute; opacity: 0; pointer-events: none; }
+.sus-favorite-options span { display: inline-flex; align-items: center; min-height: 36px; padding: 0 14px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--text); font-size: 13px; font-weight: 600; transition: border-color .15s, background .15s, color .15s; }
+.sus-favorite-options label:hover span { border-color: var(--line-strong); }
+.sus-favorite-options input:checked + span { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+.sus-favorite-options input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 2px; }
+.an-favorites .an-bars-track i { background: var(--accent); }
+
 /* Sign-up and Profile: the gentle "use your EVSU email" note shown while a personal address is typed. */
 .evsu-note { color: var(--warn) !important; }
 .evsu-note[hidden] { display: none !important; }
