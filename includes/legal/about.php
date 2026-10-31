@@ -75,5 +75,4 @@ $pilotTesters = $creditsConn ? credits_list($creditsConn, 'tester') : [];
 <section>
     <h2>Questions or feedback</h2>
     <p>Found a bug or have an idea during the pilot? Email any member of the team, or read the <a href="<?php echo e($base); ?>terms.php" data-info-open="terms">Terms and Conditions</a> and <a href="<?php echo e($base); ?>privacy.php" data-info-open="privacy">Privacy Notice</a> to learn how your data is handled.</p>
-    <p class="about-signoff">Made with <span class="legal-heart" aria-label="love">♥</span></p>
 </section>
