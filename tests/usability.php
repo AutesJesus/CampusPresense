@@ -90,20 +90,20 @@ switch ($scenario) {
         break;
     case 'favorite_feature':
         // The optional favourite: only the right list's choices count; it is saved, loaded and counted.
-        $ok = sus_parse(['q' => $best, 'favorite_feature' => 'campus_map'], 'user');
-        $wrongList = sus_parse(['q' => $best, 'favorite_feature' => 'occupancy'], 'user');
-        $staffOk = sus_parse(['q' => $best, 'favorite_feature' => 'occupancy'], 'staff');
+        $ok = sus_parse(['q' => $best, 'favorite_feature' => ['campus_map', 'alerts']], 'user');
+        $wrongList = sus_parse(['q' => $best, 'favorite_feature' => ['occupancy', 'nonsense']], 'user');
+        $staffOk = sus_parse(['q' => $best, 'favorite_feature' => ['occupancy']], 'staff');
         $a = $makeUser('fa');
         $b = $makeUser('fb');
-        sus_save($conn, 'user', $a, 'student', $best, '', 'campus_map');
-        sus_save($conn, 'user', $b, 'student', $best, '', 'campus_map');
+        sus_save($conn, 'user', $a, 'student', $best, '', ['campus_map', 'alerts']);
+        sus_save($conn, 'user', $b, 'student', $best, '', ['campus_map']);
         sus_save($conn, 'user', $makeUser('fc'), 'student', $best, '');
         $saved = sus_load($conn, 'user', $a);
         $summary = sus_summary($conn, date('Y-m-d 00:00:00'), date('Y-m-d 00:00:00', strtotime('+1 day')));
         $form = sus_form(null, 'feedback.php', 'user');
-        $testCheck = static fn() => [$ok['favorite'] === 'campus_map' && $wrongList['favorite'] === '' && $staffOk['favorite'] === 'occupancy' && $saved['favorite'] === 'campus_map'
+        $testCheck = static fn() => [$ok['favorite'] === ['campus_map', 'alerts'] && $wrongList['favorite'] === [] && $staffOk['favorite'] === ['occupancy'] && $saved['favorite'] === ['campus_map', 'alerts']
             && $summary['favoriteAnswers'] === 2 && $summary['favorites'][0]['label'] === 'Campus map & route to safety' && $summary['favorites'][0]['count'] === 2
-            && str_contains($form, 'Which feature do you like most?') && str_contains($form, 'value="campus_map"') && !str_contains($form, 'value="occupancy"'),
+            && count($summary['favorites']) === 2 && str_contains($form, 'Which features do you like most?') && str_contains($form, 'type="checkbox" name="favorite_feature[]"') && str_contains($form, 'value="campus_map"') && !str_contains($form, 'value="occupancy"'),
             'the optional favourite feature is checked against the right list, saved, loaded and counted for Analytics'];
         break;
     case 'parse_rules':

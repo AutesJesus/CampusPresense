@@ -750,9 +750,11 @@ try {
     if (!$conn->query("SHOW COLUMNS FROM usability_responses LIKE 'version'")->num_rows) {
         $conn->query('ALTER TABLE usability_responses ADD COLUMN version TINYINT UNSIGNED NOT NULL DEFAULT 1 AFTER answers');
     }
-    // The optional "favourite feature" answer (a key of SUS_FEATURES).
+    // The optional "favourite features" answer: keys of SUS_FEATURES, comma-separated (several can be picked).
     if (!$conn->query("SHOW COLUMNS FROM usability_responses LIKE 'favorite_feature'")->num_rows) {
-        $conn->query('ALTER TABLE usability_responses ADD COLUMN favorite_feature VARCHAR(30) NULL AFTER comment');
+        $conn->query('ALTER TABLE usability_responses ADD COLUMN favorite_feature VARCHAR(255) NULL AFTER comment');
+    } elseif ((int) ($conn->query("SELECT CHARACTER_MAXIMUM_LENGTH AS n FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'usability_responses' AND column_name = 'favorite_feature'")->fetch_assoc()['n'] ?? 255) < 255) {
+        $conn->query('ALTER TABLE usability_responses MODIFY favorite_feature VARCHAR(255) NULL');
     }
 
     // Credits on the About page (includes/credits.php): special thanks, and pilot testers who chose to be named.

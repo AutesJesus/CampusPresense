@@ -494,7 +494,7 @@ require __DIR__ . '/../includes/admin_layout_start.php';
             </ol>
         </article>
         <article class="card an-card">
-            <header class="an-card-head"><h3>Favourite feature</h3><p><?php echo $sus['favoriteAnswers'] ? $num($sus['favoriteAnswers']) . ' of ' . $num($sus['responses']) . ' people picked one (optional question)' : 'Nobody has picked a favourite feature yet (optional question)'; ?></p></header>
+            <header class="an-card-head"><h3>Favourite feature</h3><p><?php echo $sus['favoriteAnswers'] ? $num($sus['favoriteAnswers']) . ' of ' . $num($sus['responses']) . ' people picked at least one (optional; several allowed, so the shares add up to more than 100%)' : 'Nobody has picked a favourite feature yet (optional question)'; ?></p></header>
             <?php if ($sus['favorites']): $topPick = max(1, $sus['favorites'][0]['count']); ?>
             <ul class="an-bars an-favorites">
                 <?php foreach ($sus['favorites'] as $pick): ?>

@@ -90,8 +90,8 @@ function sus_grade(float $score): string
 }
 
 /**
- * The form's answers, checked: ['answers' => [1..10 => 1..5], 'comment' => text, 'favorite' => feature key or ''] or
- * ['error' => message]. $type ('user' or 'staff') decides which favourite features are allowed.
+ * The form's answers, checked: ['answers' => [1..10 => 1..5], 'comment' => text, 'favorite' => [feature keys]] or
+ * ['error' => message]. $type ('user' or 'staff') decides which favourite features are allowed; several can be picked.
  */
 function sus_parse(array $input, string $type = 'user'): array
 {
@@ -103,18 +103,18 @@ function sus_parse(array $input, string $type = 'user'): array
     }
     $comment = trim((string) ($input['comment'] ?? ''));
     if (mb_strlen($comment) > SUS_COMMENT_MAX) return ['error' => 'Keep the comment under ' . SUS_COMMENT_MAX . ' characters.'];
-    $favorite = (string) ($input['favorite_feature'] ?? '');
-    if (!isset(SUS_FEATURES[$type === 'staff' ? 'staff' : 'user'][$favorite])) $favorite = '';
+    $allowed = SUS_FEATURES[$type === 'staff' ? 'staff' : 'user'];
+    $favorite = array_values(array_intersect(array_keys($allowed), array_map('strval', (array) ($input['favorite_feature'] ?? []))));
     return ['answers' => $answers, 'comment' => $comment, 'favorite' => $favorite];
 }
 
 /** Saves (or replaces) one person's answers. $type: 'user' or 'staff'; $role: their role now. */
-function sus_save(mysqli $conn, string $type, int $id, string $role, array $answers, string $comment, string $favorite = ''): float
+function sus_save(mysqli $conn, string $type, int $id, string $role, array $answers, string $comment, array $favorite = []): float
 {
     $score = sus_score($answers);
     $digits = implode('', array_map('intval', $answers));
     $commentValue = $comment === '' ? null : $comment;
-    $favoriteValue = $favorite === '' ? null : $favorite;
+    $favoriteValue = $favorite ? implode(',', $favorite) : null;
     $version = SUS_VERSION;
     $stmt = $conn->prepare('INSERT INTO usability_responses (respondent_type, respondent_id, role, answers, version, score, comment, favorite_feature) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
         ON DUPLICATE KEY UPDATE role = VALUES(role), answers = VALUES(answers), version = VALUES(version), score = VALUES(score), comment = VALUES(comment), favorite_feature = VALUES(favorite_feature), updated_at = NOW()');
@@ -138,7 +138,7 @@ function sus_load(mysqli $conn, string $type, int $id): ?array
     if (!$row) return null;
     $answers = [];
     foreach (str_split((string) $row['answers']) as $index => $digit) $answers[$index + 1] = sus_positive_answer($index + 1, (int) $digit, (int) $row['version']);
-    return ['answers' => $answers, 'comment' => (string) ($row['comment'] ?? ''), 'favorite' => (string) ($row['favorite_feature'] ?? ''), 'score' => (float) $row['score'], 'updated_at' => $row['updated_at']];
+    return ['answers' => $answers, 'comment' => (string) ($row['comment'] ?? ''), 'favorite' => array_values(array_filter(explode(',', (string) ($row['favorite_feature'] ?? '')))), 'score' => (float) $row['score'], 'updated_at' => $row['updated_at']];
 }
 
 /**
@@ -176,12 +176,14 @@ function sus_summary(mysqli $conn, string $from, string $to): array
         $values = array_map(static fn($row) => sus_positive_answer($number, (int) substr((string) $row['answers'], $number - 1, 1), (int) $row['version']), $rows);
         $items[] = ['number' => $number, 'text' => $text, 'positive' => true, 'mean' => $values ? array_sum($values) / count($values) : null];
     }
-    // Favourite features: how many picked each, most picked first (only those someone picked).
+    // Favourite features: how many people picked each (several per person), most picked first; and how many answered.
     $labels = sus_feature_labels();
     $favorites = [];
+    $favoritePeople = 0;
     foreach ($rows as $row) {
-        $key = (string) ($row['favorite_feature'] ?? '');
-        if (isset($labels[$key])) $favorites[$key] = ($favorites[$key] ?? 0) + 1;
+        $keys = array_unique(array_filter(explode(',', (string) ($row['favorite_feature'] ?? '')), static fn($key) => isset($labels[$key])));
+        if ($keys) $favoritePeople++;
+        foreach ($keys as $key) $favorites[$key] = ($favorites[$key] ?? 0) + 1;
     }
     arsort($favorites);
     $favoriteRows = [];
@@ -190,7 +192,7 @@ function sus_summary(mysqli $conn, string $from, string $to): array
     foreach ($scores as $score) $histogram[min(9, (int) floor($score / 10))]++;
     return ['histogram' => $histogram, 'responses' => $count, 'mean' => $mean, 'median' => analytics_percentile($scores, 50), 'sd' => $sd,
         'aboveAverage' => count(array_filter($scores, static fn($score) => $score >= 68)), 'bands' => $bands, 'groups' => $groupRows, 'items' => $items,
-        'favorites' => $favoriteRows, 'favoriteAnswers' => array_sum($favorites)];
+        'favorites' => $favoriteRows, 'favoriteAnswers' => $favoritePeople];
 }
 
 /** The survey form (both portals): ten statements with five choices each, an optional comment and Save. */
@@ -208,9 +210,9 @@ function sus_form(?array $saved, string $action, string $type = 'user'): string
         $html .= '</div></div></li>';
     }
     // Optional: the feature they like most, as tappable chips.
-    $html .= '</ol><fieldset class="sus-favorite"><legend>Which feature do you like most? <small>Optional</small></legend><div class="sus-favorite-options">';
+    $html .= '</ol><fieldset class="sus-favorite"><legend>Which features do you like most? <small>Optional · pick as many as you like</small></legend><div class="sus-favorite-options">';
     foreach (SUS_FEATURES[$type === 'staff' ? 'staff' : 'user'] as $key => $label) {
-        $html .= '<label><input type="radio" name="favorite_feature" value="' . e($key) . '"' . (($saved['favorite'] ?? '') === $key ? ' checked' : '') . '><span>' . e($label) . '</span></label>';
+        $html .= '<label><input type="checkbox" name="favorite_feature[]" value="' . e($key) . '"' . (in_array($key, $saved['favorite'] ?? [], true) ? ' checked' : '') . '><span>' . e($label) . '</span></label>';
     }
     $html .= '</div></fieldset>';
     return $html . '<label class="sus-comment">Anything else? <small>Optional</small><textarea name="comment" rows="3" maxlength="' . SUS_COMMENT_MAX . '" placeholder="What worked well, what was confusing, what you would change">'
