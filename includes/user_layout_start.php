@@ -85,7 +85,8 @@ $layoutWebApp = !is_user_app(); ?>
         </header>
         <main class="app-content">
 <?php $layoutAppChoice = app_choice_dialog((string) (user_profile($conn)['first_name'] ?? '')); echo $layoutAppChoice; // once, right after signing up ?>
-<?php if (($activeNav ?? '') !== 'campus-map') echo credits_prompt_dialog($conn, user_profile($conn) ?? []); // the app: thank-you and "name in the credits?", once ?>
+<?php if (($activeNav ?? '') !== 'campus-map') echo credits_prompt_dialog($conn, user_profile($conn) ?? []); // the app: thank-you and "name in the credits?", once ?> 
+<?php echo location_guide_dialog(); // the app: please allow location "all the time", once per phone (and from Profile) ?>
 <?php if ($layoutAppChoice === '' && ($activeNav ?? '') !== 'campus-map' && mobile_app_banner_due()): // web portal only; "Not now" hides it for 30 days on this browser ?>
             <?php echo app_banner('cp_app_banner_off', '../download.php', 'Get the Campus Presense app', 'For the full experience: alerts as phone notifications, and your ID and the campus map one tap away.', '<rect x="6" y="2.5" width="12" height="19" rx="2.5"/><path d="M10.5 18.5h3"/>'); ?>
 <?php endif; ?>

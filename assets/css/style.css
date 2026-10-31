@@ -9009,6 +9009,27 @@ body.is-app.is-web .sidebar, body.is-app.is-web .sidebar-backdrop { display: non
     :root .app-tabbar a.is-pressed .nav-icon { animation: none; }
 }
 
+/* Phone app: the "please allow location all the time" guide (location_guide_dialog()). */
+.location-guide { width: min(440px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); padding: 0; overflow: hidden; border: 1px solid var(--line); border-radius: 20px; background: var(--surface); color: var(--text); box-shadow: 0 24px 60px rgba(0, 0, 0, .35); }
+.location-guide::backdrop { background: rgba(10, 10, 14, .55); }
+.location-guide[open] { display: flex; flex-direction: column; }
+.location-guide-body { display: grid; gap: 12px; min-height: 0; padding: 20px 18px 16px; overflow-y: auto; overscroll-behavior: contain; } /* min-height: scrolls inside instead of growing past the screen */
+.location-guide-kicker { margin: 0; color: var(--accent); font-size: 11.5px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; }
+.location-guide h2 { margin: -6px 0 0; font-size: 19px; line-height: 1.25; }
+.location-guide-lead { margin: 0; color: var(--muted); font-size: 13.5px; line-height: 1.55; }
+.location-guide-lead b { color: var(--text); }
+.location-guide-shot { display: grid; gap: 8px; margin: 0; justify-items: center; }
+.location-guide-shot img { width: min(170px, 48%); border: 6px solid #111; border-radius: 22px; box-shadow: 0 10px 28px rgba(0, 0, 0, .3); }
+.location-guide-shot figcaption { color: var(--muted); font-size: 12px; line-height: 1.5; text-align: center; }
+.location-guide-shot figcaption b { color: var(--text); }
+.location-guide-points { display: grid; gap: 10px; margin: 0; padding: 12px; list-style: none; border-radius: 14px; background: var(--surface-soft); }
+.location-guide-points li { display: flex; align-items: flex-start; gap: 10px; font-size: 13px; line-height: 1.5; color: var(--muted); }
+.location-guide-points strong { color: var(--text); }
+.location-guide-icon { display: grid; width: 28px; height: 28px; flex: none; place-items: center; border-radius: 9px; background: var(--ok-soft, color-mix(in srgb, var(--ok) 14%, transparent)); color: var(--ok); }
+.location-guide-icon svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.location-guide-actions { display: grid; grid-template-columns: 1fr 1.4fr; gap: 8px; margin-top: 2px; }
+.location-guide-actions button { min-height: 44px; }
+
 /* Notifications in the app: the filters wrap into compact chips, so all of them show without scrolling sideways. */
 :root body.is-app .notice-filters { flex-wrap: wrap; gap: 6px; margin: 0 0 10px; padding: 0; overflow: visible; border-bottom: 0; }
 :root body.is-app .notice-filters a { min-height: 30px; padding: 4px 11px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--muted); font-size: 12.5px; box-shadow: none; }

@@ -281,3 +281,38 @@ function user_ui_theme(?string $saved): string
 {
     return in_array($saved, ['light', 'dark'], true) ? $saved : (is_user_app() ? 'dark' : 'light');
 }
+
+/**
+ * The phone app's location guide: please set location to "Allow all the time" for the pilot, with the Android
+ * screen to look for and why it is safe. Shown once per phone (remembered on the device) and again from Profile >
+ * Count me on campus ("How to allow location"). Phone app only.
+ */
+function location_guide_dialog(string $base = '../'): string
+{
+    if (!is_user_app()) return '';
+    $image = 'assets/img/install/location-allow-all.jpg';
+    $src = e($base . $image) . '?v=' . (int) @filemtime(__DIR__ . '/../' . $image);
+    $point = static fn(string $icon, string $title, string $text): string => '<li><span class="location-guide-icon" aria-hidden="true"><svg viewBox="0 0 24 24">' . $icon . '</svg></span><span><strong>' . $title . '</strong>' . $text . '</span></li>';
+    return '<dialog class="location-guide" id="location-guide" aria-labelledby="location-guide-title">'
+        . '<div class="location-guide-body">'
+        . '<p class="location-guide-kicker">One small favour for the pilot</p>'
+        . '<h2 id="location-guide-title">Please allow location "all the time"</h2>'
+        . '<p class="location-guide-lead">To record your time on campus accurately, please set Campus Presense\'s location permission to <b>Allow all the time</b>, and keep the app on your phone for about a week while we test it. Thank you!</p>'
+        . '<figure class="location-guide-shot"><img src="' . $src . '" alt="Android\'s Location permission screen for Campus Presense, with Allow all the time selected" loading="lazy">'
+        . '<figcaption>Phone <b>Settings</b> › <b>Apps</b> › <b>Campus Presense</b> › <b>Permissions</b> › <b>Location</b> › <b>Allow all the time</b></figcaption></figure>'
+        . '<ul class="location-guide-points">'
+        . $point('<path d="M12 22s8-4 8-11V5l-8-3-8 3v6c0 7 8 11 8 11Z"/><path d="m9 12 2 2 4-4"/>', 'Your location stays private.', ' Your exact location never leaves your phone. We only learn whether you\'re inside or outside the campus.')
+        . $point('<path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11Z"/><circle cx="12" cy="10" r="2.4"/>', 'It only counts you on campus.', ' The check works around the campus fence only, so nothing is tracked when you\'re elsewhere.')
+        . $point('<circle cx="12" cy="12" r="9"/><path d="M9 12h6"/>', 'You\'re in control.', ' Turn it off anytime in Profile › Count me on campus.')
+        . '</ul>'
+        . '<div class="location-guide-actions"><button type="button" class="btn-outline" data-location-guide-close>Maybe later</button><button type="button" data-location-guide-close autofocus>Got it</button></div>'
+        . '</div></dialog>'
+        . '<script>(() => { const guide = document.getElementById(\'location-guide\'); if (!guide) return;'
+        . ' const seen = () => { try { localStorage.setItem(\'cp-location-guide\', \'1\'); } catch (_) {} };'
+        . ' guide.querySelectorAll(\'[data-location-guide-close]\').forEach((button) => button.addEventListener(\'click\', () => { seen(); guide.close(); }));'
+        . ' guide.addEventListener(\'click\', (event) => { if (event.target === guide) { seen(); guide.close(); } });'
+        . ' guide.addEventListener(\'cancel\', seen);'
+        . ' document.addEventListener(\'click\', (event) => { if (event.target.closest(\'[data-location-guide]\')) { event.preventDefault(); guide.showModal(); } });'
+        . ' let shown = false; try { shown = localStorage.getItem(\'cp-location-guide\') === \'1\'; } catch (_) { shown = true; }'
+        . ' if (!shown) setTimeout(() => { if (!document.querySelector(\'dialog[open]\')) guide.showModal(); }, 900); })();</script>';
+}
