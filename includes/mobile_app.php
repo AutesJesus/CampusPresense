@@ -305,14 +305,20 @@ function location_guide_dialog(string $base = '../'): string
         . $point('<path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11Z"/><circle cx="12" cy="10" r="2.4"/>', 'It only counts you on campus.', ' The check is only about the campus fence. When you\'re away, it simply notes that you\'re off campus, nothing more.')
         . $point('<circle cx="12" cy="12" r="9"/><path d="M9 12h6"/>', 'You\'re in control.', ' Turn it off anytime in Profile › Count me on campus.')
         . '</ul>'
-        . '<div class="location-guide-actions"><button type="button" class="btn-outline" data-location-guide-close>Maybe later</button><button type="button" data-location-guide-close autofocus>Got it</button></div>'
+        . '<div class="location-guide-actions"><button type="button" class="btn-outline" data-location-guide-close>Maybe later</button><button type="button" data-location-guide-ok autofocus>Got it</button></div>'
         . '</div></dialog>'
+        // window.campusLocationGuide(then): opens the guide; "Continue" runs then() (e.g. turning Count me on campus
+        // on, which is when Android asks for location), "Maybe later" does not. Also opens once on its own per phone.
         . '<script>(() => { const guide = document.getElementById(\'location-guide\'); if (!guide) return;'
+        . ' const ok = guide.querySelector(\'[data-location-guide-ok]\'); let after = null;'
         . ' const seen = () => { try { localStorage.setItem(\'cp-location-guide\', \'1\'); } catch (_) {} };'
-        . ' guide.querySelectorAll(\'[data-location-guide-close]\').forEach((button) => button.addEventListener(\'click\', () => { seen(); guide.close(); }));'
-        . ' guide.addEventListener(\'click\', (event) => { if (event.target === guide) { seen(); guide.close(); } });'
-        . ' guide.addEventListener(\'cancel\', seen);'
-        . ' document.addEventListener(\'click\', (event) => { if (event.target.closest(\'[data-location-guide]\')) { event.preventDefault(); guide.showModal(); } });'
+        . ' const close = (go) => { seen(); guide.close(); const next = after; after = null; if (go && next) next(); };'
+        . ' window.campusLocationGuide = (then) => { after = then || null; ok.textContent = then ? \'Continue\' : \'Got it\'; guide.showModal(); };'
+        . ' ok.addEventListener(\'click\', () => close(true));'
+        . ' guide.querySelector(\'[data-location-guide-close]\').addEventListener(\'click\', () => close(false));'
+        . ' guide.addEventListener(\'click\', (event) => { if (event.target === guide) close(false); });'
+        . ' guide.addEventListener(\'cancel\', () => { seen(); after = null; });'
+        . ' document.addEventListener(\'click\', (event) => { if (event.target.closest(\'[data-location-guide]\')) { event.preventDefault(); window.campusLocationGuide(); } });'
         . ' let shown = false; try { shown = localStorage.getItem(\'cp-location-guide\') === \'1\'; } catch (_) { shown = true; }'
-        . ' if (!shown) setTimeout(() => { if (!document.querySelector(\'dialog[open]\')) guide.showModal(); }, 900); })();</script>';
+        . ' if (!shown) setTimeout(() => { if (!document.querySelector(\'dialog[open]\')) window.campusLocationGuide(); }, 900); })();</script>';
 }
