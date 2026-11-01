@@ -336,7 +336,7 @@ $oldRfid = in_array($old['rfid_supported'] ?? '', ['0', '1'], true) ? $old['rfid
         </div>
         <div class="auth-field" id="register-rfid-field" <?php echo $oldRfid === '1' ? '' : 'hidden'; ?>>
             <label for="rfid_number">RFID card number</label>
-            <div class="auth-input"><?php echo auth_icon('card'); ?><input id="rfid_number" name="rfid_number" type="text" maxlength="64" autocomplete="off" spellcheck="false" class="settings-mono" value="<?php echo e($old['rfid_number'] ?? ''); ?>" placeholder="Printed on your card"></div>
+            <div class="auth-input"><?php echo auth_icon('card'); ?><input id="rfid_number" name="rfid_number" type="text" maxlength="64" autocomplete="off" spellcheck="false" class="settings-mono" value="<?php echo e($old['rfid_number'] ?? ''); ?>" placeholder="Your RFID number"></div>
         </div>
     </fieldset>
 

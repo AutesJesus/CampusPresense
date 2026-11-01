@@ -498,7 +498,7 @@ $icon = static fn(string $name): string => '<svg viewBox="0 0 24 24" aria-hidden
                 <div class="settings-fields">
                     <div class="settings-field-wide" id="rfid-number-field" <?php echo $rfidSupported ? '' : 'hidden'; ?>>
                         <label for="rfid_number">RFID card number</label>
-                        <input id="rfid_number" name="rfid_number" type="text" maxlength="64" autocomplete="off" spellcheck="false" class="settings-mono" value="<?php echo e($profile['rfid_number'] ?? ''); ?>" placeholder="Printed on your card">
+                        <input id="rfid_number" name="rfid_number" type="text" maxlength="64" autocomplete="off" spellcheck="false" class="settings-mono" value="<?php echo e($profile['rfid_number'] ?? ''); ?>" placeholder="Your RFID number">
                     </div>
                     <p class="settings-note settings-field-wide" id="rfid-status" <?php echo $rfidSupported ? 'hidden' : ''; ?>>Your ID isn't linked to the gate scanners. You can add a card number here later.</p>
                 </div>
