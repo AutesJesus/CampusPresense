@@ -9164,7 +9164,25 @@ label.auth-photo-preview:hover { box-shadow: 0 0 0 2px color-mix(in srgb, var(--
 :root body.is-app .campus-safety-panel .safety-row-copy small { font-size: 11.5px; }
 
 /* Scan History: assign an unknown card to a person (Assign button and popup). */
-.user-identity .scan-assign { margin-left: 10px; min-height: 28px; padding: 0 10px; font-size: 12px; }
+.user-identity .scan-assign, button.scan-assign { display: inline-flex; align-items: center; gap: 5px; min-height: 26px; height: 26px; margin-left: 10px; padding: 0 9px 0 7px;
+    border: 1px solid color-mix(in srgb, var(--accent) 35%, var(--line)); border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-size: 11.5px; font-weight: 700; box-shadow: none; }
+button.scan-assign:hover { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 22%, transparent); color: var(--accent); }
+button.scan-assign svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+/* Scan History row actions on unknown / flagged cards: icon buttons with a label on hover. */
+.scan-row-actions { display: inline-flex; align-items: center; gap: 4px; margin-left: 10px; }
+.scan-row-actions form { display: contents; }
+button.scan-icon-btn { position: relative; display: grid; width: 28px; min-width: 28px; height: 28px; min-height: 28px; padding: 0; place-items: center; border: 1px solid var(--line); border-radius: 8px; background: transparent; color: var(--muted); box-shadow: none; cursor: pointer; }
+button.scan-icon-btn:hover, button.scan-icon-btn:focus-visible { border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); background: var(--accent-soft); color: var(--accent); }
+button.scan-icon-btn.is-flag:hover, button.scan-icon-btn.is-flag:focus-visible { border-color: color-mix(in srgb, var(--danger) 45%, var(--line)); background: color-mix(in srgb, var(--danger) 14%, transparent); color: var(--danger); }
+button.scan-icon-btn svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+button.scan-icon-btn::after { content: attr(data-tip); position: absolute; bottom: calc(100% + 6px); left: 50%; z-index: 20; padding: 4px 8px; border-radius: 6px; background: #1f1d22; color: #fff; font-size: 11.5px; font-weight: 600; white-space: nowrap; opacity: 0; pointer-events: none; transform: translate(-50%, 3px); transition: opacity .12s ease, transform .12s ease; }
+button.scan-icon-btn:hover::after, button.scan-icon-btn:focus-visible::after { opacity: 1; transform: translate(-50%, 0); }
+.assign-card-number { margin-left: 6px; padding: 2px 8px; border-radius: 7px; background: var(--surface-soft); color: var(--muted); font: 600 13px/1.4 ui-monospace, SFMono-Regular, Consolas, monospace; vertical-align: middle; }
+.assign-card-dialog .report-sheet-title h2 { display: flex; flex-wrap: wrap; align-items: center; }
+.assign-card-dialog .report-sheet-title p { margin-top: 2px; }
+.assign-card-dialog .report-sheet-body { padding-bottom: 14px; }
+button.assign-person { justify-content: flex-start; min-height: 52px; font-weight: 400; box-shadow: none; }
+button.assign-person:hover { background: var(--surface-soft); color: var(--text); }
 .assign-card-dialog { width: min(480px, calc(100vw - 24px)); }
 .assign-search { display: flex; width: 100%; }
 .assign-results { display: grid; gap: 4px; max-height: 300px; margin: 10px 0 0; padding: 0; overflow-y: auto; list-style: none; }
