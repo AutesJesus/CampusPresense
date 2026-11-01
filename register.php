@@ -329,10 +329,10 @@ $oldRfid = in_array($old['rfid_supported'] ?? '', ['0', '1'], true) ? $old['rfid
 
     <fieldset class="auth-step">
         <legend><span>4</span>Campus ID <em>optional</em></legend>
-        <p class="auth-hint">Link the RFID card you tap at the campus gates.</p>
+        <p class="auth-hint">The newest EVSU IDs have a built-in RFID chip that you tap at the campus gates.</p>
         <div class="settings-options">
-            <label class="settings-option"><input type="radio" name="rfid_supported" value="1" required <?php echo $oldRfid === '1' ? 'checked' : ''; ?>><span><strong>Add my card now</strong><small>My ID has RFID</small></span></label>
-            <label class="settings-option"><input type="radio" name="rfid_supported" value="0" <?php echo $oldRfid === '0' ? 'checked' : ''; ?>><span><strong>Later</strong><small>No RFID, or I'll add it in my profile</small></span></label>
+            <label class="settings-option"><input type="radio" name="rfid_supported" value="1" required <?php echo $oldRfid === '1' ? 'checked' : ''; ?>><span><strong>Add my card now</strong><small>I'm using the newest EVSU ID with built-in RFID</small></span></label>
+            <label class="settings-option"><input type="radio" name="rfid_supported" value="0" <?php echo $oldRfid === '0' ? 'checked' : ''; ?>><span><strong>Later</strong><small>My ID doesn't support RFID yet, or I'll add it in my profile</small></span></label>
         </div>
         <div class="auth-field" id="register-rfid-field" <?php echo $oldRfid === '1' ? '' : 'hidden'; ?>>
             <label for="rfid_number">RFID card number</label>
