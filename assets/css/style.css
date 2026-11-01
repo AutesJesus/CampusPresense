@@ -1543,7 +1543,7 @@ body[data-theme="dark"] .profile-heading-badge-alert { border-color:#784248; bac
 .image-crop-frame { position:relative; width:min(78vw,360px); aspect-ratio:1; justify-self:center; overflow:hidden; border:1px solid var(--line); border-radius:12px; background:#111923; cursor:grab; touch-action:none; }
 .image-crop-frame:active { cursor:grabbing; }
 /* Profile photos show as circles: a round guide, with the rest of the frame dimmed (not for cover photos). */
-.image-crop-frame:not(.is-cover-crop)::after { content: ""; position: absolute; inset: 0; z-index: 1; pointer-events: none; border-radius: inherit; background: radial-gradient(circle at center, transparent 0 47%, rgba(255, 255, 255, .75) 47.4% 47.9%, rgba(10, 10, 14, .5) 48.3%); }
+.image-crop-frame:not(.is-cover-crop)::after { content: ""; position: absolute; inset: 0; z-index: 1; pointer-events: none; border-radius: inherit; background: radial-gradient(circle at center, transparent 0 69%, rgba(255, 255, 255, .8) 69.4% 70%, rgba(10, 10, 14, .5) 70.4%); }
 .image-crop-frame.is-cover-crop { width:min(100%,560px); aspect-ratio:3.2; }
 .image-crop-frame img { position:absolute; max-width:none; user-select:none; -webkit-user-drag:none; }
 .image-crop-zoom { display:grid; gap:8px; color:var(--muted); font-size:12px; font-weight:700; }
@@ -9126,7 +9126,10 @@ label.auth-photo-preview:hover { box-shadow: 0 0 0 2px color-mix(in srgb, var(--
 .photo-guide .photo-guide-note { font-size: 11.5px; }
 .photo-guide-actions { gap: 8px; }
 .photo-guide-actions button { min-height: 42px; }
-.image-crop-dialog { box-sizing: border-box; max-width: calc(100vw - 24px); }
+.image-crop-dialog { box-sizing: border-box; max-width: calc(100vw - 24px); max-height: calc(100dvh - 24px); overflow-y: auto; }
+/* The frame shrinks on short screens so Zoom and "Use this crop" always show without scrolling. */
+.image-crop-frame:not(.is-cover-crop) { width: min(78vw, 360px, calc(100dvh - 290px)); min-width: 200px; }
+.image-crop-content { gap: 12px; padding: 18px; }
 
 /* Sign-up photo picker on phones: smaller circle, tips on one row, less text. */
 @media (max-width: 520px) {
