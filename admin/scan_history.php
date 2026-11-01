@@ -3,6 +3,63 @@ require_once __DIR__ . '/../includes/init.php';
 require_admin();
 require_permission('scans.view');
 
+// ---------- assign an unknown card to a student or employee (staff who may manage users) ----------
+// Search people (JSON) for the Assign popup.
+if (isset($_GET['assign_search'])) {
+    require_permission('users.manage', true);
+    header('Content-Type: application/json');
+    $q = trim((string) ($_GET['q'] ?? ''));
+    if (mb_strlen($q) < 2) { echo json_encode(['users' => []]); exit; }
+    $like = '%' . addcslashes($q, '%_\\') . '%';
+    $stmt = $conn->prepare("SELECT id, username, id_number, first_name, last_name, account_role, department_course, profile_picture, COALESCE(rfid_number, '') <> '' AS has_card
+        FROM users WHERE deleted_at IS NULL AND (CONCAT(first_name, ' ', last_name) LIKE ? OR username LIKE ? OR id_number LIKE ? OR email LIKE ?)
+        ORDER BY first_name, last_name LIMIT 8");
+    $stmt->bind_param('ssss', $like, $like, $like, $like);
+    $stmt->execute();
+    $users = array_map(static fn($row) => [
+        'id' => (int) $row['id'], 'name' => trim($row['first_name'] . ' ' . $row['last_name']) ?: $row['username'], 'username' => $row['username'],
+        'idNumber' => (string) ($row['id_number'] ?? ''), 'role' => $row['account_role'] === 'student' ? 'Student' : 'Employee', 'department' => (string) $row['department_course'],
+        'photo' => $row['profile_picture'] ? '../' . $row['profile_picture'] : null, 'initials' => user_initials($row), 'hasCard' => (bool) $row['has_card'],
+    ], $stmt->get_result()->fetch_all(MYSQLI_ASSOC));
+    $stmt->close();
+    echo json_encode(['users' => $users], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT);
+    exit;
+}
+// Link the card from an unknown scan to the chosen person (replacing their old card, if any). Past taps stay as they were.
+if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && ($_POST['action'] ?? '') === 'assign_card') {
+    require_permission('users.manage', true);
+    $back = 'scan_history.php' . (preg_match('/^[A-Za-z0-9_=&%.-]*$/', (string) ($_POST['return_query'] ?? '')) && ($_POST['return_query'] ?? '') !== '' ? '?' . $_POST['return_query'] : '');
+    $scanId = (int) ($_POST['scan_id'] ?? 0);
+    $userId = (int) ($_POST['user_id'] ?? 0);
+    $stmt = $conn->prepare("SELECT rfid_number FROM rfid_scans WHERE id = ? AND result = 'unrecognized' LIMIT 1");
+    $stmt->bind_param('i', $scanId);
+    $stmt->execute();
+    $card = trim((string) ($stmt->get_result()->fetch_assoc()['rfid_number'] ?? ''));
+    $stmt->close();
+    $stmt = $conn->prepare('SELECT id, username, first_name, last_name, rfid_number FROM users WHERE id = ? AND deleted_at IS NULL LIMIT 1');
+    $stmt->bind_param('i', $userId);
+    $stmt->execute();
+    $person = $stmt->get_result()->fetch_assoc();
+    $stmt->close();
+    if ($card === '' || !$person) { flash('error', 'That scan or person could not be found. Reload the page and try again.'); redirect($back); }
+    $stmt = $conn->prepare("SELECT (SELECT id FROM users WHERE rfid_number = ? AND id <> ? LIMIT 1) AS taken,
+        (SELECT card_disabled FROM security_reports WHERE rfid_number = ? AND report_type = 'lost_id' ORDER BY created_at DESC, id DESC LIMIT 1) AS blocked");
+    $stmt->bind_param('sis', $card, $userId, $card);
+    $stmt->execute();
+    $check = $stmt->get_result()->fetch_assoc();
+    $stmt->close();
+    if ($check['taken']) { flash('error', 'That card is already linked to another account.'); redirect($back); }
+    if (!empty($check['blocked'])) { flash('error', 'That card was reported missing, so it is blocked. It must be recovered from the owner\'s Profile first.'); redirect($back); }
+    $stmt = $conn->prepare('UPDATE users SET rfid_number = ?, rfid_supported = 1 WHERE id = ?');
+    $stmt->bind_param('si', $card, $userId);
+    $stmt->execute();
+    $stmt->close();
+    $name = trim($person['first_name'] . ' ' . $person['last_name']) ?: $person['username'];
+    admin_audit_log($conn, 'rfid_card_assigned', 'user', $userId, ['from_scan' => $scanId, 'card' => rfid_mask_text($card), 'replaced' => trim((string) $person['rfid_number']) !== '' ? rfid_mask_text((string) $person['rfid_number']) : 'none']);
+    flash('ok', "Card linked to {$name}. Their next tap with it is recognized.");
+    redirect($back);
+}
+
 const SCAN_HISTORY_PER_PAGE = 50;
 const SCAN_HISTORY_DEFAULTS = ['type' => 'all', 'q' => '', 'from' => '', 'to' => '', 'reader' => '', 'page' => 1];
 
@@ -115,6 +172,9 @@ if (!in_array($historyScanDirection, ['entry', 'exit'], true)) $historyScanDirec
 $historySelectedMode = $historyScanMode === 'auto' ? 'auto' : $historyScanDirection;
 $scanStatus = flash('scan_status');
 $scanMessage = flash('scan_result');
+$assignOk = flash('ok');
+$assignError = flash('error');
+$canAssignCards = admin_can('users.manage');
 unset($_SESSION['scan_preview']);
 
 $activeNav = 'scan-history';
@@ -162,6 +222,8 @@ $latestHidden = ($_COOKIE['scan_latest_hidden'] ?? '') === '1';
     <input id="history-rfid-capture" name="rfid_number" type="text" maxlength="64" autocomplete="off" tabindex="-1" required>
 </form>
 <?php if ($scanMessage): ?><div class="alert <?php echo $scanStatus === 'ok' ? 'alert-ok' : 'alert-error'; ?>" role="status"><?php echo e($scanMessage); ?></div><?php endif; ?>
+<?php if ($assignOk): ?><div class="alert alert-ok" role="status"><?php echo e($assignOk); ?></div><?php endif; ?>
+<?php if ($assignError): ?><div class="alert alert-error" role="alert"><?php echo e($assignError); ?></div><?php endif; ?>
 
 <div class="latest-gate-panel<?php echo $latestHidden ? ' is-collapsed' : ''; ?>" id="latest-gate-panel" data-latest-panel<?php echo $latestHidden ? ' inert' : ''; ?>><div class="latest-gate-panel-inner">
 <div class="latest-gate-grid">
@@ -259,7 +321,8 @@ $latestHidden = ($_COOKIE['scan_latest_hidden'] ?? '') === '1';
                         <?php if ($name !== ''): ?>
                             <div class="user-identity user-identity-sm"><?php echo user_avatar($row); ?><div><?php if ($row['person_id']): ?><a class="user-name-link" href="users.php?id=<?php echo (int) $row['person_id']; ?>"><?php echo e($name); ?></a><?php else: ?><strong><?php echo e($name); ?></strong><?php endif; ?><small><?php echo e($isFlagged ? 'Card owner · reported missing' : ($row['department_course'] ?: '@' . $row['username'])); ?></small></div></div>
                         <?php else: ?>
-                            <div class="user-identity user-identity-sm"><span class="user-avatar user-avatar-unknown" aria-hidden="true">?</span><div><strong>Unknown card</strong><small>Not linked to any account</small></div></div>
+                            <div class="user-identity user-identity-sm"><span class="user-avatar user-avatar-unknown" aria-hidden="true">?</span><div><strong>Unknown card</strong><small>Not linked to any account</small></div>
+                                <?php if ($row['result'] === 'unrecognized' && $canAssignCards): ?><button type="button" class="btn-outline btn-sm scan-assign" data-assign-scan="<?php echo (int) $row['id']; ?>" data-assign-card="<?php echo e(rfid_mask_text((string) $row['rfid_number'])); ?>">Assign</button><?php endif; ?></div>
                         <?php endif; ?>
                     </td>
                     <td>
@@ -283,6 +346,75 @@ $latestHidden = ($_COOKIE['scan_latest_hidden'] ?? '') === '1';
     <?php endif; ?>
     <?php endif; ?>
 </section>
+<?php if ($canAssignCards): ?>
+<dialog class="report-sheet assign-card-dialog" id="assign-card-dialog" aria-labelledby="assign-card-title">
+    <form method="post" action="scan_history.php" data-native data-assign-form>
+        <input type="hidden" name="action" value="assign_card">
+        <input type="hidden" name="scan_id" value="" data-assign-scan-id>
+        <input type="hidden" name="user_id" value="" data-assign-user-id>
+        <input type="hidden" name="return_query" value="<?php echo e((string) parse_url(scan_history_url($params), PHP_URL_QUERY)); ?>">
+        <header class="report-sheet-head">
+            <span class="occ-dialog-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="12" rx="2"/><path d="M7 12h4M15 10v4"/></svg></span>
+            <div class="report-sheet-title"><h2 id="assign-card-title">Assign this card</h2><p>Card <b data-assign-card-label></b> will be linked to the person you choose. Their next tap with it is recognized.</p></div>
+            <button type="button" class="user-manage-close" data-assign-close aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+        </header>
+        <div class="report-sheet-body">
+            <label class="user-filter-search assign-search"><span class="visually-hidden">Find a person</span><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 5 5"/></svg><input type="search" placeholder="Name, student number or username" autocomplete="off" data-assign-q></label>
+            <ul class="assign-results" data-assign-results></ul>
+            <p class="assign-warning" data-assign-warning hidden>This person already has a card linked. Assigning replaces it with this one.</p>
+        </div>
+        <footer class="report-sheet-foot"><span></span><div class="report-sheet-actions"><button type="button" class="btn-outline" data-assign-close>Cancel</button><button type="submit" data-assign-submit disabled>Assign card</button></div></footer>
+    </form>
+</dialog>
+<script>
+    (() => {
+        // Assign an unknown card: search a person, choose them, confirm.
+        const dialog = document.getElementById('assign-card-dialog');
+        const q = dialog.querySelector('[data-assign-q]'), list = dialog.querySelector('[data-assign-results]'), submit = dialog.querySelector('[data-assign-submit]');
+        const userId = dialog.querySelector('[data-assign-user-id]'), warning = dialog.querySelector('[data-assign-warning]');
+        const esc = (text) => String(text ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+        let timer = 0, request = 0;
+        const reset = () => { userId.value = ''; submit.disabled = true; warning.hidden = true; list.innerHTML = '<li class="assign-hint">Type at least 2 letters to search.</li>'; };
+        document.addEventListener('click', (event) => {
+            const button = event.target.closest('[data-assign-scan]');
+            if (!button) return;
+            dialog.querySelector('[data-assign-scan-id]').value = button.dataset.assignScan;
+            dialog.querySelector('[data-assign-card-label]').textContent = button.dataset.assignCard;
+            q.value = '';
+            reset();
+            dialog.showModal();
+            q.focus();
+        });
+        dialog.querySelectorAll('[data-assign-close]').forEach((button) => button.addEventListener('click', () => dialog.close()));
+        q.addEventListener('input', () => {
+            clearTimeout(timer);
+            const text = q.value.trim();
+            userId.value = ''; submit.disabled = true; warning.hidden = true;
+            if (text.length < 2) { reset(); return; }
+            timer = setTimeout(async () => {
+                const mine = ++request;
+                try {
+                    const response = await fetch(`scan_history.php?assign_search=1&q=${encodeURIComponent(text)}`, { credentials: 'same-origin', headers: { Accept: 'application/json' } });
+                    const data = await response.json();
+                    if (mine !== request) return;
+                    list.innerHTML = data.users.length ? data.users.map((u) => `<li><button type="button" class="assign-person" data-id="${u.id}" data-has-card="${u.hasCard ? 1 : 0}">
+                        <span class="user-avatar">${u.photo ? `<img src="${esc(u.photo)}" alt="">` : esc(u.initials)}</span>
+                        <span class="assign-person-copy"><strong>${esc(u.name)}</strong><small>${esc([u.idNumber, u.role, u.department].filter(Boolean).join(' · '))}${u.hasCard ? ' · has a card' : ''}</small></span></button></li>`).join('')
+                        : '<li class="assign-hint">Nobody matches. Try another name or number.</li>';
+                } catch (_) { list.innerHTML = '<li class="assign-hint">Could not search right now. Try again.</li>'; }
+            }, 220);
+        });
+        list.addEventListener('click', (event) => {
+            const person = event.target.closest('.assign-person');
+            if (!person) return;
+            list.querySelectorAll('.assign-person').forEach((other) => other.classList.toggle('is-chosen', other === person));
+            userId.value = person.dataset.id;
+            warning.hidden = person.dataset.hasCard !== '1';
+            submit.disabled = false;
+        });
+    })();
+</script>
+<?php endif; ?>
 <script>
     (() => {
         // Fold the latest entry/exit cards away (or back) with a slide; the button stays so they can come back.

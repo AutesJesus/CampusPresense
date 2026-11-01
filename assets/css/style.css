@@ -9163,6 +9163,22 @@ label.auth-photo-preview:hover { box-shadow: 0 0 0 2px color-mix(in srgb, var(--
 :root body.is-app .campus-safety-panel .safety-row-copy strong { font-size: 13.5px; }
 :root body.is-app .campus-safety-panel .safety-row-copy small { font-size: 11.5px; }
 
+/* Scan History: assign an unknown card to a person (Assign button and popup). */
+.user-identity .scan-assign { margin-left: 10px; min-height: 28px; padding: 0 10px; font-size: 12px; }
+.assign-card-dialog { width: min(480px, calc(100vw - 24px)); }
+.assign-search { display: flex; width: 100%; }
+.assign-results { display: grid; gap: 4px; max-height: 300px; margin: 10px 0 0; padding: 0; overflow-y: auto; list-style: none; }
+.assign-hint { padding: 12px; color: var(--muted); font-size: 13px; text-align: center; }
+.assign-person { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 0; padding: 8px 10px; border: 1px solid transparent; border-radius: 10px; background: transparent; color: var(--text); text-align: left; cursor: pointer; }
+.assign-person:hover { background: var(--surface-soft); }
+.assign-person.is-chosen { border-color: var(--accent); background: var(--accent-soft); }
+.assign-person .user-avatar { width: 34px; height: 34px; flex: none; overflow: hidden; }
+.assign-person .user-avatar img { width: 100%; height: 100%; object-fit: cover; }
+.assign-person-copy { display: grid; min-width: 0; }
+.assign-person-copy strong { font-size: 13.5px; }
+.assign-person-copy small { overflow: hidden; color: var(--muted); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+.assign-warning { margin: 10px 0 0; padding: 8px 10px; border-radius: 9px; background: color-mix(in srgb, var(--warn) 13%, transparent); color: var(--warn); font-size: 12.5px; }
+
 /* Survey: "Which feature do you like most?" as tappable chips; Analytics shows the picks as bars. */
 .sus-favorite { display: grid; gap: 10px; margin: 18px 0 4px; padding: 0; border: 0; }
 .sus-favorite legend { margin-bottom: 10px; padding: 0; font-size: 14px; font-weight: 700; }

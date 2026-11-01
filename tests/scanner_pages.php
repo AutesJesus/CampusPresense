@@ -7,7 +7,7 @@ if (PHP_SAPI !== 'cli') {
     exit;
 }
 
-$scenarios = ['history_latest_cards', 'history_lists_scans','history_type_filter', 'history_legacy_direction', 'history_reader_filter', 'history_date_filter', 'history_pagination', 'scanner_renders', 'scanner_records_entry', 'scanner_unknown_card'];
+$scenarios = ['assign_unknown_card', 'assign_card_taken', 'history_latest_cards', 'history_lists_scans','history_type_filter', 'history_legacy_direction', 'history_reader_filter', 'history_date_filter', 'history_pagination', 'scanner_renders', 'scanner_records_entry', 'scanner_unknown_card'];
 $scenario = $argv[1] ?? null;
 
 if ($scenario === null) {
@@ -97,6 +97,28 @@ $_GET = ['q' => $testPrefix];
 $_POST = [];
 
 switch ($scenario) {
+    case 'assign_unknown_card':
+        // An admin links the unknown card to the owner (who has no card); the next tap would be recognized.
+        $unknownScan = (int) $conn->query("SELECT id FROM rfid_scans WHERE rfid_number = '{$unknownCard}' LIMIT 1")->fetch_assoc()['id'];
+        $_SERVER['REQUEST_METHOD'] = 'POST';
+        $_POST = ['action' => 'assign_card', 'scan_id' => $unknownScan, 'user_id' => $users['owner'], '_csrf' => csrf_token()];
+        $testCheck = static function () use ($conn, $users, $unknownCard): array {
+            $linked = $conn->query("SELECT rfid_number FROM users WHERE id = {$users['owner']}")->fetch_assoc()['rfid_number'];
+            $logged = (int) $conn->query("SELECT COUNT(*) AS n FROM admin_audit_logs WHERE action = 'rfid_card_assigned' AND entity_id = {$users['owner']}")->fetch_assoc()['n'];
+            return [$linked === $unknownCard && $logged === 1 && str_contains($_SESSION['flash']['ok'] ?? '', 'Card linked'), 'an unknown card from Scan History can be assigned to a person (audit-logged)'];
+        };
+        break;
+    case 'assign_card_taken':
+        // A card already used by someone else, or a blocked (missing) card, is refused.
+        $flaggedScan = (int) $conn->query("SELECT id FROM rfid_scans WHERE rfid_number = '{$unknownCard}' LIMIT 1")->fetch_assoc()['id'];
+        $conn->query("UPDATE users SET rfid_number = '{$unknownCard}' WHERE id = {$users['holder']}");
+        $_SERVER['REQUEST_METHOD'] = 'POST';
+        $_POST = ['action' => 'assign_card', 'scan_id' => $flaggedScan, 'user_id' => $users['owner'], '_csrf' => csrf_token()];
+        $testCheck = static function () use ($conn, $users): array {
+            $owner = $conn->query("SELECT rfid_number FROM users WHERE id = {$users['owner']}")->fetch_assoc()['rfid_number'];
+            return [$owner === null && str_contains($_SESSION['flash']['error'] ?? '', 'already linked'), 'a card already linked to someone else is not assigned again'];
+        };
+        break;
     case 'history_latest_cards':
         $freshReader = $testPrefix . ' Fresh Gate';
         $fresh = $conn->prepare("INSERT INTO rfid_scans (user_id, rfid_number, result, direction, reader_location, scanned_at) VALUES (?, ?, 'recognized', 'entry', ?, NOW())");
