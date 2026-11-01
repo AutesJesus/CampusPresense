@@ -7,7 +7,7 @@ if (PHP_SAPI !== 'cli') {
     exit;
 }
 
-$scenarios = ['assign_unknown_card', 'assign_card_taken', 'history_latest_cards', 'history_lists_scans','history_type_filter', 'history_legacy_direction', 'history_reader_filter', 'history_date_filter', 'history_pagination', 'scanner_renders', 'scanner_records_entry', 'scanner_unknown_card'];
+$scenarios = ['flag_and_unflag_card', 'assign_unknown_card', 'assign_card_taken', 'history_latest_cards', 'history_lists_scans','history_type_filter', 'history_legacy_direction', 'history_reader_filter', 'history_date_filter', 'history_pagination', 'scanner_renders', 'scanner_records_entry', 'scanner_unknown_card'];
 $scenario = $argv[1] ?? null;
 
 if ($scenario === null) {
@@ -97,6 +97,20 @@ $_GET = ['q' => $testPrefix];
 $_POST = [];
 
 switch ($scenario) {
+    case 'flag_and_unflag_card':
+        // Flag blocks the unknown card (its next tap is flagged, Security gets a report). Unflag is checked by the helper.
+        $unknownScan = (int) $conn->query("SELECT id FROM rfid_scans WHERE rfid_number = '{$unknownCard}' LIMIT 1")->fetch_assoc()['id'];
+        $_SERVER['REQUEST_METHOD'] = 'POST';
+        $_POST = ['action' => 'flag_card', 'scan_id' => $unknownScan, '_csrf' => csrf_token()];
+        $testCheck = static function () use ($conn, $unknownCard, $unknownScan): array {
+            require_once __DIR__ . '/../includes/scans.php';
+            $scanResult = $conn->query("SELECT result FROM rfid_scans WHERE id = {$unknownScan}")->fetch_assoc()['result'];
+            $report = $conn->query("SELECT card_disabled, user_id FROM security_reports WHERE rfid_number = '{$unknownCard}' AND report_type = 'lost_id'")->fetch_assoc();
+            $next = scan_record($conn, (int) $_SESSION['admin']['id'], $unknownCard, 'auto', 'entry', 'Main Gate', []);
+            return [$scanResult === 'flagged' && $report && (int) $report['card_disabled'] === 1 && $report['user_id'] === null && $next['result'] === 'flagged',
+                'flagging an unknown card blocks it: the tap and later taps are flagged, with a report in Security Logs'];
+        };
+        break;
     case 'assign_unknown_card':
         // An admin links the unknown card to the owner (who has no card); the next tap would be recognized.
         $unknownScan = (int) $conn->query("SELECT id FROM rfid_scans WHERE rfid_number = '{$unknownCard}' LIMIT 1")->fetch_assoc()['id'];

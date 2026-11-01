@@ -60,6 +60,49 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && ($_POST['action'] ?? '')
     redirect($back);
 }
 
+// ---------- flag an unknown card (staff who handle reports) ----------
+// Flagging blocks the card like a missing ID: this tap and any later one show as flagged and Security Logs gets a
+// report. Unflag (on rows flagged this way) lifts the block and resolves that report.
+if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && in_array($_POST['action'] ?? '', ['flag_card', 'unflag_card'], true)) {
+    require_permission('security.manage', true);
+    $back = 'scan_history.php' . (preg_match('/^[A-Za-z0-9_=&%.-]*$/', (string) ($_POST['return_query'] ?? '')) && ($_POST['return_query'] ?? '') !== '' ? '?' . $_POST['return_query'] : '');
+    $scanId = (int) ($_POST['scan_id'] ?? 0);
+    $flagging = $_POST['action'] === 'flag_card';
+    $stmt = $conn->prepare('SELECT rfid_number FROM rfid_scans WHERE id = ? AND result = ? AND user_id IS NULL LIMIT 1');
+    $wanted = $flagging ? 'unrecognized' : 'flagged';
+    $stmt->bind_param('is', $scanId, $wanted);
+    $stmt->execute();
+    $card = trim((string) ($stmt->get_result()->fetch_assoc()['rfid_number'] ?? ''));
+    $stmt->close();
+    if ($card === '') { flash('error', 'That scan could not be found. Reload the page and try again.'); redirect($back); }
+    $adminName = (string) (current_admin()['username'] ?? 'staff');
+    if ($flagging) {
+        $details = "Unknown card flagged from Scan History by {$adminName}. Taps with this card are flagged for review.";
+        $stmt = $conn->prepare("INSERT INTO security_reports (user_id, scan_id, report_type, rfid_number, details, card_disabled) VALUES (NULL, ?, 'lost_id', ?, ?, 1)");
+        $stmt->bind_param('iss', $scanId, $card, $details);
+        $stmt->execute();
+        $reportId = (int) $conn->insert_id;
+        $stmt->close();
+        $stmt = $conn->prepare("UPDATE rfid_scans SET result = 'flagged' WHERE id = ?");
+        $stmt->bind_param('i', $scanId);
+        $stmt->execute();
+        $stmt->close();
+        admin_audit_log($conn, 'rfid_card_flagged', 'security_report', $reportId, ['card' => rfid_mask_text($card), 'scan' => $scanId]);
+        flash('ok', 'Card flagged. Its taps now show as flagged, and Security Logs has a report for it.');
+    } else {
+        // Only staff flags (no owner) are lifted here; a missing ID is recovered from its owner's Profile.
+        $stmt = $conn->prepare("UPDATE security_reports SET card_disabled = 0, status = 'resolved', resolved_at = COALESCE(resolved_at, NOW()) WHERE rfid_number = ? AND report_type = 'lost_id' AND user_id IS NULL AND card_disabled = 1");
+        $stmt->bind_param('s', $card);
+        $stmt->execute();
+        $lifted = $stmt->affected_rows;
+        $stmt->close();
+        if (!$lifted) { flash('error', 'That card was reported missing by its owner, so it is unblocked from their Profile, not here.'); redirect($back); }
+        admin_audit_log($conn, 'rfid_card_unflagged', 'rfid_scan', $scanId, ['card' => rfid_mask_text($card)]);
+        flash('ok', 'Card unflagged. Its next tap shows as unknown again.');
+    }
+    redirect($back);
+}
+
 const SCAN_HISTORY_PER_PAGE = 50;
 const SCAN_HISTORY_DEFAULTS = ['type' => 'all', 'q' => '', 'from' => '', 'to' => '', 'reader' => '', 'page' => 1];
 
@@ -175,6 +218,8 @@ $scanMessage = flash('scan_result');
 $assignOk = flash('ok');
 $assignError = flash('error');
 $canAssignCards = admin_can('users.manage');
+$canFlagCards = admin_can('security.manage');
+$scanReturnQuery = (string) parse_url(scan_history_url($params), PHP_URL_QUERY);
 unset($_SESSION['scan_preview']);
 
 $activeNav = 'scan-history';
@@ -322,7 +367,7 @@ $latestHidden = ($_COOKIE['scan_latest_hidden'] ?? '') === '1';
                             <div class="user-identity user-identity-sm"><?php echo user_avatar($row); ?><div><?php if ($row['person_id']): ?><a class="user-name-link" href="users.php?id=<?php echo (int) $row['person_id']; ?>"><?php echo e($name); ?></a><?php else: ?><strong><?php echo e($name); ?></strong><?php endif; ?><small><?php echo e($isFlagged ? 'Card owner · reported missing' : ($row['department_course'] ?: '@' . $row['username'])); ?></small></div></div>
                         <?php else: ?>
                             <div class="user-identity user-identity-sm"><span class="user-avatar user-avatar-unknown" aria-hidden="true">?</span><div><strong>Unknown card</strong><small>Not linked to any account</small></div>
-                                <?php if ($row['result'] === 'unrecognized' && $canAssignCards): ?><button type="button" class="btn-outline btn-sm scan-assign" data-assign-scan="<?php echo (int) $row['id']; ?>" data-assign-card="<?php echo e(rfid_mask_text((string) $row['rfid_number'])); ?>">Assign</button><?php endif; ?></div>
+                                <span class="scan-row-actions"><?php if ($row['result'] === 'unrecognized' && $canAssignCards): ?><button type="button" class="scan-icon-btn" data-assign-scan="<?php echo (int) $row['id']; ?>" data-assign-card="<?php echo e(rfid_mask_text((string) $row['rfid_number'])); ?>" data-tip="Assign to a person" aria-label="Assign this card to a student or employee"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg></button><?php endif; ?><?php if ($canFlagCards && in_array($row['result'], ['unrecognized', 'flagged'], true)): $flagging = $row['result'] === 'unrecognized'; ?><form method="post" action="scan_history.php" data-native onsubmit="return confirm('<?php echo $flagging ? 'Flag this card? Its taps will show as flagged and Security Logs gets a report.' : 'Unflag this card? Its next tap shows as unknown again.'; ?>')"><input type="hidden" name="_csrf" value="<?php echo e(csrf_token()); ?>"><input type="hidden" name="action" value="<?php echo $flagging ? 'flag_card' : 'unflag_card'; ?>"><input type="hidden" name="scan_id" value="<?php echo (int) $row['id']; ?>"><input type="hidden" name="return_query" value="<?php echo e($scanReturnQuery); ?>"><button type="submit" class="scan-icon-btn<?php echo $flagging ? ' is-flag' : ''; ?>" data-tip="<?php echo $flagging ? 'Flag this card' : 'Unflag this card'; ?>" aria-label="<?php echo $flagging ? 'Flag this card' : 'Unflag this card'; ?>"><svg viewBox="0 0 24 24" aria-hidden="true"><?php echo $flagging ? '<path d="M5 21V4m0 0h11l-2 4 2 4H5"/>' : '<path d="M5 21V4m0 0h11l-2 4 2 4H5M3 3l18 18"/>'; ?></svg></button></form><?php endif; ?></span></div>
                         <?php endif; ?>
                     </td>
                     <td>
@@ -355,7 +400,7 @@ $latestHidden = ($_COOKIE['scan_latest_hidden'] ?? '') === '1';
         <input type="hidden" name="return_query" value="<?php echo e((string) parse_url(scan_history_url($params), PHP_URL_QUERY)); ?>">
         <header class="report-sheet-head">
             <span class="occ-dialog-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="12" rx="2"/><path d="M7 12h4M15 10v4"/></svg></span>
-            <div class="report-sheet-title"><h2 id="assign-card-title">Assign this card</h2><p>Card <b data-assign-card-label></b> will be linked to the person you choose. Their next tap with it is recognized.</p></div>
+            <div class="report-sheet-title"><h2 id="assign-card-title">Assign card <span class="assign-card-number" data-assign-card-label></span></h2><p>Link it to a student or employee. Their next tap is recognized.</p></div>
             <button type="button" class="user-manage-close" data-assign-close aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
         </header>
         <div class="report-sheet-body">
