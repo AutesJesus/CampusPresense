@@ -80,3 +80,57 @@ function rfid_masked(?string $number): string
         . '<button type="button" class="rfid-reveal" data-rfid="' . e($number) . '" aria-label="Press and hold to show the card number" title="Hold to show">'
         . '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg></button></span>';
 }
+
+/** Short tutorial videos for staff pages (assets/video/tutorial-<key>.mp4), opened from the "?" button. */
+const STAFF_TUTORIALS = [
+    'scanner' => 'RFID Scanner', 'offline' => 'Offline scanner', 'history' => 'Scan History', 'map' => 'Map Manager',
+    'occupancy' => 'Occupancy, heat map and simulation', 'alerts' => 'Campus Alerts', 'security' => 'Security Logs',
+    'tickets' => 'Tickets', 'analytics' => 'Analytics',
+];
+/** The page's tutorial key for a sidebar page ($activeNav), or null. */
+function staff_tutorial_for(string $activeNav): ?string
+{
+    $key = ['scanner' => 'scanner', 'scan-history' => 'history', 'map-manager' => 'map', 'occupancy' => 'occupancy', 'announcements' => 'alerts',
+        'security' => 'security', 'tickets' => 'tickets', 'analytics' => 'analytics'][$activeNav] ?? null;
+    return $key !== null && is_file(__DIR__ . '/../assets/video/tutorial-' . $key . '.mp4') ? $key : null;
+}
+/** The staff page's "?" Tutorial button and its video popup ($base: path to the site root). */
+function staff_tutorial(string $key, string $base = '../', string $buttonClass = 'topbar-icon topbar-tutorial'): string
+{
+    return isset(STAFF_TUTORIALS[$key]) ? tutorial_popup('assets/video/tutorial-' . $key . '.mp4', STAFF_TUTORIALS[$key], $base, $buttonClass) : '';
+}
+
+/** App tutorials for students and employees (assets/video/app-<key>.mp4), by page file. */
+const USER_TUTORIALS = [
+    'dashboard.php' => ['home', 'Getting started and Home'], 'history.php' => ['history', 'Attendance history'], 'notifications.php' => ['notifications', 'Notifications'],
+    'campus_map.php' => ['map', 'Campus map and emergencies'], 'hotlines.php' => ['hotlines', 'Emergency hotlines'], 'settings.php' => ['profile', 'Your profile'],
+    'tickets.php' => ['tickets', 'Concerns'], 'feedback.php' => ['feedback', 'Rate Campus Presense'],
+];
+/** The current user page's "?" Tutorial button and popup, or '' when it has none. */
+function user_tutorial(string $base = '../'): string
+{
+    [$key, $title] = USER_TUTORIALS[basename((string) ($_SERVER['SCRIPT_NAME'] ?? ''))] ?? [null, null];
+    return $key ? tutorial_popup('assets/video/app-' . $key . '.mp4', $title, $base, 'topbar-tutorial is-round') : '';
+}
+
+/** A "?" Tutorial button and its video popup. The video loads only when opened; nothing shows if the file is missing. */
+function tutorial_popup(string $file, string $title, string $base, string $buttonClass): string
+{
+    if (!is_file(__DIR__ . '/../' . $file)) return '';
+    $src = e($base . $file) . '?v=' . (int) filemtime(__DIR__ . '/../' . $file);
+    $title = e($title);
+    return '<button type="button" class="' . e($buttonClass) . '" data-tutorial-open title="Tutorial: how to use ' . $title . '" aria-label="Tutorial: how to use ' . $title . '">'
+        . '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.3a2.5 2.5 0 1 1 3.4 2.3c-.6.3-1 .8-1 1.5v.4M12 16.8v.1"/></svg><span>Tutorial</span></button>'
+        . '<dialog class="tutorial-dialog" data-tutorial aria-label="Tutorial: ' . $title . '">'
+        . '<header><span class="tutorial-badge">Tutorial</span><strong>' . $title . '</strong><button type="button" class="tutorial-close" data-tutorial-close aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></header>'
+        . '<video controls playsinline preload="none" data-src="' . $src . '"></video>'
+        . '<p>Watch how this page works, step by step. Sound effects only, no narration.</p>'
+        . '</dialog>'
+        . '<script>(() => { const button = document.currentScript.parentElement.querySelector("[data-tutorial-open]") || document.querySelector("[data-tutorial-open]");'
+        . ' const dialog = document.querySelector("[data-tutorial]"); if (!button || !dialog) return; const video = dialog.querySelector("video");'
+        . ' button.addEventListener("click", () => { if (!video.src) video.src = video.dataset.src; dialog.showModal(); video.currentTime = 0; video.play().catch(() => {}); });'
+        . ' const close = () => { video.pause(); dialog.close(); };'
+        . ' dialog.querySelector("[data-tutorial-close]").addEventListener("click", close);'
+        . ' dialog.addEventListener("click", (event) => { if (event.target === dialog) close(); });'
+        . ' dialog.addEventListener("close", () => video.pause()); })();</script>';
+}
