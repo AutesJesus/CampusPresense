@@ -110,18 +110,18 @@ const USER_TUTORIALS = [
 function user_tutorial(string $base = '../'): string
 {
     [$key, $title] = USER_TUTORIALS[basename((string) ($_SERVER['SCRIPT_NAME'] ?? ''))] ?? [null, null];
-    return $key ? tutorial_popup('assets/video/app-' . $key . '.mp4', $title, $base, 'topbar-tutorial is-round') : '';
+    return $key ? tutorial_popup('assets/video/app-' . $key . '.mp4', $title, $base, 'topbar-tutorial is-round', true) : '';
 }
 
-/** A "?" Tutorial button and its video popup. The video loads only when opened; nothing shows if the file is missing. */
-function tutorial_popup(string $file, string $title, string $base, string $buttonClass): string
+/** A "?" Tutorial button and its video popup ($portrait: a phone-shaped 9:16 video). The video loads only when opened; nothing shows if the file is missing. */
+function tutorial_popup(string $file, string $title, string $base, string $buttonClass, bool $portrait = false): string
 {
     if (!is_file(__DIR__ . '/../' . $file)) return '';
     $src = e($base . $file) . '?v=' . (int) filemtime(__DIR__ . '/../' . $file);
     $title = e($title);
     return '<button type="button" class="' . e($buttonClass) . '" data-tutorial-open title="Tutorial: how to use ' . $title . '" aria-label="Tutorial: how to use ' . $title . '">'
         . '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.3a2.5 2.5 0 1 1 3.4 2.3c-.6.3-1 .8-1 1.5v.4M12 16.8v.1"/></svg><span>Tutorial</span></button>'
-        . '<dialog class="tutorial-dialog" data-tutorial aria-label="Tutorial: ' . $title . '">'
+        . '<dialog class="tutorial-dialog' . ($portrait ? ' is-portrait' : '') . '" data-tutorial aria-label="Tutorial: ' . $title . '">'
         . '<header><span class="tutorial-badge">Tutorial</span><strong>' . $title . '</strong><button type="button" class="tutorial-close" data-tutorial-close aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></header>'
         . '<video controls playsinline preload="none" data-src="' . $src . '"></video>'
         . '<p>Watch how this page works, step by step. Sound effects only, no narration.</p>'
