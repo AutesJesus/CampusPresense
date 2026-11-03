@@ -81,6 +81,8 @@ self.addEventListener('fetch', (event) => {
     const request = event.request;
     const url = new URL(request.url);
     if (url.origin !== self.location.origin) return;
+    // Videos (tutorials) load in pieces and are large: always straight from the network, never through this cache.
+    if (url.pathname.includes('/assets/video/')) return;
 
     // Styles, scripts, pictures: fresh when online, saved copy when not.
     if (request.method === 'GET' && isFile(url)) {

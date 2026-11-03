@@ -9168,6 +9168,29 @@ label.auth-photo-preview:hover { box-shadow: 0 0 0 2px color-mix(in srgb, var(--
     border: 1px solid color-mix(in srgb, var(--accent) 35%, var(--line)); border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-size: 11.5px; font-weight: 700; box-shadow: none; }
 button.scan-assign:hover { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 22%, transparent); color: var(--accent); }
 button.scan-assign svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+/* Staff tutorial: a "? Tutorial" button in the top bar and a video popup (staff_tutorial()). */
+.topbar-icon.topbar-tutorial, button.topbar-tutorial { display: inline-flex; width: auto; gap: 6px; padding: 0 12px 0 9px; border-color: color-mix(in srgb, var(--accent) 35%, var(--line)); background: var(--accent-soft); color: var(--accent); font-size: 13px; font-weight: 700; }
+button.topbar-tutorial:hover { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 20%, transparent); color: var(--accent); }
+button.topbar-tutorial svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+@media (max-width: 900px) { button.topbar-tutorial span { display: none; } button.topbar-tutorial { padding: 0; width: 36px; justify-content: center; } }
+/* Student / employee pages: a round "?" next to the bell. */
+button.topbar-tutorial.is-round { display: grid; width: 38px; min-width: 38px; height: 38px; min-height: 38px; margin-left: auto; padding: 0; place-items: center; border: 1px solid color-mix(in srgb, var(--accent) 35%, var(--line)); border-radius: 50%; background: var(--accent-soft); color: var(--accent); }
+button.topbar-tutorial.is-round span { display: none; }
+button.topbar-tutorial.is-round + .bell, button.topbar-tutorial.is-round ~ .bell { margin-left: 8px; }
+@media (max-width: 600px) { .tutorial-dialog { width: calc(100vw - 16px); border-radius: 14px; } .tutorial-dialog p { font-size: 12px; } }
+.osc-tutorial { display: inline-flex; align-items: center; gap: 6px; }
+.osc-tutorial svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.tutorial-dialog { width: min(1100px, calc(100vw - 32px)); padding: 0; overflow: hidden; border: 0; border-radius: 18px; background: #141317; color: #fff; box-shadow: 0 30px 80px rgba(0, 0, 0, .5); }
+.tutorial-dialog::backdrop { background: rgba(10, 10, 14, .7); backdrop-filter: blur(3px); }
+.tutorial-dialog header { display: flex; align-items: center; gap: 10px; padding: 12px 14px 12px 18px; }
+.tutorial-dialog header strong { flex: 1; font-size: 15px; }
+.tutorial-badge { padding: 3px 9px; border-radius: 999px; background: var(--accent); color: #fff; font-size: 11px; font-weight: 800; letter-spacing: .05em; text-transform: uppercase; }
+button.tutorial-close { display: grid; width: 34px; min-height: 34px; height: 34px; padding: 0; place-items: center; border: 0; border-radius: 9px; background: rgba(255, 255, 255, .1); color: #fff; }
+button.tutorial-close:hover { background: rgba(255, 255, 255, .2); color: #fff; }
+button.tutorial-close svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+.tutorial-dialog video { display: block; width: 100%; aspect-ratio: 16 / 9; background: #000; }
+.tutorial-dialog p { margin: 0; padding: 10px 18px 14px; color: rgba(255, 255, 255, .6); font-size: 12.5px; }
+
 /* Scan History row actions on unknown / flagged cards: icon buttons with a label on hover. */
 .scan-row-actions { display: inline-flex; align-items: center; gap: 4px; margin-left: 10px; }
 .scan-row-actions form { display: contents; }

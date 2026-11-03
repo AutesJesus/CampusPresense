@@ -81,6 +81,7 @@ $layoutWebApp = !is_user_app(); ?>
             <h1><?php echo e($pageHeading ?? 'Home'); ?></h1>
             <form class="topbar-search" method="get" action="history.php" role="search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 5 5"/></svg><input type="search" name="q" aria-label="Search my scans" placeholder="Search my scans, locations…"></form>
             <span class="topbar-date"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/></svg><?php echo e(date('D, M j, Y')); ?></span>
+            <?php echo user_tutorial(); // the "?" Tutorial button, on pages that have one ?>
             <?php echo render_bell('user', $userBellUnread); ?>
         </header>
         <main class="app-content">

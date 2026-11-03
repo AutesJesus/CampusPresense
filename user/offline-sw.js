@@ -164,6 +164,8 @@ async function browsePage(event, key) {
 self.addEventListener('fetch', (event) => {
     const request = event.request;
     if (request.method !== 'GET') return;
+    // Videos (tutorials) load in pieces and are large: always straight from the network, never through this cache.
+    if (new URL(request.url).pathname.includes('/assets/video/')) return;
     const url = new URL(request.url);
     const pageKey = savedPageKey(url);
     if (pageKey) { event.respondWith(savedPage(event, pageKey)); return; }

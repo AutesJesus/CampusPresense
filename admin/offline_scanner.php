@@ -40,6 +40,7 @@ $themeQuery->close();
                 <span class="osc-count is-failed"><b data-count="failed">0</b> failed</span>
             </span>
             <button type="button" class="btn-outline btn-sm osc-sync-button" data-osc-sync><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.6L20 8M20 3v5h-5"/></svg><span>Sync now</span></button>
+            <?php echo staff_tutorial('offline', '../', 'btn-outline btn-sm osc-tutorial'); ?>
             <a class="btn btn-outline btn-sm osc-portal" href="scanner.php">Portal</a>
         </div>
     </header>
