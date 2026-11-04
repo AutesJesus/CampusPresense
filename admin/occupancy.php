@@ -13,7 +13,7 @@ $seeNeeds = accessibility_staff_can_see();
 if (isset($_GET['data'])) {
     header('Content-Type: application/json');
     header('Cache-Control: no-store');
-    $snapshot = occupancy_snapshot($conn, $buildings, null, $seeNeeds);
+    $snapshot = occupancy_snapshot_private(occupancy_snapshot($conn, $buildings, null, $seeNeeds));
     echo json_encode(['snapshot' => $snapshot, 'readers' => occupancy_readers($conn, $buildings), 'emergency' => safety_emergency($conn)['active']], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT);
     exit;
 }
@@ -43,24 +43,6 @@ if (($_GET['history_export'] ?? '') === 'csv') {
     fputcsv($out, ['Hour', 'Place', 'Average people', 'Most people', 'Capacity', 'Busiest vs capacity', 'Samples']);
     foreach ($rows as [$hour, $place, $average, $peak, $capacity, $samples]) {
         fputcsv($out, [$hour, $place, $average, $peak, $capacity ?: '', $capacity ? round($peak / $capacity * 100) . '%' : '', $samples]);
-    }
-    fclose($out);
-    exit;
-}
-
-// ---------- roll call export ----------
-if (($_GET['export'] ?? '') === 'csv') {
-    $snapshot = occupancy_snapshot($conn, $buildings, null, $seeNeeds);
-    $names = array_column($buildings, 'name', 'id');
-    admin_audit_log($conn, 'occupancy_roll_call_exported', 'campus_building', null, ['people' => $snapshot['total'], 'with_assistance' => $seeNeeds]);
-    header('Content-Type: text/csv; charset=utf-8');
-    header('Content-Disposition: attachment; filename="on-campus-roll-call-' . date('Y-m-d-Hi') . '.csv"');
-    $out = fopen('php://output', 'w');
-    fputcsv($out, array_merge(['Name', 'Username', 'Student / employee number', 'Role', 'Department / course', 'Sex', 'Where', 'Last scan', 'Reader'], $seeNeeds ? ['Needs assistance'] : []));
-    foreach ($snapshot['people'] as $person) {
-        fputcsv($out, array_merge([$person['name'], $person['username'], $person['idNumber'], $person['role'], $person['department'], $person['sex'] ? SEX_OPTIONS[$person['sex']] : 'Not given',
-            $person['buildingId'] ? ($names[$person['buildingId']] ?? 'Building') : 'On the grounds', date('Y-m-d H:i', strtotime($person['seenAt'])), $person['reader']],
-            $seeNeeds ? [$person['needs'] ? accessibility_summary(['needs' => $person['needs'], 'pwd' => $person['pwd'], 'other' => '']) : ''] : []));
     }
     fclose($out);
     exit;
@@ -123,7 +105,7 @@ foreach ((json_decode((string) ($setup['osm_features_geojson'] ?? ''), true)['fe
         $osmBuildings[] = ['name' => (string) ($feature['properties']['name'] ?? ''), 'polygon' => $feature['geometry']];
     }
 }
-$snapshot = occupancy_snapshot($conn, $buildings, null, $seeNeeds);
+$snapshot = occupancy_snapshot_private(occupancy_snapshot($conn, $buildings, null, $seeNeeds));
 $readers = occupancy_readers($conn, $buildings);
 $emergency = safety_emergency($conn);
 $jsonFlags = JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
@@ -145,7 +127,7 @@ $svg = static fn(string $paths): string => '<svg viewBox="0 0 24 24" aria-hidden
         <?php if ($canSetup): ?><button type="button" class="btn-outline" data-occ-setup aria-pressed="false" hidden><span>Set up buildings</span></button><?php endif; ?>
     </div>
 </div>
-<?php if ($emergency['active']): ?><div class="alert alert-error occ-emergency" role="alert"><strong>Emergency mode is on.</strong> Use <strong>Roll call</strong> to see everyone still on campus and where they were last seen.</div><?php endif; ?>
+<?php if ($emergency['active']): ?><div class="alert alert-error occ-emergency" role="alert"><strong>Emergency mode is on.</strong> The full roll call (who is still on campus, by name) is in <strong>Advanced settings</strong>, in the locked area.</div><?php endif; ?>
 
 <section class="history-stats occ-stats" aria-label="Right now">
     <div class="history-stat"><span class="history-stat-icon tone-info" aria-hidden="true"><?php echo $svg('<path d="M16 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2m6-10a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm12 10v-2a4 4 0 0 0-3-3.9m-1-12a4 4 0 0 1 0 7.8"/>'); ?></span><div><small>On campus now</small><strong data-occ-total><?php echo $snapshot['total']; ?></strong><em data-occ-roles><?php echo e(occupancy_people_text($snapshot['byRole'])); ?></em><em class="occ-phones" title="People who turned on Count me on campus in the phone app, heard in the last <?php echo PRESENCE_WINDOW_MINUTES; ?> minutes. Anonymous: a total only.">📱 <b data-occ-phones><?php echo (int) $snapshot['phones']; ?></b><span> phones (app)</span></em></div></div>
@@ -265,7 +247,6 @@ $svg = static fn(string $paths): string => '<svg viewBox="0 0 24 24" aria-hidden
             </div>
             <!-- The page's actions (Simulate and Set up press the hidden header toggles), so they work in full screen too. -->
             <div class="occ-strip-group" role="group" aria-label="Actions">
-            <a class="occ-strip-tool" href="occupancy.php?export=csv" data-native data-key="D" data-tip="Roll call (CSV)" data-tip-desc="Download everyone on campus now and where they were last seen." aria-label="Download the roll call (CSV)"><?php echo $svg('<path d="M12 3v12m0 0-4.5-4.5M12 15l4.5-4.5M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/>'); ?></a>
             <button type="button" class="occ-strip-tool" data-occ-history-toggle data-key="Y" aria-pressed="false" data-tip="Look back" data-tip-desc="Replay any saved day. Counts are saved every 15 minutes (every 5 during an emergency)." aria-label="Look back"><?php echo $svg('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'); ?></button>
             <button type="button" class="occ-strip-tool" data-occ-rail-for="[data-occ-simulate]" data-key="M" aria-pressed="false" data-tip="Simulate crowds" data-tip-desc="Try made-up crowds and people mixes on the map. Nothing is saved." aria-label="Simulate crowds"><?php echo $svg('<path d="M9 3h6M10 3v6.5L4.6 18.4A1.7 1.7 0 0 0 6 21h12a1.7 1.7 0 0 0 1.4-2.6L14 9.5V3M7.5 15h9"/>'); ?></button>
             <?php if ($canSetup): ?><button type="button" class="occ-strip-tool" data-occ-rail-for="[data-occ-setup]" data-key="B" aria-pressed="false" data-tip="Set up buildings" data-tip-desc="Click a building on the map to name it, set its capacity and its door readers." aria-label="Set up buildings"><?php echo $svg('<path d="M4 21V5a1 1 0 0 1 1-1h9a1 1 0 0 1 1 1v16M15 10h4a1 1 0 0 1 1 1v10M2.5 21h19M8 8h3M8 12h3"/>'); ?></button><?php endif; ?>
@@ -354,26 +335,10 @@ $svg = static fn(string $paths): string => '<svg viewBox="0 0 24 24" aria-hidden
         <div class="panel-resize" data-panel-resize role="separator" aria-orientation="vertical" aria-label="Resize the list (drag, or use the arrow keys; double-click to reset)" title="Drag to resize · double-click to reset" tabindex="0"></div>
         <div class="occ-tabs" role="tablist" aria-label="Occupancy details">
             <button type="button" role="tab" id="occ-tab-buildings" aria-controls="occ-panel-buildings" aria-selected="true">Buildings</button>
-            <button type="button" role="tab" id="occ-tab-people" aria-controls="occ-panel-people" aria-selected="false">Roll call <span class="tab-count" data-occ-people-count><?php echo $snapshot['total']; ?></span></button>
             <button type="button" role="tab" id="occ-tab-readers" aria-controls="occ-panel-readers" aria-selected="false">Readers</button>
         </div>
         <div role="tabpanel" id="occ-panel-buildings" aria-labelledby="occ-tab-buildings" class="occ-panel">
             <ul class="occ-buildings" data-occ-buildings></ul>
-        </div>
-        <div role="tabpanel" id="occ-panel-people" aria-labelledby="occ-tab-people" class="occ-panel" hidden>
-            <div class="occ-people-tools">
-                <div class="history-search"><?php echo $svg('<circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 5 5"/>'); ?><label class="visually-hidden" for="occ-search">Search people</label><input id="occ-search" type="search" placeholder="Name, student number or course" data-occ-search autocomplete="off"></div>
-                <div class="occ-filter-row">
-                    <label class="visually-hidden" for="occ-where">Where</label>
-                    <select id="occ-where" data-occ-where><option value="">Everywhere</option><option value="grounds">On the grounds</option></select>
-                    <div class="ca-segment" role="radiogroup" aria-label="Role">
-                        <label><input type="radio" name="occ_role" value="" checked><span>All</span></label>
-                        <label><input type="radio" name="occ_role" value="Student"><span>Students</span></label>
-                        <label><input type="radio" name="occ_role" value="Employee"><span>Employees</span></label>
-                    </div>
-                </div>
-            </div>
-            <ul class="occ-people" data-occ-people></ul>
         </div>
         <div role="tabpanel" id="occ-panel-readers" aria-labelledby="occ-tab-readers" class="occ-panel" hidden>
             <p class="occ-panel-note">Card readers and today's taps. Readers not assigned to a building count as campus gates.<?php echo $canSetup ? ' Assign one to a building with <strong>Set up buildings</strong> (B).' : ''; ?></p>
@@ -419,6 +384,7 @@ $svg = static fn(string $paths): string => '<svg viewBox="0 0 24 24" aria-hidden
 <?php endif; ?>
 
 <script src="../assets/vendor/leaflet/leaflet.js"></script>
+<script src="../assets/js/fence-buffer.js?v=<?php echo (int) filemtime(__DIR__ . '/../assets/js/fence-buffer.js'); ?>"></script>
 <script src="../assets/js/sim-window.js?v=<?php echo (int) filemtime(__DIR__ . '/../assets/js/sim-window.js'); ?>"></script>
 <script src="../assets/js/panel-resize.js?v=<?php echo (int) filemtime(__DIR__ . '/../assets/js/panel-resize.js'); ?>"></script>
 <script src="../assets/vendor/leaflet-heat/leaflet-heat.js?v=<?php echo (int) filemtime(__DIR__ . '/../assets/vendor/leaflet-heat/leaflet-heat.js'); ?>"></script>
@@ -427,6 +393,7 @@ $svg = static fn(string $paths): string => '<svg viewBox="0 0 24 24" aria-hidden
     const mapBox = document.getElementById('occ-map');
     if (!mapBox) return;
     const fence = <?php echo json_encode($fence, $jsonFlags); ?>;
+    const FENCE_BUFFER = <?php echo PRESENCE_FENCE_BUFFER_METRES; ?>; // metres (includes/presence.php)
     const osmBuildings = <?php echo json_encode($osmBuildings, $jsonFlags); ?>;
     let buildings = <?php echo json_encode($buildings, $jsonFlags); ?>;
     let snapshot = <?php echo json_encode($snapshot, $jsonFlags); ?>;
@@ -573,6 +540,8 @@ $svg = static fn(string $paths): string => '<svg viewBox="0 0 24 24" aria-hidden
             // Dim everything outside the campus fence.
             const rings = (fence.type === 'MultiPolygon' ? fence.coordinates.map((polygon) => polygon[0]) : [fence.coordinates[0]]).map((ring) => ring.map(([lng, lat]) => [lat, lng]));
             L.polygon([[[85, -180], [85, 180], [-85, 180], [-85, -180]], ...rings], { stroke: false, fillColor: darkMap ? '#000' : '#1d1c21', fillOpacity: darkMap ? 0.35 : 0.14, interactive: false }).addTo(map);
+            // The buffer zone (staff only): a band outside the fence where a phone keeps its last side (assets/js/fence-buffer.js).
+            if (window.fenceBufferRing) rings.forEach((ring) => L.polygon([fenceBufferRing(ring, FENCE_BUFFER), ring], { color: '#d08a1e', weight: 1.5, opacity: 0.8, dashArray: '6 5', fillColor: '#e0a43a', fillOpacity: 0.2, interactive: false }).bindTooltip(`Buffer zone (${FENCE_BUFFER} m): a phone here keeps its last side`, { sticky: true }).addTo(map));
             L.geoJSON(fence, { style: { color: '#b85f66', weight: 2.5, fillOpacity: 0, interactive: false } }).addTo(map);
         }
         osmLayer = L.layerGroup().addTo(map);
@@ -698,7 +667,6 @@ $svg = static fn(string $paths): string => '<svg viewBox="0 0 24 24" aria-hidden
         $('[data-occ-grounds]').textContent = snapshot.grounds;
         $('[data-occ-over]').textContent = snapshot.overCapacity;
         if ($('[data-occ-phones]')) $('[data-occ-phones]').textContent = snapshot.phones ?? 0;
-        $('[data-occ-people-count]').textContent = snapshot.total;
         $('[data-occ-updated]').textContent = simulating ? 'Simulation · paused' : lookBack ? 'History · live paused' : `Live · ${new Date(snapshot.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`;
         $('[data-occ-live]').classList.toggle('is-sim', simulating);
         $('[data-occ-live]').classList.toggle('is-history', !!lookBack);
@@ -726,39 +694,8 @@ $svg = static fn(string $paths): string => '<svg viewBox="0 0 24 24" aria-hidden
         }).join('') + `<li><button type="button" class="occ-building is-grounds" data-grounds-row style="--c:#8a8f98">
                 <span class="occ-building-main"><strong>On the grounds</strong><small>On campus, not in a building</small></span>
                 <span class="occ-building-count"><b>${snapshot.grounds || 0}</b></span></button></li>`;
-        list.querySelector('[data-grounds-row]').addEventListener('click', () => {
-            $('[data-occ-where]').value = 'grounds';
-            renderPeople();
-            openGroup({ kind: 'grounds' });
-        });
-        list.querySelectorAll('[data-building-row]').forEach((row) => row.addEventListener('click', () => {
-            focusBuilding(Number(row.dataset.buildingRow));
-            const where = $('[data-occ-where]');
-            where.value = row.dataset.buildingRow;
-            renderPeople();
-        }));
-        // The roll call filter lists the buildings too.
-        const where = $('[data-occ-where]'), chosen = where.value;
-        where.innerHTML = '<option value="">Everywhere</option><option value="grounds">On the grounds</option>' + buildings.map((b) => `<option value="${b.id}">${esc(b.name)}</option>`).join('');
-        where.value = chosen;
-    }
-    function renderPeople() {
-        const q = $('[data-occ-search]').value.toLowerCase().trim();
-        const where = $('[data-occ-where]').value;
-        const role = $('input[name="occ_role"]:checked').value;
-        const shown = snapshot.people.filter((p) => (!role || p.role === role)
-            && (!where || (where === 'grounds' ? p.buildingId === null : p.buildingId === Number(where)))
-            && (!q || `${p.name} ${p.username} ${p.idNumber} ${p.department}`.toLowerCase().includes(q)));
-        const list = $('[data-occ-people]');
-        if (simulating) { list.innerHTML = '<li class="occ-empty"><strong>Roll call shows real people only</strong><span>Stop the simulation to see who is on campus.</span></li>'; return; }
-        if (snapshot.history) { list.innerHTML = '<li class="occ-empty"><strong>History keeps counts, never names</strong><span>Go <b>Back to live</b> to see who is on campus now.</span></li>'; return; }
-        if (!shown.length) { list.innerHTML = `<li class="occ-empty"><strong>${snapshot.people.length ? 'Nobody matches' : 'Nobody is on campus right now'}</strong><span>${snapshot.people.length ? 'Try another name, place or role.' : 'People appear here when they tap in at a gate, with where they were last seen.'}</span></li>`; return; }
-        list.innerHTML = shown.slice(0, 300).map((p) => {
-            const initials = p.name.split(/\s+/).map((part) => part[0] || '').join('').slice(0, 2).toUpperCase();
-            return `<li class="occ-person"><span class="occ-avatar is-${p.role.toLowerCase()}">${esc(initials)}</span>
-                <span class="occ-person-main"><strong><i class="occ-dot" style="--c:${SEX_COLOURS[sexOf(p)]}" title="${SEX_LABELS[sexOf(p)]}"></i>${esc(p.name)}${needBadges(p)}</strong><small>${p.idNumber ? `${esc(p.idNumber)} · ` : ''}${esc(p.role)}${p.department ? ` · ${esc(p.department)}` : ''}</small></span>
-                <span class="occ-person-where"><b class="${p.buildingId ? 'is-building' : ''}">${esc(p.buildingId ? nameOf(p.buildingId) : 'On the grounds')}</b><small>${ago(p.seenAt)} · ${esc(p.reader)}</small></span></li>`;
-        }).join('') + (shown.length > 300 ? `<li class="occ-empty"><span>Showing 300 of ${shown.length}. Search or filter to narrow down, or export the CSV.</span></li>` : '');
+        list.querySelector('[data-grounds-row]').addEventListener('click', () => openGroup({ kind: 'grounds' }));
+        list.querySelectorAll('[data-building-row]').forEach((row) => row.addEventListener('click', () => focusBuilding(Number(row.dataset.buildingRow))));
     }
     function renderReaders() {
         const list = $('[data-occ-readers]');
@@ -787,8 +724,7 @@ $svg = static fn(string $paths): string => '<svg viewBox="0 0 24 24" aria-hidden
                 <span class="occ-col-bar" style="height:${future ? 0 : Math.max(value ? 4 : 0, value / peak * 100)}%"><b>${future || !value ? '' : value}</b></span><small>${h % 3 === 0 ? label(h) : ''}</small></div>`;
         }).join('');
     }
-    function renderAll() { renderTiles(); renderBuildings(); renderPeople(); renderReaders(); renderChart(); drawMap(); renderGroup(); }
-    ['input', 'change'].forEach((type) => document.querySelector('#occ-panel-people').addEventListener(type, renderPeople));
+    function renderAll() { renderTiles(); renderBuildings(); renderReaders(); renderChart(); drawMap(); renderGroup(); }
 
     // ---------- tabs ----------
     const tabs = [...document.querySelectorAll('.occ-tabs [role="tab"]')];
@@ -1461,7 +1397,7 @@ $svg = static fn(string $paths): string => '<svg viewBox="0 0 24 24" aria-hidden
         shown.sort((a, b) => needsOf(b).length - needsOf(a).length || a.name.localeCompare(b.name));
         list.innerHTML = !shown.length ? `<li class="occ-empty occ-group-empty"><span>${people.length ? 'Nobody in this group.' : 'Nobody here right now.'}</span></li>`
             : shown.slice(0, 300).map((p) => {
-                // Private by default: censored name, no photo or ID number (Roll call has the full details).
+                // Private: censored name, no photo or ID number (the full roll call is in Advanced settings' locked area).
                 return `<li class="occ-group-person"><i class="occ-dot" style="--c:${SEX_COLOURS[sexOf(p)]}" title="${SEX_LABELS[sexOf(p)]}"></i>
                     <span class="occ-person-main"><strong class="occ-censored">${esc(censorName(p.name))}</strong><small>${esc(p.role)}${p.department ? ` · ${esc(p.department)}` : ''}</small>
                     ${needsOf(p).length ? `<span class="occ-need-row">${needBadges(p)}${p.pwd?.length ? `<small>${esc(p.pwd.map((type) => pwdTypes[type] || type).join(', '))}</small>` : ''}</span>` : ''}</span></li>`;

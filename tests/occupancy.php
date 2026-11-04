@@ -9,7 +9,8 @@ if (PHP_SAPI !== 'cli') {
 
 $scenarios = ['gate_entry_on_grounds', 'building_entry_inside', 'building_exit_back_to_grounds', 'gate_exit_leaves_campus', 'old_scans_ignored', 'over_capacity',
     'drrm_can_view', 'security_cannot_view', 'save_building', 'reader_used_once', 'setup_needs_map_permission', 'live_data', 'roll_call_export', 'off_campus_count', 'dashboard_outside_counts',
-    'sex_and_needs_in_snapshot', 'needs_only_for_safety_staff', 'export_has_sex_and_needs', 'page_has_people_window', 'area_counts_by_kind'];
+    'sex_and_needs_in_snapshot', 'needs_only_for_safety_staff', 'export_has_sex_and_needs', 'page_has_people_window', 'area_counts_by_kind',
+    'roll_call_locked', 'occupancy_names_censored'];
 $scenario = $argv[1] ?? null;
 
 if ($scenario === null) {
@@ -132,9 +133,10 @@ switch ($scenario) {
         $a = $makeUser('a');
         $profile($a, 'female', ['pwd'], ['deaf']);
         $scan($a, 'Hall Door', 'entry', 5);
-        $staff('drrm');
-        $page = 'admin/occupancy.php';
-        $_GET = ['export' => 'csv'];
+        $staff('admin');
+        $_SESSION['data_reset_unlock'] = ['admin' => $_SESSION['admin']['id'], 'until' => time() + 600];
+        $page = 'admin/backup.php';
+        $_GET = ['export' => 'rollcall'];
         $testCheck = static fn(string $html) => [str_contains($html, 'Sex,Where') && str_contains($html, 'Needs assistance') && str_contains($html, 'Female') && str_contains($html, 'PWD: Deaf or hard of hearing'),
             'the roll call CSV has sex and, for safety staff, who needs assistance'];
         break;
@@ -287,11 +289,35 @@ switch ($scenario) {
     case 'roll_call_export':
         $a = $makeUser('a');
         $scan($a, 'Main Gate', 'entry', 5);
+        $staff('admin');
+        $_SESSION['data_reset_unlock'] = ['admin' => $_SESSION['admin']['id'], 'until' => time() + 600];
+        $page = 'admin/backup.php';
+        $_GET = ['export' => 'rollcall'];
+        $testCheck = static fn(string $html) => [str_starts_with($html, 'Name,Username,"Student / employee number",Role') || str_starts_with($html, 'Name,Username,Student / employee number,Role') && str_contains($html, 'On the grounds') && (int) $conn->query("SELECT COUNT(*) AS c FROM admin_audit_logs WHERE action = 'occupancy_roll_call_exported'")->fetch_assoc()['c'] === 1,
+            'the roll call exports as CSV (Advanced settings, unlocked) and is recorded in the audit log'];
+        break;
+    case 'roll_call_locked':
+        // Locked Advanced settings: no roll call CSV, and Occupancy has no roll call export any more.
+        $a = $makeUser('a');
+        $scan($a, 'Main Gate', 'entry', 5);
+        $staff('admin');
+        $page = 'admin/backup.php';
+        $_GET = ['export' => 'rollcall'];
+        $testCheck = static fn(string $html) => [!str_starts_with($html, 'Name,Username') && !str_contains(file_get_contents(__DIR__ . '/../admin/occupancy.php'), "'export'] ?? '') === 'csv'"),
+            'the roll call CSV needs the unlocked Advanced settings; Occupancy no longer exports it'];
+        break;
+    case 'occupancy_names_censored':
+        // Occupancy's live data names nobody: censored names, no username or ID number.
+        $a = $makeUser('alpha');
+        $scan($a, 'Main Gate', 'entry', 5);
         $staff('drrm');
         $page = 'admin/occupancy.php';
-        $_GET = ['export' => 'csv'];
-        $testCheck = static fn(string $html) => [str_starts_with($html, 'Name,Username,"Student / employee number",Role') || str_starts_with($html, 'Name,Username,Student / employee number,Role') && str_contains($html, 'On the grounds') && (int) $conn->query("SELECT COUNT(*) AS c FROM admin_audit_logs WHERE action = 'occupancy_roll_call_exported'")->fetch_assoc()['c'] === 1,
-            'the roll call exports as CSV and is recorded in the audit log'];
+        $_GET = ['data' => '1'];
+        $testCheck = static function (string $html): array {
+            $person = json_decode($html, true)['snapshot']['people'][0] ?? [];
+            return [($person['name'] ?? '') === 'Z**** A****' && !isset($person['username']) && !isset($person['idNumber']) && !str_contains($html, 'alpha'),
+                'Occupancy gets censored names only ("Z**** A****"), never usernames or ID numbers'];
+        };
         break;
 }
 
