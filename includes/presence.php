@@ -26,6 +26,10 @@ const PRESENCE_MIN_SECONDS = 40; // pings closer together than this are ignored
 // Readings saved on the phone while it had no data are sent later with when they happened (at=unix seconds):
 // accepted up to this old, so an exit made offline is logged at the real time, not when the phone got signal again.
 const PRESENCE_READING_MAX_AGE = 86400;
+// Safety net: "on campus" that rests only on the phone (no card tap since) lasts this long after the phone last
+// checked in. The app checks in every minute while inside, so silence this long means the phone or the person left
+// (a "left" that never arrived, an app stopped by Android). Card taps still count for ALERT_PRESENCE_HOURS.
+const PRESENCE_PHONE_FRESH_HOURS = 2;
 
 /** The server's private key for signing tokens (made once, kept in storage/, never shown). */
 function presence_key(): string

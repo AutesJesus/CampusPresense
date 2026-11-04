@@ -17,7 +17,8 @@ $scenarios = ['token_needs_sign_in', 'token_for_signed_in', 'forged_and_expired_
     'phone_exit_logged_next_tap_entry', 'flip_flop_forgotten', 'dedicated_scanner_keeps_setting', 'grace_after_tap', 'phone_rows_not_gate_traffic', 'open_check_skip_reason',
     'area_from_phone', 'area_bad_values_ignored', 'outside_clears_area', 'stale_area_not_shown', 'last_scan_is_a_card_tap',
     'background_ping_sends_area', 'config_needs_sign_in', 'config_has_fence_buildings_grid',
-    'offline_exit_logged_at_real_time', 'offline_burst_in_order', 'late_reading_before_tap_ignored', 'reading_time_checked', 'late_reading_not_counted_now', 'ping_endpoint_reading_time', 'ping_endpoint_too_old'];
+    'offline_exit_logged_at_real_time', 'offline_burst_in_order', 'late_reading_before_tap_ignored', 'reading_time_checked', 'late_reading_not_counted_now', 'ping_endpoint_reading_time', 'ping_endpoint_too_old',
+    'silent_phone_stops_counting', 'card_entry_still_counts'];
 $scenario = $argv[1] ?? null;
 
 if ($scenario === null) {
@@ -69,6 +70,29 @@ $phoneRowAt = static fn(int $id, string $direction): int => (int) ($conn->query(
 $stretchAt = static fn(int $id): array => $conn->query("SELECT inside, UNIX_TIMESTAMP(started_at) AS t FROM user_geo_events WHERE user_id = {$id} ORDER BY started_at DESC, id DESC LIMIT 1")->fetch_assoc() ?? [];
 
 switch ($scenario) {
+    case 'silent_phone_stops_counting':
+        // On campus by the phone alone, then the phone went quiet 3 hours ago (its "left" never arrived): not on campus
+        // any more, on the dashboard / alerts rule and in Occupancy.
+        [$id, $token] = $linkedUser();
+        presence_geo_record($conn, $id, true);
+        $conn->query("UPDATE user_geo_events SET started_at = NOW() - INTERVAL 4 HOUR, last_seen_at = NOW() - INTERVAL 3 HOUR WHERE user_id = {$id}");
+        $conn->query("UPDATE rfid_scans SET scanned_at = NOW() - INTERVAL 4 HOUR WHERE user_id = {$id}");
+        $inside = $onCampus($id);
+        $listed = in_array($id, array_column(occupancy_snapshot($conn, [])['people'], 'id'), true);
+        // Still checking in recently: still counted.
+        $conn->query("UPDATE user_geo_events SET last_seen_at = NOW() - INTERVAL 10 MINUTE WHERE user_id = {$id}");
+        $freshInside = $onCampus($id);
+        $freshListed = in_array($id, array_column(occupancy_snapshot($conn, [])['people'], 'id'), true);
+        $testCheck = static fn() => [!$inside && !$listed && $freshInside && $freshListed,
+            'a phone silent for 3 hours stops counting as on campus (alerts and Occupancy); one that checked in 10 min ago still counts'];
+        break;
+    case 'card_entry_still_counts':
+        // A card tap in 3 hours ago (no phone): still on campus, as before.
+        [$id, $token] = $linkedUser();
+        $scan($id, 'entry', 180);
+        $listed = in_array($id, array_column(occupancy_snapshot($conn, [])['people'], 'id'), true);
+        $testCheck = static fn() => [$onCampus($id) && $listed, 'a card entry 3 hours ago still counts (the phone safety net only applies to the phone)'];
+        break;
     case 'offline_exit_logged_at_real_time':
         // Inside since this morning (tapped in), then the phone left the fence with no data an hour ago and only now
         // gets signal: the exit is logged at the time it happened, not now.

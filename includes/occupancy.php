@@ -97,8 +97,11 @@ function occupancy_snapshot(mysqli $conn, array $buildings, ?int $at = null, boo
     $hourly = array_fill(0, (int) date('G', $at) + 1, 0);
     $nextHour = $dayStart + 3600;
     // Still counted: seen within the window (a linked phone that keeps pinging from inside stays fresh).
+    // On campus by the phone alone (no card tap since): only while the phone keeps checking in (PRESENCE_PHONE_FRESH_HOURS).
     $fresh = static fn(array $person, int $moment): bool => $person['onCampus']
-        && $moment - max($person['seenAt'], min($person['aliveAt'] ?? 0, $moment)) <= OCCUPANCY_WINDOW_HOURS * 3600;
+        && (!empty($person['phone'])
+            ? $moment - min($person['aliveAt'] ?? $person['seenAt'], $moment) <= PRESENCE_PHONE_FRESH_HOURS * 3600
+            : $moment - max($person['seenAt'], min($person['aliveAt'] ?? 0, $moment)) <= OCCUPANCY_WINDOW_HOURS * 3600);
     $countOnCampus = static function (array $state, int $moment) use ($fresh): int {
         $count = 0;
         foreach ($state as $person) if ($fresh($person, $moment)) $count++;
@@ -120,6 +123,7 @@ function occupancy_snapshot(mysqli $conn, array $buildings, ?int $at = null, boo
             $person = ['onCampus' => $isEntry, 'buildingId' => $isEntry && $person['onCampus'] ? $person['buildingId'] : null];
             $person['seenAt'] = $time;
             $person['aliveAt'] = strtotime($scan['last_seen_at']);
+            $person['phone'] = true;
             $person['reader'] = $isEntry ? 'Last seen inside (phone)' : 'Last seen outside (phone)';
             $state[$id] = $person;
             continue;
@@ -133,6 +137,8 @@ function occupancy_snapshot(mysqli $conn, array $buildings, ?int $at = null, boo
         }
         $person['seenAt'] = $time;
         $person['reader'] = $scan['reader'];
+        // The phone's own entry / exit rows in the scan log ("Last seen … (phone)") are the phone, not a card tap.
+        if (str_ends_with($scan['reader'], '(phone)')) { $person['phone'] = true; $person['aliveAt'] = $state[$id]['aliveAt'] ?? $time; }
         $state[$id] = $person;
     }
     while ($nextHour <= $at) {

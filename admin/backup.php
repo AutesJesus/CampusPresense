@@ -366,32 +366,46 @@ $appUsersCounted = count(array_filter($appUsers, static fn($row) => $row['presen
 $accountsTotal = (int) $conn->query('SELECT COUNT(*) FROM users WHERE deleted_at IS NULL')->fetch_row()[0]; ?>
 <section class="settings-card app-users-card" id="app-users" aria-labelledby="app-users-title">
     <header class="settings-card-head"><span class="settings-card-icon"><?php echo $svg('<rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18.5h2"/><circle cx="12" cy="10" r="2.2"/><path d="M8.8 15a3.4 3.4 0 0 1 6.4 0"/>'); ?></span><div><h3 id="app-users-title">Who has the phone app</h3><p>People signed in to the Android app on a phone. Names are censored to keep them private.</p></div></header>
-    <div class="app-users-stats">
-        <span><strong><?php echo number_format(count($appUsers)); ?></strong> of <?php echo number_format($accountsTotal); ?> accounts</span>
-        <span><strong><?php echo number_format($appUsersWeek); ?></strong> opened it this week</span>
-        <span><strong><?php echo number_format($appUsersCounted); ?></strong> counted on campus</span>
+    <div class="credits-entry-row">
+        <span class="credits-entry-stats"><strong><?php echo number_format(count($appUsers)); ?></strong> of <?php echo number_format($accountsTotal); ?> accounts · <strong><?php echo number_format($appUsersWeek); ?></strong> opened it this week · <strong><?php echo number_format($appUsersCounted); ?></strong> counted on campus</span>
+        <button type="button" class="btn-outline btn-sm" data-app-users-open aria-haspopup="dialog"<?php echo $appUsers ? '' : ' disabled'; ?>>View list</button>
     </div>
-    <?php if (!$appUsers): ?>
-    <p class="mobile-app-empty">Nobody has signed in to the phone app yet.</p>
-    <?php else: ?>
-    <div class="app-users-list">
-        <table>
-            <thead><tr><th>Person</th><th>Role</th><th>Has the app since</th><th>Last opened</th><th>Counted on campus</th></tr></thead>
-            <tbody>
-            <?php foreach ($appUsers as $row): ?>
-                <tr>
-                    <td><strong class="occ-censored"><?php echo e(name_censored($row['first_name'] . ' ' . $row['last_name'])); ?></strong><?php echo (int) $row['phones'] > 1 ? ' <small class="muted">· ' . (int) $row['phones'] . ' phones</small>' : ''; ?></td>
-                    <td><?php echo e(ucfirst((string) $row['account_role'])); ?></td>
-                    <td><?php echo e(date('M j, Y', strtotime($row['since']))); ?></td>
-                    <td><?php echo e(time_ago($row['last_seen'], (int) $row['seen_ago'])); ?></td>
-                    <td><?php echo $row['presence_linked_at'] !== null ? '<span class="app-users-on">On</span>' : '<span class="muted">Off</span>'; ?></td>
-                </tr>
-            <?php endforeach; ?>
-            </tbody>
-        </table>
-    </div>
-    <?php endif; ?>
 </section>
+<?php if ($appUsers): ?>
+<dialog class="report-sheet app-users-sheet" id="app-users-dialog" aria-labelledby="app-users-dialog-title">
+    <header class="report-sheet-head">
+        <span class="occ-dialog-icon" aria-hidden="true"><?php echo $svg('<rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18.5h2"/><circle cx="12" cy="10" r="2.2"/><path d="M8.8 15a3.4 3.4 0 0 1 6.4 0"/>'); ?></span>
+        <div class="report-sheet-title"><h2 id="app-users-dialog-title">Who has the phone app</h2><p><?php echo number_format(count($appUsers)); ?> people, most recently opened first. Names are censored to keep them private.</p></div>
+        <button type="button" class="user-manage-close" data-app-users-close aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+    </header>
+    <div class="report-sheet-body">
+        <div class="app-users-list">
+            <table>
+                <thead><tr><th>Person</th><th>Role</th><th>Has the app since</th><th>Last opened</th><th>Counted on campus</th></tr></thead>
+                <tbody>
+                <?php foreach ($appUsers as $row): ?>
+                    <tr>
+                        <td><strong class="occ-censored"><?php echo e(name_censored($row['first_name'] . ' ' . $row['last_name'])); ?></strong><?php echo (int) $row['phones'] > 1 ? ' <small class="muted">· ' . (int) $row['phones'] . ' phones</small>' : ''; ?></td>
+                        <td><?php echo e(ucfirst((string) $row['account_role'])); ?></td>
+                        <td><?php echo e(date('M j, Y', strtotime($row['since']))); ?></td>
+                        <td><?php echo e(time_ago($row['last_seen'], (int) $row['seen_ago'])); ?></td>
+                        <td><?php echo $row['presence_linked_at'] !== null ? '<span class="app-users-on">On</span>' : '<span class="muted">Off</span>'; ?></td>
+                    </tr>
+                <?php endforeach; ?>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</dialog>
+<script>
+(() => {
+    const dialog = document.getElementById('app-users-dialog');
+    document.querySelector('[data-app-users-open]').addEventListener('click', () => dialog.showModal());
+    dialog.querySelector('[data-app-users-close]').addEventListener('click', () => dialog.close());
+    dialog.addEventListener('click', (event) => { if (event.target === dialog) dialog.close(); });
+})();
+</script>
+<?php endif; ?>
 
 <?php if (admin_can('users.manage')): // Credits on the About page, edited in a popup (includes/credits.php)
     $creditsOpen = ($_GET['credits'] ?? '') === 'open';

@@ -202,6 +202,7 @@ $roleIcons = [
     'security' => '<path d="M12 22s8-4 8-11V5l-8-3-8 3v6c0 7 8 11 8 11Z"/><path d="m9 12 2 2 4-4"/>',
     'drrm' => '<path d="M12 4 21 20H3L12 4Zm0 6v4.5m0 2.5v.5"/>',
     'scanner' => '<path d="M4 7V4h3M17 4h3v3M20 17v3h-3M7 20H4v-3M7 12h10M9 9v6m6-6v6"/>',
+    'adviser' => '<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/>',
     'student' => '<path d="M3 9.5 12 4l9 5.5-9 5.5-9-5.5Z"/><path d="M7 12v4.5c1.4 1.3 3.1 2 5 2s3.6-.7 5-2V12M21 9.5V15"/>',
     'employee' => '<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M3 13h18"/>',
 ];
@@ -220,7 +221,7 @@ $roleMeta = RBAC_STAFF_ROLES + RBAC_USER_ROLES;
 <section class="rbac-roles" aria-label="Roles">
     <?php foreach ($roleMeta as $role => $meta): $isUser = isset(RBAC_USER_ROLES[$role]); ?>
     <article class="rbac-role" style="--role:<?php echo $meta['color']; ?>">
-        <span class="rbac-role-icon"><?php echo $svg($roleIcons[$role]); ?></span>
+        <span class="rbac-role-icon"><?php echo $svg($roleIcons[$role] ?? '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>'); ?></span>
         <div>
             <h3><?php echo e($meta['label']); ?><small><?php echo $isUser ? 'User portal' : 'Staff portal'; ?></small></h3>
             <p><?php echo e($meta['hint']); ?></p>
