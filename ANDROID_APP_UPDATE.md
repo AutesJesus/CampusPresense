@@ -23,3 +23,14 @@ reconnecting.
 2. People on older versions see "Update available" inside the app and install it over the old one.
 3. Keep an eye on the first day: in Scan History, phone exits ("Last seen outside (phone)") should show the time
    people crossed the fence.
+
+## 1.12 (versionCode 13)
+
+- Ignores old saved locations (more than 2 minutes old). Android hands one over when the check starts; its out-of-date
+  "left" was ignored by the server, and the app then never sent the real one, so people stayed "on campus".
+- In the buffer zone it sends nothing at all (no "still here" either), so the server keeps what it knows, including a
+  card tap-out at the gate.
+- The download page's popup shows the real download progress and an "Install now" button (`CampusApp.downloadProgress`,
+  `CampusApp.installDownload`; the app asks Android for permission to install updates).
+
+Upload `dist\CampusPresense.apk` in **Advanced settings → Android app** as version **1.12**.
