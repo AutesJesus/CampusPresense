@@ -599,10 +599,10 @@ $icon = static fn(string $name): string => '<svg viewBox="0 0 24 24" aria-hidden
                     $appRelease = mobile_app_release('android');
                     $appNewer = $appRelease && $appRelease['version'] !== '' && $appInstalled !== null && version_compare($appRelease['version'], $appInstalled, '>');
                     // Apps before 1.11 always said 1.0 whatever their version.
-                    $appShown = $appInstalled === null || $appInstalled === '1.0' ? 'an older version' : 'version ' . $appInstalled; ?>
+                    $appShown = $appInstalled === null ? 'unknown' : ($appInstalled === '1.0' ? '1.10 or older' : $appInstalled); ?>
                 <div class="settings-divider"></div>
                 <div class="settings-app-version">
-                    <span><strong>App version</strong><small><?php echo $appNewer ? 'You have ' . e($appShown) . '. Version ' . e($appRelease['version']) . ' is available: download it and tap Update. Your account and settings stay.' : ($appInstalled === null || $appInstalled === '1.0' ? 'You have the newest version.' : 'You have version ' . e($appInstalled) . ', the newest.'); ?></small></span>
+                    <span><strong>App version</strong><b class="settings-app-installed">Installed: <?php echo e($appShown); ?></b><small><?php echo $appNewer ? 'Version ' . e($appRelease['version']) . ' is available: download it and tap Update. Your account and settings stay.' : 'This is the newest version.'; ?></small></span>
                     <?php if ($appNewer): ?><a class="btn btn-sm" href="../download.php">Update</a><?php else: ?><span class="settings-app-ok">Up to date</span><?php endif; ?>
                 </div>
                 <?php endif; ?>
