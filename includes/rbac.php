@@ -2,8 +2,9 @@
 /**
  * Role-based access control.
  *
- * Six roles. Staff sign in to the admin portal: Admin (always everything), Security and DRRM (what the
- * Roles & access page allows), and Scanner (the RFID scanner and nothing else, for gate stations and devices).
+ * Seven roles. Staff sign in to the admin portal: Admin (always everything), Security and DRRM (what the
+ * Roles & access page allows), Scanner (the RFID scanner and nothing else, for gate stations and devices) and Adviser
+ * (sees the console but changes nothing, with people's details masked: includes/adviser.php).
  * Students and employees use the user portal, with a few features that can be switched off per role.
  * Permissions not saved yet fall back to the defaults below.
  */
@@ -13,12 +14,18 @@ const RBAC_STAFF_ROLES = [
     'security' => ['label' => 'Security', 'hint' => 'Gate and security staff', 'color' => '#2f5fd0'],
     'drrm' => ['label' => 'DRRM', 'hint' => 'Disaster risk reduction and management office', 'color' => '#c98500'],
     'scanner' => ['label' => 'Scanner', 'hint' => 'Scanning stations only: records card taps, sees no history or people lists', 'color' => '#6d5bd0'],
+    'adviser' => ['label' => 'Adviser (view only)', 'hint' => 'Can look at every page but change, send or download nothing; names and ID numbers are hidden', 'color' => '#4c7a6b'],
 ];
 /**
  * Roles whose permissions are fixed (not on the Roles & access switches). Scanner stations, and later IoT gate
  * devices, only record taps; they never see scan history, people or any other page.
  */
-const RBAC_FIXED_ROLES = ['scanner' => ['scanner.use']];
+const RBAC_FIXED_ROLES = [
+    'scanner' => ['scanner.use'],
+    // View only: the pages to look at. Every change and download is refused for this role (includes/adviser.php),
+    // so the "manage" permissions here only open those pages for viewing.
+    'adviser' => ['dashboard.view', 'analytics.view', 'scans.view', 'occupancy.view', 'map.manage', 'emergency.control', 'alerts.send', 'hotlines.manage', 'security.view', 'audit.view', 'users.view'],
+];
 /** The only admin pages (and endpoints) a fixed Scanner account may open; settings.php is for its password. */
 const RBAC_SCANNER_PAGES = ['scanner.php', 'offline_scanner.php', 'scan_sync.php', 'settings.php'];
 const RBAC_USER_ROLES = [

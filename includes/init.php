@@ -27,6 +27,7 @@ require_once __DIR__ . '/hotlines.php';
 require_once __DIR__ . '/tickets.php';
 require_once __DIR__ . '/rbac.php';
 require_once __DIR__ . '/occupancy.php';
+require_once __DIR__ . '/adviser.php';
 require_once __DIR__ . '/occupancy_history.php';
 require_once __DIR__ . '/captcha.php';
 require_once __DIR__ . '/id_number.php';
@@ -347,6 +348,8 @@ function require_admin(): void
     if (!empty($adminAccount['must_change_password']) && basename($_SERVER['SCRIPT_NAME'] ?? '') !== 'settings.php') {
         redirect('/CampusPresense_2.0/admin/settings.php');
     }
+    // Adviser (view only): no changes or downloads, and people's details masked on every page.
+    if ($adminAccount['role'] === 'adviser') adviser_view_only_guard();
 }
 
 function e(string $value): string

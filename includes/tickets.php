@@ -29,7 +29,7 @@ const TICKET_REPLY_COOLDOWN_SECONDS = 3; // between two messages from one person
 function ticket_teams_for_staff(): array
 {
     $role = staff_role();
-    if ($role === 'admin') return array_keys(TICKET_TEAMS);
+    if ($role === 'admin' || $role === 'adviser') return array_keys(TICKET_TEAMS); // the adviser reads every office's (view only)
     return isset(TICKET_TEAMS[$role]) ? [$role] : [];
 }
 

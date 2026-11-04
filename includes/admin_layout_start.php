@@ -110,6 +110,9 @@ $layoutPrint = in_array($activeNav, ['map-manager', 'occupancy', 'analytics', 's
 <?php if (!in_array($activeNav, ['map-manager', 'occupancy'], true) && windows_app_banner_due()): // console in a Windows browser (not over the full-screen maps); "Not now" hides it for 30 days on this browser ?>
             <?php echo app_banner('cp_staff_app_banner_off', '../download_windows.php', 'Get the Windows app', 'Run the console in its own window from the Start menu, with the offline scanner ready when the internet drops.', '<rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4"/>'); ?>
 <?php endif; ?>
+<?php if (staff_role() === 'adviser'): // view-only account (includes/adviser.php) ?>
+            <div class="adviser-note" role="status"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg><span><strong>View only.</strong> Look around freely: nothing you press is saved or sent, and people's names and ID numbers are hidden.</span></div>
+<?php endif; ?>
 <?php $layoutEmergency = safety_emergency($conn); if ($layoutEmergency['active'] && $activeNav !== 'map-manager'): ?>
             <div class="emergency-banner emergency-banner-compact" role="status">
                 <span class="emergency-banner-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 4 21 20H3L12 4Zm0 6v4.5m0 2.5v.5"/></svg></span>
