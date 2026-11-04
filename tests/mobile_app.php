@@ -11,7 +11,7 @@ if (PHP_SAPI !== 'cli') {
 
 $scenarios = ['theme_dark_in_app_by_default', 'none_without_file', 'rejects_bad_files', 'saves_and_describes', 'hand_copied_file', 'remove', 'download_page_offers_file', 'download_page_without_file', 'download_page_iphone', 'banner_on_web_portal', 'banner_hidden_in_app_or_dismissed', 'admin_card',
     'windows_rejects_non_programs', 'windows_saves_separately', 'windows_page_offers_both', 'windows_page_without_file', 'sign_in_buttons', 'sign_in_buttons_hidden', 'staff_console_bar',
-    'welcome_choice_after_sign_up', 'welcome_choice_not_due'];
+    'welcome_choice_after_sign_up', 'welcome_choice_not_due', 'update_bar_in_older_app', 'update_bar_not_due'];
 $scenario = $argv[1] ?? null;
 
 if ($scenario === null) {
@@ -163,6 +163,30 @@ switch ($scenario) {
         $_SESSION['user'] = ['id' => $makeUser(), 'username' => $prefix];
         $page = 'user/dashboard.php';
         $testCheck = static fn(string $html) => [str_contains($html, 'data-app-banner') && str_contains($html, 'href="../download.php"') && str_contains($html, 'cp_app_banner_off'), 'a signed-in web user sees "Get the app" at the top of the portal'];
+        break;
+    case 'update_bar_in_older_app':
+        // An older app (it says its version in its browser name) sees "Update available" with a link to the download page.
+        $publish('1.2.0');
+        $_SERVER['HTTP_USER_AGENT'] = 'Mozilla/5.0 (Linux; Android 14) Chrome/130.0 Mobile CampusPresenseUser/1.1';
+        $_SESSION['user'] = ['id' => $makeUser(), 'username' => $prefix];
+        $page = 'user/dashboard.php';
+        $testCheck = static fn(string $html) => [str_contains($html, 'Update available: version 1.2.0') && str_contains($html, 'You have version 1.1') && str_contains($html, 'cp_app_update_off_1_2_0') && !str_contains($html, 'cp_app_banner_off'),
+            'an older app sees "Update available" (and not "Get the app")'];
+        break;
+    case 'update_bar_not_due':
+        $publish('1.2.0');
+        $_SERVER['HTTP_USER_AGENT'] = 'Mozilla/5.0 CampusPresenseUser/1.2.0';
+        $current = app_update_due();
+        $_SERVER['HTTP_USER_AGENT'] = 'Mozilla/5.0 CampusPresenseUser/1.10';
+        $newer = app_update_due();
+        $_SERVER['HTTP_USER_AGENT'] = 'Mozilla/5.0 CampusPresenseUser/1.1';
+        $_COOKIE[app_update_cookie('1.2.0')] = '1';
+        $dismissed = app_update_due();
+        $_COOKIE = [];
+        $_SERVER['HTTP_USER_AGENT'] = 'Mozilla/5.0 Chrome/130.0';
+        $browser = app_update_due();
+        $testCheck = static fn() => [$current === null && $newer === null && $dismissed === null && $browser === null,
+            'no update bar for the same or a newer app (1.10 > 1.2.0), after "Not now", or in a browser'];
         break;
     case 'banner_hidden_in_app_or_dismissed':
         $publish();
