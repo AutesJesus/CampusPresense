@@ -16,9 +16,10 @@
 const PRESENCE_GEO_KEEP_DAYS = 2;
 const PRESENCE_TAP_GRACE_SECONDS = 120; // after a card tap, ignore a phone reading that says the opposite for this long
 const PRESENCE_FLIP_SECONDS = 300; // a phone side change that reverses within this long is a GPS blip: both are forgotten
-// Buffer zone: a phone reading closer to the fence than this (or than its own GPS accuracy) can't tell the side, so the
-// last side is kept. Stops GPS drift near the fence flipping people in and out. Sent to the app; drawn in Map Manager only.
-const PRESENCE_FENCE_BUFFER_METRES = 25;
+// Buffer zone: a band outside the fence, the fence pushed out this far with the same corners (assets/js/fence-buffer.js).
+// Inside the fence counts as inside; a phone in the band can't tell, so its last side is kept. Stops GPS drift near the
+// fence flipping people in and out. Sent to the app; drawn in Map Manager only (users never see it).
+const PRESENCE_FENCE_BUFFER_METRES = 35;
 const PRESENCE_WINDOW_MINUTES = 3;
 const PRESENCE_TOKEN_DAYS = 30;
 const PRESENCE_MIN_SECONDS = 40; // pings closer together than this are ignored
