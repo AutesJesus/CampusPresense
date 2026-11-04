@@ -18,7 +18,7 @@ $scenarios = ['token_needs_sign_in', 'token_for_signed_in', 'forged_and_expired_
     'area_from_phone', 'area_bad_values_ignored', 'outside_clears_area', 'stale_area_not_shown', 'last_scan_is_a_card_tap',
     'background_ping_sends_area', 'config_needs_sign_in', 'config_has_fence_buildings_grid',
     'offline_exit_logged_at_real_time', 'offline_burst_in_order', 'late_reading_before_tap_ignored', 'reading_time_checked', 'late_reading_not_counted_now', 'ping_endpoint_reading_time', 'ping_endpoint_too_old',
-    'silent_phone_stops_counting', 'card_entry_still_counts'];
+    'silent_phone_stops_counting', 'card_entry_still_counts', 'first_reading_logs_nothing', 'new_user_first_check_logs_nothing'];
 $scenario = $argv[1] ?? null;
 
 if ($scenario === null) {
@@ -67,9 +67,34 @@ $onCampus = static fn(int $id): bool => (bool) $conn->query('SELECT ' . alert_on
 
 // Unix time of a user's newest phone-logged entry / exit and newest stretch (to compare with when the phone saw it).
 $phoneRowAt = static fn(int $id, string $direction): int => (int) ($conn->query("SELECT UNIX_TIMESTAMP(MAX(scanned_at)) AS t FROM rfid_scans WHERE user_id = {$id} AND source = 'phone' AND direction = '{$direction}'")->fetch_assoc()['t'] ?? 0);
+// The phone was already counting: a stretch on one side since $since minutes ago, last heard $last minutes ago.
+$phoneWas = static fn(int $id, bool $inside, int $since, int $last) => $conn->query('INSERT INTO user_geo_events (user_id, inside, started_at, last_seen_at) VALUES (' . $id . ', ' . (int) $inside . ", NOW() - INTERVAL {$since} MINUTE, NOW() - INTERVAL {$last} MINUTE)");
 $stretchAt = static fn(int $id): array => $conn->query("SELECT inside, UNIX_TIMESTAMP(started_at) AS t FROM user_geo_events WHERE user_id = {$id} ORDER BY started_at DESC, id DESC LIMIT 1")->fetch_assoc() ?? [];
 
 switch ($scenario) {
+    case 'first_reading_logs_nothing':
+        // Tapped in this morning, went home, then signed in to the app (or turned counting on) at home: the phone's first
+        // reading says outside, but it never saw them leave. Off campus now, with no exit logged at sign-in time.
+        [$id, $token] = $linkedUser();
+        $scan($id, 'entry', 300);
+        presence_ping($conn, $token, false, 'left');
+        $phoneRows = (int) $conn->query("SELECT COUNT(*) FROM rfid_scans WHERE user_id = {$id} AND source = 'phone'")->fetch_row()[0];
+        $inside = $onCampus($id);
+        // Coming back later: on campus again (the card's entry is still the last row, so no duplicate entry is added).
+        $conn->query("UPDATE user_geo_events SET started_at = NOW() - INTERVAL 30 MINUTE WHERE user_id = {$id}");
+        presence_ping($conn, $token, true);
+        $back = $onCampus($id);
+        $testCheck = static fn() => [$phoneRows === 0 && !$inside && $back,
+            'the first reading after signing in sets "off campus" without logging an exit; coming back counts as on campus'];
+        break;
+    case 'new_user_first_check_logs_nothing':
+        // A new user opens the app (or the map) on campus: on campus now, but nothing in their scan history.
+        $conn->query("INSERT INTO users (username, password_hash, first_name, last_name, email, phone, department_course, account_role, presence_linked_at) VALUES ('zzgeonew', 'x', 'Zz', 'New', 'zzgeonew@example.test', '', 'BSIT', 'student', NOW() - INTERVAL 1 MINUTE)");
+        $id = (int) $conn->insert_id;
+        presence_geo_record($conn, $id, true);
+        $rows = (int) $conn->query("SELECT COUNT(*) FROM rfid_scans WHERE user_id = {$id}")->fetch_row()[0];
+        $testCheck = static fn() => [$rows === 0 && $onCampus($id), 'a new user\'s first check marks them on campus without an entry in their scan history'];
+        break;
     case 'silent_phone_stops_counting':
         // On campus by the phone alone, then the phone went quiet 3 hours ago (its "left" never arrived): not on campus
         // any more, on the dashboard / alerts rule and in Occupancy.
@@ -98,6 +123,7 @@ switch ($scenario) {
         // gets signal: the exit is logged at the time it happened, not now.
         [$id, $token] = $linkedUser();
         $scan($id, 'entry', 180);
+        $phoneWas($id, true, 170, 61);
         $leftAt = time() - 3600;
         $result = presence_ping($conn, $token, false, 'left', null, null, $leftAt);
         $exitAt = $phoneRowAt($id, 'exit');
@@ -109,6 +135,7 @@ switch ($scenario) {
         // Offline for a while: out 50 min ago, back in 20 min ago, sent together when signal returns, then a live ping.
         [$id, $token] = $linkedUser();
         $scan($id, 'entry', 240);
+        $phoneWas($id, true, 230, 51);
         $out = time() - 50 * 60; $in = time() - 20 * 60;
         presence_ping($conn, $token, false, 'left', null, null, $out);
         presence_ping($conn, $token, true, '', null, null, $in);
@@ -153,6 +180,7 @@ switch ($scenario) {
         // The endpoint passes at= through (no sign-in, like the app in the background).
         [$id, $token] = $linkedUser();
         $scan($id, 'entry', 180);
+        $phoneWas($id, true, 170, 31);
         $leftAt = time() - 1800;
         unset($_SESSION['user'], $_SESSION['_csrf_token']);
         $_SERVER['REQUEST_METHOD'] = 'POST';
@@ -364,8 +392,9 @@ switch ($scenario) {
         // Inside since this morning, then readings that jump across the fence within seconds (the bug in the log:
         // exit, entry, exit, entry… one second apart). Only a change that holds is logged.
         [$id, $linked] = $linkedUser();
+        $phoneWas($id, false, 120, 60); // away earlier, counting
         presence_geo_record($conn, $id, true);
-        $conn->query("UPDATE user_geo_events SET started_at = NOW() - INTERVAL 30 MINUTE WHERE user_id = {$id}");
+        $conn->query("UPDATE user_geo_events SET started_at = NOW() - INTERVAL 30 MINUTE WHERE user_id = {$id} AND inside = 1");
         $conn->query("UPDATE rfid_scans SET scanned_at = NOW() - INTERVAL 30 MINUTE WHERE user_id = {$id}");
         foreach ([false, true, false, true, false, true] as $inside) presence_geo_record($conn, $id, $inside);
         $phoneRows = $conn->query("SELECT direction FROM rfid_scans WHERE user_id = {$id} AND source = 'phone' ORDER BY id")->fetch_all(MYSQLI_ASSOC);
@@ -374,7 +403,7 @@ switch ($scenario) {
         // A real exit that holds is still logged straight away.
         presence_geo_record($conn, $id, false);
         $exitRows = (int) $conn->query("SELECT COUNT(*) AS n FROM rfid_scans WHERE user_id = {$id} AND source = 'phone' AND direction = 'exit'")->fetch_assoc()['n'];
-        $testCheck = static fn() => [array_column($phoneRows, 'direction') === ['entry'] && $stretches === 1 && $stillIn && $exitRows === 1 && !$onCampus($id),
+        $testCheck = static fn() => [array_column($phoneRows, 'direction') === ['entry'] && $stretches === 2 && $stillIn && $exitRows === 1 && !$onCampus($id),
             'readings that flip back within 5 minutes leave no entry / exit rows; a change that holds is logged at once'];
         break;
     case 'phone_exit_logged_next_tap_entry':
@@ -383,6 +412,7 @@ switch ($scenario) {
         [$id, $linked] = $linkedUser();
         $conn->query("UPDATE users SET rfid_number = 'ZZGEO1' WHERE id = {$id}");
         $scan($id, 'entry', 120);
+        $phoneWas($id, true, 110, 5); // on campus, counting
         presence_geo_record($conn, $id, false);
         $logged = $conn->query("SELECT direction, reader_location, source FROM rfid_scans WHERE user_id = {$id} ORDER BY id DESC LIMIT 1")->fetch_assoc();
         $conn->query("INSERT INTO admins (username, password_hash, must_change_password, role, is_active) VALUES ('zzgeo-guard', 'x', 0, 'security', 1)");
@@ -492,6 +522,7 @@ switch ($scenario) {
         [$id, $linked] = $linkedUser();
         $conn->query("UPDATE users SET rfid_number = 'ZZGEO1', email_verified_at = NOW() WHERE id = {$id}");
         $scan($id, 'exit', 180);
+        $phoneWas($id, false, 170, 5);
         presence_geo_record($conn, $id, true); // logs "Last seen inside (phone)" now
         $_SESSION['user'] = ['id' => $id, 'username' => 'zzgeo'];
         $_SERVER['REQUEST_METHOD'] = 'GET';
