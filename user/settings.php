@@ -594,8 +594,8 @@ $icon = static fn(string $name): string => '<svg viewBox="0 0 24 24" aria-hidden
                     })();
                 </script>
                 <div class="settings-app-version" data-count-note hidden>
-                    <span><strong>On-campus notification</strong><small>Android shows a quiet "On campus / Away from campus" note while the app counts you; apps can't hide it themselves. Tap Hide and switch it off: counting keeps working, and alerts still reach you.</small><b class="settings-app-installed" data-count-note-state></b></span>
-                    <button type="button" class="btn-outline btn-sm" data-count-note-open>Hide</button>
+                    <span><strong>Hide the On-campus note</strong><small>Android shows a quiet "On campus / Away from campus" note while the app counts you; apps can't hide it themselves. Tap Hide and switch it off: counting keeps working, and alerts still reach you.</small><b class="settings-app-installed" data-count-note-state></b></span>
+                    <button type="button" class="btn-outline btn-sm" data-count-note-open>Hide note</button>
                 </div>
                 <script>
                     (() => {
@@ -605,8 +605,8 @@ $icon = static fn(string $name): string => '<svg viewBox="0 0 24 24" aria-hidden
                         const button = row.querySelector('[data-count-note-open]'), state = row.querySelector('[data-count-note-state]');
                         const show = () => {
                             const shown = app.countNoteShown();
-                            state.textContent = shown ? 'Notification: shown' : 'Notification: hidden';
-                            button.textContent = shown ? 'Hide' : 'Show';
+                            state.textContent = shown ? 'On-campus note: shown' : 'On-campus note: hidden';
+                            button.textContent = shown ? 'Hide note' : 'Show note';
                         };
                         row.hidden = false;
                         button.addEventListener('click', () => app.countNoteSettings());
