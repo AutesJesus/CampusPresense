@@ -145,7 +145,10 @@ function presence_geo_record(mysqli $conn, int $userId, bool $inside, ?int $at =
     }
     $stmt->execute();
     $stmt->close();
-    if (!$same) presence_log_side($conn, $userId, $inside, $at);
+    // An entry / exit goes in the scan log only when the phone saw itself cross: a change from its own previous reading.
+    // The first reading (a new account, signing in again, or "Count me on campus" turned back on) only sets the status:
+    // the phone doesn't know when the person arrived or left, so it mustn't log one at sign-in time.
+    if (!$same && $latest !== null) presence_log_side($conn, $userId, $inside, $at);
     if (random_int(1, 50) === 1) $conn->query('DELETE FROM user_geo_events WHERE last_seen_at < NOW() - INTERVAL ' . PRESENCE_GEO_KEEP_DAYS . ' DAY');
     return !$same;
 }
