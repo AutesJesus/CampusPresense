@@ -285,7 +285,7 @@ try { if (localStorage.getItem('mm-ui') !== 'classic') document.body.classList.a
     $stripTools = [
         ['Campus', [
             ['for' => 'draw-fence', 'tab' => 'setup', 'key' => 'F', 'tip' => 'Draw campus fence', 'desc' => 'Click around the campus boundary, then click the first point to close it. This is the geofence.', 'icon' => '<path d="M5 7.5 11 4l8 3-1.5 10L9 20l-5-5.5L5 7.5Z"/><circle cx="11" cy="4" r="1.2"/><circle cx="19" cy="7" r="1.2"/><circle cx="9" cy="20" r="1.2"/>'],
-            ['for' => 'edit-fence', 'tab' => 'setup', 'key' => 'E', 'tip' => 'Edit fence points', 'desc' => 'Drag points to move them, drag a faded middle point to add one, click a point to remove it. Press again to finish.', 'icon' => '<path d="M4 20h4L19 9l-4-4L4 16v4Z"/><path d="m13 7 4 4"/>'],
+            ['for' => 'edit-fence', 'tab' => 'setup', 'key' => 'E', 'tip' => 'Edit fence points', 'desc' => 'Drag points to move them, drag a faded middle point to add one, right-click a point to delete it. Press again to finish.', 'icon' => '<path d="M4 20h4L19 9l-4-4L4 16v4Z"/><path d="m13 7 4 4"/>'],
             ['for' => 'draw-user-area', 'tab' => 'setup', 'key' => 'A', 'tip' => 'Draw user map area', 'desc' => 'Drag a rectangle: the part of the map people can move around in on their campus map.', 'icon' => '<path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/>'],
             ['for' => 'draw-path', 'tab' => 'setup', 'key' => 'P', 'tip' => 'Draw campus path', 'desc' => 'Click along a walking route, then double-click to finish. Shown highlighted on the campus map.', 'icon' => '<circle cx="6" cy="18" r="2"/><circle cx="18" cy="6" r="2"/><path d="M8 18h7a3 3 0 0 0 0-6H9a3 3 0 0 1 0-6h7"/>'],
             ['for' => 'load-osm', 'tab' => 'setup', 'key' => 'B', 'tip' => 'Load buildings & roads', 'desc' => 'Fetches building outlines and roads inside the fence from OpenStreetMap. Save them so the map loads instantly.', 'icon' => '<path d="M3 21h18M5 21V8l7-4v17M12 21V10l7 3v8"/>'],
@@ -1226,12 +1226,12 @@ try { if (localStorage.getItem('mm-ui') !== 'classic') document.body.classList.a
         area: { color: '#3b82a0', weight: 2, dashArray: '7 6', fillOpacity: 0.04 },
         path: { pane: 'osmRoutesPane', color: '#1677ff', weight: 5, opacity: 1 },
     };
-    const map = L.map('campus-map', { zoomControl: false }).setView([12.8797, 121.7740], 5);
+    const map = L.map('campus-map', { zoomControl: false, maxZoom: 22 }).setView([12.8797, 121.7740], 5);
     L.control.zoom({ position: 'bottomright' }).addTo(map);
     // Map style (Layers menu): OpenStreetMap shown soft, standard or dark (CSS filters, see .mm-map.base-*), or Esri
     // satellite imagery. Remembered in this browser.
-    const osmTiles = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors' });
-    const satelliteTiles = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, maxNativeZoom: 18, attribution: 'Imagery &copy; Esri, Maxar, Earthstar Geographics' });
+    const osmTiles = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 22, maxNativeZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors' });
+    const satelliteTiles = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 22, maxNativeZoom: 18, attribution: 'Imagery &copy; Esri, Maxar, Earthstar Geographics' });
     const setBase = (name) => {
         const base = ['soft', 'standard', 'dark', 'satellite'].includes(name) ? name : 'standard';
         ['soft', 'standard', 'dark', 'satellite'].forEach((key) => map.getContainer().classList.toggle(`base-${key}`, key === base));
@@ -1389,9 +1389,44 @@ try { if (localStorage.getItem('mm-ui') !== 'classic') document.body.classList.a
         $(buttonId).textContent = 'Done';
         say(hint);
     }
-    $('edit-fence').addEventListener('click', () => toggleEditing(fenceShape, 'edit-fence', 'Edit points', 'Drag the white squares to move points. Drag a faded middle square to add a point; click a point to remove it.'));
+    $('edit-fence').addEventListener('click', () => toggleEditing(fenceShape, 'edit-fence', 'Edit points', 'Drag the white squares to move points. Drag a faded middle square to add a point; right-click a point to delete it.'));
     $('edit-user-area').addEventListener('click', () => toggleEditing(userArea, 'edit-user-area', 'Resize', 'Drag the corners to resize the map area, or the center to move it.'));
-    $('edit-path').addEventListener('click', () => toggleEditing(pathShape, 'edit-path', 'Edit points', 'Drag points to reshape the path.'));
+    $('edit-path').addEventListener('click', () => toggleEditing(pathShape, 'edit-path', 'Edit points', 'Drag points to reshape the path; right-click a point to delete it.'));
+
+    // Right-click a point while editing the fence or path: a small menu to delete just that point.
+    const pointMenu = document.createElement('div');
+    pointMenu.className = 'mm-point-menu';
+    pointMenu.hidden = true;
+    pointMenu.innerHTML = '<button type="button" data-delete-point><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M10 11v6M14 11v6M6 7l1 12h10l1-12M9 7V4h6v3"/></svg>Delete point</button><small></small>';
+    map.getContainer().append(pointMenu);
+    let menuMarker = null;
+    const closePointMenu = () => { pointMenu.hidden = true; menuMarker = null; };
+    map.getContainer().addEventListener('contextmenu', (event) => {
+        const icon = event.target.closest('.leaflet-editing-icon');
+        const handlers = editing && editing.layer.editing && editing.layer.editing._verticesHandlers;
+        if (!icon || !handlers) return;
+        let found = null;
+        handlers.forEach((handler) => (handler._markers || []).forEach((marker) => { if (marker._icon === icon) found = { marker, handler }; }));
+        event.preventDefault();
+        if (!found) { closePointMenu(); return; } // a faded middle square: nothing to delete yet
+        const minPoints = found.handler._poly instanceof L.Polygon ? 4 : 3;
+        const canDelete = found.handler._defaultShape().length >= minPoints;
+        menuMarker = canDelete ? found.marker : null;
+        pointMenu.querySelector('button').disabled = !canDelete;
+        pointMenu.querySelector('small').textContent = canDelete ? '' : `Keep at least ${minPoints - 1} points`;
+        const box = map.getContainer().getBoundingClientRect();
+        pointMenu.style.left = `${Math.min(event.clientX - box.left, box.width - 170)}px`;
+        pointMenu.style.top = `${Math.min(event.clientY - box.top, box.height - 70)}px`;
+        pointMenu.hidden = false;
+        pointMenu.querySelector('button').focus();
+    });
+    pointMenu.querySelector('[data-delete-point]').addEventListener('click', () => {
+        if (menuMarker) { menuMarker.fire('click'); say('Point deleted. Save to keep this change.'); }
+        closePointMenu();
+    });
+    document.addEventListener('pointerdown', (event) => { if (!pointMenu.hidden && !pointMenu.contains(event.target)) closePointMenu(); });
+    document.addEventListener('keydown', (event) => { if (event.key === 'Escape') closePointMenu(); });
+    map.on('movestart zoomstart', closePointMenu);
 
     let activeDraw = null;
     // The Cancel button in the map's status bar is shown while drawing, placing or testing.
