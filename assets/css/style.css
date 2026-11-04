@@ -8827,6 +8827,12 @@ input::-ms-reveal, input::-ms-clear { display: none; }
 .mm-point-menu svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .mm-point-menu small { padding: 0 10px 4px; color: var(--muted); font-size: 11.5px; }
 .mm-point-menu small:empty { display: none; }
+/* Profile > Preferences (in the app): the app's version and the Update button */
+.settings-app-version { display: flex; align-items: center; gap: 12px; }
+.settings-app-version > span:first-child { display: grid; flex: 1; gap: 2px; min-width: 0; }
+.settings-app-version small { color: var(--muted); }
+.settings-app-version .btn { flex: none; }
+.settings-app-ok { flex: none; padding: 4px 10px; border-radius: 999px; background: color-mix(in srgb, #2e7a57 14%, transparent); color: #2e7a57; font-size: 12px; font-weight: 700; }
 /* Advanced settings (locked area): the roll call, hidden behind an eye button */
 .adv-roll-head { align-items: center; }
 .adv-roll-head h4 { display: flex; align-items: center; gap: 8px; }

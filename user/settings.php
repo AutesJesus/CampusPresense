@@ -46,7 +46,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $pushes = isset($_POST['receive_push_notifications']) ? 1 : 0;
         $save = $conn->prepare('UPDATE users SET receive_email_notifications = ?, receive_sms_notifications = ?, receive_push_notifications = ? WHERE id = ?');
         $uid = (int) current_user()['id']; $save->bind_param('iiii', $enabled, $texts, $pushes, $uid); $save->execute(); $save->close();
-        flash('ok', 'Notification preferences saved.'); redirect('settings.php');
+        flash('ok', 'Notification settings saved.'); redirect('settings.php');
     }
     if (($_POST['action'] ?? '') === 'set_email_2fa') {
         $uid = (int) current_user()['id'];
@@ -457,7 +457,7 @@ $icon = static fn(string $name): string => '<svg viewBox="0 0 24 24" aria-hidden
             <a href="#personal"><?php echo $icon('person'); ?><span>Personal<span class="settings-nav-more"> info</span></span></a>
             <a href="#campus-id"><?php echo $icon('card'); ?>Campus ID</a>
             <a href="#security"><?php echo $icon('lock'); ?>Security</a>
-            <a href="#notification-settings"><?php echo $icon('sliders'); ?>Preferences</a>
+            <a href="#notification-settings"><?php echo $icon('sliders'); ?>Settings</a>
             <a href="#missing-id-settings"><?php echo $icon('alert'); ?>Missing ID</a>
         </nav>
 
@@ -528,7 +528,7 @@ $icon = static fn(string $name): string => '<svg viewBox="0 0 24 24" aria-hidden
             </section>
 
             <section class="settings-card" id="notification-settings" aria-labelledby="preferences-title">
-                <header class="settings-card-head"><span class="settings-card-icon"><?php echo $icon('sliders'); ?></span><div><h3 id="preferences-title">Preferences</h3><p>How the portal looks, and how we notify you.</p></div></header>
+                <header class="settings-card-head"><span class="settings-card-icon"><?php echo $icon('sliders'); ?></span><div><h3 id="preferences-title">Settings</h3><p>How the portal looks, and how we notify you.</p></div></header>
                 <fieldset class="settings-options settings-theme-options">
                     <legend>Appearance</legend>
                     <label class="settings-option settings-theme"><input type="radio" name="ui_theme" value="light" <?php echo user_ui_theme($profile['ui_theme'] ?? '') === 'light' ? 'checked' : ''; ?>><span class="settings-theme-preview is-light" aria-hidden="true"><i></i><i></i><i></i></span><span><strong>Light</strong><small>Bright and neutral</small></span></label>
@@ -548,6 +548,17 @@ $icon = static fn(string $name): string => '<svg viewBox="0 0 24 24" aria-hidden
                     <span><strong>Push notifications</strong><small>Campus alerts and updates pop up on phones where you're signed in to the Campus Presence app. Emergency alerts always come through, even when this is off.</small><small class="settings-push-blocked" data-push-blocked hidden>Android is blocking notifications from this app. <button type="button" class="settings-inline-link" data-push-allow>Allow notifications</button></small></span>
                     <input id="receive_push_notifications" name="receive_push_notifications" type="checkbox" role="switch" value="1" <?php echo !isset($profile['receive_push_notifications']) || !empty($profile['receive_push_notifications']) ? 'checked' : ''; ?>>
                 </label>
+                <label class="settings-switch" for="map-buffer">
+                    <span><strong>Show the buffer zone on the campus map</strong><small>A shaded band <?php echo PRESENCE_FENCE_BUFFER_METRES; ?> m outside the campus fence. While you're in it, you keep your last status (on or off campus), so your phone's GPS drifting near the fence doesn't switch you by mistake. Saved on this device.</small></span>
+                    <input id="map-buffer" type="checkbox" role="switch" data-no-dirty>
+                </label>
+                <script>
+                    (() => {
+                        const box = document.getElementById('map-buffer');
+                        try { box.checked = localStorage.getItem('cp-map-buffer') === '1'; } catch (_) { /* storage blocked */ }
+                        box.addEventListener('change', () => { try { localStorage.setItem('cp-map-buffer', box.checked ? '1' : '0'); } catch (_) { /* storage blocked */ } });
+                    })();
+                </script>
                 <?php if (is_user_app()): ?>
                 <script>
                     (() => {
@@ -582,6 +593,18 @@ $icon = static fn(string $name): string => '<svg viewBox="0 0 24 24" aria-hidden
                         window.campusPresenceChanged = (on) => { box.checked = on; box.disabled = false; };
                     })();
                 </script>
+                <?php endif; ?>
+                <?php if (is_user_app()): // the app's version, and where to update it
+                    $appInstalled = user_app_version();
+                    $appRelease = mobile_app_release('android');
+                    $appNewer = $appRelease && $appRelease['version'] !== '' && $appInstalled !== null && version_compare($appRelease['version'], $appInstalled, '>');
+                    // Apps before 1.11 always said 1.0 whatever their version.
+                    $appShown = $appInstalled === null || $appInstalled === '1.0' ? 'an older version' : 'version ' . $appInstalled; ?>
+                <div class="settings-divider"></div>
+                <div class="settings-app-version">
+                    <span><strong>App version</strong><small><?php echo $appNewer ? 'You have ' . e($appShown) . '. Version ' . e($appRelease['version']) . ' is available: download it and tap Update. Your account and settings stay.' : ($appInstalled === null || $appInstalled === '1.0' ? 'You have the newest version.' : 'You have version ' . e($appInstalled) . ', the newest.'); ?></small></span>
+                    <?php if ($appNewer): ?><a class="btn btn-sm" href="../download.php">Update</a><?php else: ?><span class="settings-app-ok">Up to date</span><?php endif; ?>
+                </div>
                 <?php endif; ?>
                 <?php $myCredit = credits_for_user($conn, (int) $profile['id']); ?>
                 <div class="settings-divider"></div>

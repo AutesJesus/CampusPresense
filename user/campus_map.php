@@ -172,6 +172,7 @@ $jsonFlags = JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APO
 </div>
 
 <script src="../assets/vendor/leaflet/leaflet.js"></script>
+<script src="../assets/js/fence-buffer.js?v=<?php echo (int) filemtime(__DIR__ . '/../assets/js/fence-buffer.js'); ?>"></script>
 <script src="../assets/js/safety-map.js?v=<?php echo (int) filemtime(__DIR__ . '/../assets/js/safety-map.js'); ?>"></script>
 <script src="../assets/js/evac-route.js?v=<?php echo (int) filemtime(__DIR__ . '/../assets/js/evac-route.js'); ?>"></script>
 <script src="../assets/js/user-location.js?v=<?php echo (int) filemtime(__DIR__ . '/../assets/js/user-location.js'); ?>"></script>
@@ -342,6 +343,11 @@ $jsonFlags = JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APO
         L.geoJSON(fence, { pane: 'fencePane', style: { color: '#b4505a', weight: w(12), opacity: 0.18, fill: false, interactive: false } }).addTo(groups.fence);
         L.geoJSON(fence, { pane: 'fencePane', style: { color: '#ffffff', weight: w(6), opacity: 0.95, fill: false, interactive: false } }).addTo(groups.fence);
         L.geoJSON(fence, { pane: 'fencePane', style: { color: '#b4505a', weight: w(3), opacity: 1, fillColor: '#ffffff', fillOpacity: 0.04, interactive: false } }).addTo(groups.fence);
+        // The buffer zone (Profile > Settings, off by default): a band just outside the fence where the phone keeps
+        // its last side, so GPS drift doesn't switch you to off campus.
+        let showBuffer = false;
+        try { showBuffer = localStorage.getItem('cp-map-buffer') === '1'; } catch (_) { /* storage blocked */ }
+        if (showBuffer && window.fenceBufferRing) holes.forEach((ring) => L.polygon([fenceBufferRing(ring, <?php echo PRESENCE_FENCE_BUFFER_METRES; ?>), ring], { pane: 'fencePane', color: '#d08a1e', weight: 1.5, opacity: 0.85, dashArray: '6 5', fillColor: '#e0a43a', fillOpacity: 0.22, interactive: false }).addTo(groups.fence));
     }
     if (pathway) {
         L.geoJSON(pathway, { pane: 'osmRoutesPane', style: { color: '#ffffff', weight: w(9), opacity: 1 }, interactive: false }).addTo(detailLayer);
