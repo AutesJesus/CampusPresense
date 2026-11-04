@@ -27,8 +27,8 @@ $perks = [
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Get the app | Campus Presense</title>
-    <?php $pageDescription = 'Download the Campus Presense Android app: campus alerts, your campus ID and the emergency map on your phone.'; echo page_head_guard() . page_head_icons(); ?>
+    <title>Get the app | Campus Presence</title>
+    <?php $pageDescription = 'Download the Campus Presence Android app: campus alerts, your campus ID and the emergency map on your phone.'; echo page_head_guard() . page_head_icons(); ?>
     <link rel="preload" href="assets/fonts/plus-jakarta-sans-latin.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="stylesheet" href="assets/css/style.css?v=<?php echo (int) filemtime(__DIR__ . '/assets/css/style.css'); ?>">
 </head>
@@ -36,7 +36,7 @@ $perks = [
 <main class="landing dl-page">
     <section class="landing-hero">
         <span class="landing-mark"><?php echo brand_logo_animated('is-intro'); ?></span>
-        <h1>Get the Campus Presense app</h1>
+        <h1>Get the Campus Presence app</h1>
         <p class="landing-tagline">Your campus ID, attendance, live alerts and the emergency map, in one app on your Android phone.</p>
     </section>
 
@@ -72,7 +72,7 @@ $perks = [
             <li><strong>Tap Download for Android.</strong> Your phone saves the file.</li>
             <li><strong>Open the downloaded file</strong> from the notification or your Downloads folder.</li>
             <li><strong>If asked, allow "Install unknown apps"</strong> for your browser, then go back.</li>
-            <li><strong>Tap Install</strong>, open Campus Presense and sign in with your usual account. If Google Play Protect stops it, see below.</li>
+            <li><strong>Tap Install</strong>, open Campus Presence and sign in with your usual account. If Google Play Protect stops it, see below.</li>
             <li><strong>Set location to "Allow all the time"</strong> so your time on campus is recorded accurately. <a href="#allow-location">See how</a>.</li>
         </ol>
     </section>
@@ -90,8 +90,8 @@ $perks = [
             </figure>
         </div>
         <div class="dl-why-blocked">
-            <p><strong>Why this happens:</strong> Campus Presense is a student capstone project, so it isn't on the Play Store yet; it's shared directly from this site. Play Protect warns about <em>any</em> app from a developer it hasn't seen before, and "App blocked to protect your device" is that warning. It doesn't mean a virus was found.</p>
-            <p>The app is the same Campus Presense you use on the website, in its own app. To be sure your copy is the real one, download it only from this page; you can also compare its fingerprint below.</p>
+            <p><strong>Why this happens:</strong> Campus Presence is a student capstone project, so it isn't on the Play Store yet; it's shared directly from this site. Play Protect warns about <em>any</em> app from a developer it hasn't seen before, and "App blocked to protect your device" is that warning. It doesn't mean a virus was found.</p>
+            <p>The app is the same Campus Presence you use on the website, in its own app. To be sure your copy is the real one, download it only from this page; you can also compare its fingerprint below.</p>
         </div>
         <p class="dl-note">If Play Protect later asks to scan or send the app for review, you can allow it; it doesn't remove the app.</p>
         <?php if ($release['notes'] !== ''): ?>
@@ -106,15 +106,15 @@ $perks = [
 
     <section class="dl-section" id="allow-location" aria-labelledby="dl-location">
         <h2 id="dl-location">After installing: allow location "all the time"</h2>
-        <p class="dl-lead">To record your time on campus accurately, please set Campus Presense's location permission to <b>Allow all the time</b>, and keep the app on your phone for about a week while we pilot test it. Thank you!</p>
+        <p class="dl-lead">To record your time on campus accurately, please set Campus Presence's location permission to <b>Allow all the time</b>, and keep the app on your phone for about a week while we pilot test it. Thank you!</p>
         <div class="dl-guide dl-guide-single">
             <figure>
-                <img src="assets/img/install/location-allow-all.jpg?v=<?php echo (int) @filemtime(__DIR__ . '/assets/img/install/location-allow-all.jpg'); ?>" width="540" height="1062" loading="lazy" alt="Android's Location permission screen for Campus Presense, with Allow all the time selected and highlighted.">
-                <figcaption><span>1</span><p>On your phone, open <b>Settings</b> › <b>Apps</b> › <b>Campus Presense</b> › <b>Permissions</b> › <b>Location</b>, then choose <b>Allow all the time</b>.</p></figcaption>
+                <img src="assets/img/install/location-allow-all.jpg?v=<?php echo (int) @filemtime(__DIR__ . '/assets/img/install/location-allow-all.jpg'); ?>" width="540" height="1062" loading="lazy" alt="Android's Location permission screen for Campus Presence, with Allow all the time selected and highlighted.">
+                <figcaption><span>1</span><p>On your phone, open <b>Settings</b> › <b>Apps</b> › <b>Campus Presence</b> › <b>Permissions</b> › <b>Location</b>, then choose <b>Allow all the time</b>.</p></figcaption>
             </figure>
         </div>
         <div class="dl-why-blocked dl-location-why">
-            <p><strong>Your location stays private.</strong> Your exact location never leaves your phone; Campus Presense only learns whether you're inside or outside the campus.</p>
+            <p><strong>Your location stays private.</strong> Your exact location never leaves your phone; Campus Presence only learns whether you're inside or outside the campus.</p>
             <p><strong>It's only about the campus.</strong> The check uses the campus fence: when you're away, it simply notes that you're off campus, nothing more.</p>
             <p><strong>You're in control.</strong> You can turn it off anytime in the app under Profile › Count me on campus.</p>
         </div>
@@ -122,7 +122,7 @@ $perks = [
     <?php endif; ?>
 
     <footer class="landing-foot">
-        <p><a href="<?php echo $signedIn ? 'user/dashboard.php' : 'index.php'; ?>"><?php echo $signedIn ? 'Back to your portal' : 'Campus Presense home'; ?></a> · <?php echo legal_links(); ?></p>
+        <p><a href="<?php echo $signedIn ? 'user/dashboard.php' : 'index.php'; ?>"><?php echo $signedIn ? 'Back to your portal' : 'Campus Presence home'; ?></a> · <?php echo legal_links(); ?></p>
         <p><?php echo e(project_copyright()); ?></p>
     </footer>
 </main>
@@ -130,7 +130,7 @@ $perks = [
     'Open the downloaded file from the notification or your <b>Downloads</b> folder.',
     'If asked, allow <b>Install unknown apps</b> for your browser.',
     'If Google Play Protect blocks it, tap <b>More details</b>, then <b>Install anyway</b>.',
-    'Open Campus Presense and sign in with your usual account.',
+    'Open Campus Presence and sign in with your usual account.',
     'Set location to <b>Allow all the time</b> (see the guide on this page) so your time on campus is recorded accurately.',
 ], '#play-protect', 'Show the Play Protect guide'); ?>
 <script src="assets/js/motion.js?v=<?php echo (int) filemtime(__DIR__ . '/assets/js/motion.js'); ?>"></script>

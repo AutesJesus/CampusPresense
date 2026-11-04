@@ -14,16 +14,16 @@
  */
 const SUS_VERSION = 2;
 const SUS_QUESTIONS = [
-    1 => 'I would like to use Campus Presense often.',
-    2 => 'Campus Presense is simple, not complicated.',
-    3 => 'Campus Presense is easy to use.',
-    4 => 'I could use Campus Presense without anyone helping me.',
-    5 => 'The parts of Campus Presense work well together.',
-    6 => 'Campus Presense feels consistent: similar things work the same way.',
-    7 => 'Most people would learn to use Campus Presense quickly.',
-    8 => 'Campus Presense is smooth and comfortable to use.',
-    9 => 'I feel confident using Campus Presense.',
-    10 => 'I could start using Campus Presense without learning a lot first.',
+    1 => 'I would like to use Campus Presence often.',
+    2 => 'Campus Presence is simple, not complicated.',
+    3 => 'Campus Presence is easy to use.',
+    4 => 'I could use Campus Presence without anyone helping me.',
+    5 => 'The parts of Campus Presence work well together.',
+    6 => 'Campus Presence feels consistent: similar things work the same way.',
+    7 => 'Most people would learn to use Campus Presence quickly.',
+    8 => 'Campus Presence is smooth and comfortable to use.',
+    9 => 'I feel confident using Campus Presence.',
+    10 => 'I could start using Campus Presence without learning a lot first.',
 ];
 /** A short example under each statement, so it is clear what it asks about. */
 const SUS_HINTS = [

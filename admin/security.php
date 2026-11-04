@@ -335,7 +335,7 @@ if ($selectedReportId) {
 $error = flash('error');
 $ok = flash('ok');
 $activeNav = 'security';
-$pageTitle = 'Security Logs | Campus Presense';
+$pageTitle = 'Security Logs | Campus Presence';
 $pageHeading = 'Security Logs';
 require __DIR__ . '/../includes/admin_layout_start.php';
 $hasFilters = $params['q'] !== '' || $params['type'] !== 'all' || $params['status'] !== 'all' || $params['from'] !== '' || $params['to'] !== '';

@@ -249,7 +249,7 @@ $openTab = $emergency['active'] && $requestedTab === '' ? 'safety' : (in_array($
 $flashOk = flash('ok');
 $flashError = flash('error');
 $activeNav = 'map-manager';
-$pageTitle = 'Map Manager | Campus Presense';
+$pageTitle = 'Map Manager | Campus Presence';
 $pageHeading = 'Map Manager';
 // The map library's stylesheet goes in <head>, so the map never shows unstyled while loading.
 $layoutHead = page_head_leaflet('../', true);

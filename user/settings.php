@@ -389,7 +389,7 @@ $activeMissingReport = $activeLostQuery->get_result()->fetch_assoc();
 $activeLostQuery->close();
 
 $activeNav = 'profile';
-$pageTitle = 'Profile | Campus Presense';
+$pageTitle = 'Profile | Campus Presence';
 $pageHeading = 'Profile';
 require __DIR__ . '/../includes/user_layout_start.php';
 $fullName = trim(($profile['first_name'] ?? '') . ' ' . ($profile['last_name'] ?? ''));
@@ -545,7 +545,7 @@ $icon = static fn(string $name): string => '<svg viewBox="0 0 24 24" aria-hidden
                     <input id="receive_sms_notifications" name="receive_sms_notifications" type="checkbox" role="switch" value="1" <?php echo !empty($profile['receive_sms_notifications']) ? 'checked' : ''; ?>>
                 </label>
                 <label class="settings-switch" for="receive_push_notifications">
-                    <span><strong>Push notifications</strong><small>Campus alerts and updates pop up on phones where you're signed in to the Campus Presense app. Emergency alerts always come through, even when this is off.</small><small class="settings-push-blocked" data-push-blocked hidden>Android is blocking notifications from this app. <button type="button" class="settings-inline-link" data-push-allow>Allow notifications</button></small></span>
+                    <span><strong>Push notifications</strong><small>Campus alerts and updates pop up on phones where you're signed in to the Campus Presence app. Emergency alerts always come through, even when this is off.</small><small class="settings-push-blocked" data-push-blocked hidden>Android is blocking notifications from this app. <button type="button" class="settings-inline-link" data-push-allow>Allow notifications</button></small></span>
                     <input id="receive_push_notifications" name="receive_push_notifications" type="checkbox" role="switch" value="1" <?php echo !isset($profile['receive_push_notifications']) || !empty($profile['receive_push_notifications']) ? 'checked' : ''; ?>>
                 </label>
                 <?php if (is_user_app()): ?>

@@ -1,4 +1,4 @@
-# Campus Presense: never commit secrets, keys or real people's data.
+# Campus Presence: never commit secrets, keys or real people's data.
 # Settings and passwords live outside this folder (/etc/campuspresense/secrets.php, C:\xampp\private\).
 
 # Runtime keys, tokens and backups (created by the site on each server)

@@ -29,7 +29,7 @@ if ($isVerify) {
     if ($resend || ($_SERVER['REQUEST_METHOD'] === 'GET' && !$hasLiveCode)) {
         if (!campus_mail_ready()) {
             flash('error', "Email isn't set up on this server yet, so we can't send a code. Please try again later.");
-        } elseif (campus_email_code($conn, $uid, (string) $profile['email'], 'verify_email', 'Verify your email for Campus Presense', 'Confirm this is your email address for Campus Presense.')) {
+        } elseif (campus_email_code($conn, $uid, (string) $profile['email'], 'verify_email', 'Verify your email for Campus Presence', 'Confirm this is your email address for Campus Presence.')) {
             flash('ok', 'We sent a 6-digit code to ' . campus_mask_email((string) $profile['email']) . '. It may take a minute; check Spam too.');
         } elseif (empty($GLOBALS['campus_mail_last_error'])) {
             flash('error', 'A code was sent less than a minute ago. Wait a moment before asking for another.');

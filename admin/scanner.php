@@ -93,7 +93,7 @@ $todayStats = $scannerOnly ? null : $conn->query("SELECT
     FROM rfid_scans WHERE source = 'card' AND scanned_at >= CURDATE()")->fetch_assoc();
 $onCampusNow = $scannerOnly ? 0 : (int) $conn->query('SELECT COUNT(*) AS total FROM users u WHERE u.deleted_at IS NULL AND ' . alert_on_campus_sql())->fetch_assoc()['total'];
 $activeNav = 'scanner';
-$pageTitle = 'RFID Scanner | Campus Presense';
+$pageTitle = 'RFID Scanner | Campus Presence';
 $pageHeading = 'RFID Scanner';
 require __DIR__ . '/../includes/admin_layout_start.php';
 $modeCopy = [

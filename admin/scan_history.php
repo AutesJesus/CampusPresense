@@ -223,7 +223,7 @@ $scanReturnQuery = (string) parse_url(scan_history_url($params), PHP_URL_QUERY);
 unset($_SESSION['scan_preview']);
 
 $activeNav = 'scan-history';
-$pageTitle = 'Scan History | Campus Presense';
+$pageTitle = 'Scan History | Campus Presence';
 $pageHeading = 'Scan History';
 require __DIR__ . '/../includes/admin_layout_start.php';
 $hasFilters = $params['type'] !== 'all' || $params['q'] !== '' || $params['from'] !== '' || $params['to'] !== '' || $params['reader'] !== '';

@@ -62,7 +62,7 @@ function backup_collect(mysqli $conn, bool $includeFiles, string $createdBy): ar
         }
     }
     return [
-        'app' => 'Campus Presense',
+        'app' => 'Campus Presence',
         'created' => date('c'),
         'createdBy' => $createdBy,
         'tables' => $tables,
@@ -112,9 +112,9 @@ function backup_decrypt(string $file, string $password): array
 {
     if (strlen($file) > BACKUP_MAX_BYTES * 1.05) throw new BackupError('This file is too large to be a backup.');
     $envelope = backup_envelope($file);
-    if (!$envelope) throw new BackupError('This is not a Campus Presense backup file.');
+    if (!$envelope) throw new BackupError('This is not a Campus Presence backup file.');
     if ((int) $envelope['version'] !== 1 || $envelope['kdf'] !== 'pbkdf2-sha256' || $envelope['cipher'] !== 'aes-256-gcm') {
-        throw new BackupError('This backup was made by a newer version of Campus Presense.');
+        throw new BackupError('This backup was made by a newer version of Campus Presence.');
     }
     $iterations = (int) $envelope['iterations'];
     // Bounds stop a crafted file from forcing a very slow (or a weak) key derivation.

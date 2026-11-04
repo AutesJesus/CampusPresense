@@ -11,7 +11,7 @@ if (is_user_app()) redirect('login.php');
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Campus Presense | Campus access &amp; safety</title>
+    <title>Campus Presence | Campus access &amp; safety</title>
     <?php echo page_head_guard() . page_head_icons(); ?>
     <link rel="preload" href="assets/fonts/plus-jakarta-sans-latin.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="stylesheet" href="assets/css/style.css?v=<?php echo (int) filemtime(__DIR__ . '/assets/css/style.css'); ?>">
@@ -21,7 +21,7 @@ if (is_user_app()) redirect('login.php');
 <main class="landing">
     <section class="landing-hero">
         <span class="landing-mark"><?php echo brand_logo_animated('is-intro'); ?></span>
-        <h1>Campus Presense</h1>
+        <h1>Campus Presence</h1>
         <p class="landing-tagline">Tap in at the gate, see your attendance, and stay safe with live campus alerts and an emergency map.</p>
         <span class="landing-pill">Capstone project · Pilot testing</span>
     </section>

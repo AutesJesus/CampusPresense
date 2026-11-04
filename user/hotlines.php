@@ -12,7 +12,7 @@ $byCategory = array_replace(array_intersect_key(array_fill_keys(array_keys(HOTLI
 $lastUpdated = $hotlines ? max(array_column($hotlines, 'updated_at')) : null;
 
 $activeNav = 'hotlines';
-$pageTitle = 'Emergency Hotlines | Campus Presense';
+$pageTitle = 'Emergency Hotlines | Campus Presence';
 $pageHeading = 'Emergency Hotlines';
 require __DIR__ . '/../includes/user_layout_start.php';
 

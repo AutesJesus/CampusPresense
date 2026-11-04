@@ -19,7 +19,7 @@ $canTestPoint = user_can('user.map_test_point');
 $markersByType = [];
 foreach ($safetyMarkers as $marker) $markersByType[$marker['type']][] = $marker;
 $activeNav = 'campus-map';
-$pageTitle = 'Campus Map | Campus Presense';
+$pageTitle = 'Campus Map | Campus Presence';
 $pageHeading = 'Campus Map';
 // The map library's stylesheet goes in <head>, so the map never shows unstyled while loading.
 $layoutHead = page_head_leaflet('../', false);
@@ -660,7 +660,7 @@ $jsonFlags = JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APO
     let following = false, followedFrom = null, lastFollow = 0;
     const within = (fix) => `within about ${Math.round(fix.accuracy)} m`;
     const locationProblem = (error) => error && error.code === 1
-        ? 'Location is off for Campus Presense. Turn it on in your phone or browser settings, or tap the map where you are.'
+        ? 'Location is off for Campus Presence. Turn it on in your phone or browser settings, or tap the map where you are.'
         : 'Your location is off or unavailable. Tap the map where you are to see a route.';
     const setLocating = (on) => locateButton.setAttribute('aria-pressed', String(on));
     function stopLocating() {

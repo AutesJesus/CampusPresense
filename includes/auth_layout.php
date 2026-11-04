@@ -45,7 +45,7 @@ function auth_page_start(string $title, array $options = []): void
     <meta charset="UTF-8">
     <meta name="viewport" content="<?php echo is_user_app() ? 'width=device-width, initial-scale=0.88, minimum-scale=0.88' : 'width=device-width, initial-scale=1.0'; ?>">
     <meta name="csrf-token" content="<?php echo e(csrf_token()); ?>">
-    <title><?php echo e($title); ?> | Campus Presense</title>
+    <title><?php echo e($title); ?> | Campus Presence</title>
     <?php echo page_head_guard() . page_head_icons($base); ?>
     <link rel="preload" href="<?php echo e($base); ?>assets/fonts/plus-jakarta-sans-latin.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="stylesheet" href="<?php echo e($stylesheet); ?>">
@@ -53,7 +53,7 @@ function auth_page_start(string $title, array $options = []): void
 <body class="auth-body page-enter<?php echo is_user_app() ? ' is-app' : ''; ?>">
 <div class="auth-shell auth-<?php echo e($portal); ?><?php echo $wide ? ' is-wide' : ''; ?>">
     <aside class="auth-brand">
-        <a class="auth-logo" href="<?php echo e($base); ?><?php echo is_staff_app() ? 'admin/login.php' : (is_user_app() ? 'login.php' : 'index.php'); ?>"><span class="brand-mark"><?php echo brand_logo(); ?></span><span><strong>Campus Presense</strong><small><?php echo $portal === 'admin' ? 'Admin console' : 'Campus access'; ?></small></span></a>
+        <a class="auth-logo" href="<?php echo e($base); ?><?php echo is_staff_app() ? 'admin/login.php' : (is_user_app() ? 'login.php' : 'index.php'); ?>"><span class="brand-mark"><?php echo brand_logo(); ?></span><span><strong>Campus Presence</strong><small><?php echo $portal === 'admin' ? 'Admin console' : 'Campus access'; ?></small></span></a>
         <div class="auth-brand-copy">
             <h1><?php echo $portal === 'admin' ? 'Run campus gates with confidence.' : 'Your campus access, in one place.'; ?></h1>
             <p><?php echo $portal === 'admin' ? 'Monitor entries and exits, respond to reports, and keep everyone safe.' : 'Track your attendance, manage your campus ID and stay informed during emergencies.'; ?></p>
@@ -61,11 +61,11 @@ function auth_page_start(string $title, array $options = []): void
                 <?php foreach ($features as [$icon, $text]): ?><li><span><?php echo auth_icon($icon); ?></span><?php echo e($text); ?></li><?php endforeach; ?>
             </ul>
         </div>
-        <p class="auth-brand-foot">© <?php echo date('Y'); ?> Campus Presense · RFID gate access</p>
+        <p class="auth-brand-foot">© <?php echo date('Y'); ?> Campus Presence · RFID gate access</p>
     </aside>
     <main class="auth-main">
         <div class="auth-panel">
-            <div class="auth-mobile-brand" aria-hidden="true"><span class="auth-mobile-mark"><?php echo brand_logo_animated('is-intro'); ?></span><strong>Campus Presense</strong><small>Student &amp; employee portal</small></div>
+            <div class="auth-mobile-brand" aria-hidden="true"><span class="auth-mobile-mark"><?php echo brand_logo_animated('is-intro'); ?></span><strong>Campus Presence</strong><small>Student &amp; employee portal</small></div>
     <?php
 }
 

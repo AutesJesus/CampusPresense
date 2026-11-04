@@ -23,7 +23,7 @@ $themeQuery->close();
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="theme-color" content="#b4505a">
-    <title>Offline Scanner | Campus Presense</title>
+    <title>Offline Scanner | Campus Presence</title>
     <link rel="manifest" href="offline_scanner.webmanifest">
     <?php echo page_head_guard() . page_head_icons('../'); ?>
     <link rel="stylesheet" href="<?php echo e($asset('assets/css/style.css')); ?>">
@@ -31,7 +31,7 @@ $themeQuery->close();
 <body class="osc-body page-enter" data-theme="<?php echo $uiTheme; ?>" data-offline-message="You're offline. Scans are saved on this device and will sync when the connection is back.">
 <div class="osc" data-osc data-sqljs="<?php echo e('../assets/vendor/sqljs/'); ?>" data-sync-url="scan_sync.php" data-operator="<?php echo e($operator); ?>">
     <header class="osc-head">
-        <a class="osc-brand" href="scanner.php" title="Back to the portal"><span class="brand-mark"><?php echo brand_logo(); ?></span><span><strong>Offline scanner</strong><small>Campus Presense</small></span></a>
+        <a class="osc-brand" href="scanner.php" title="Back to the portal"><span class="brand-mark"><?php echo brand_logo(); ?></span><span><strong>Offline scanner</strong><small>Campus Presence</small></span></a>
         <div class="osc-head-status">
             <span class="osc-pill" data-osc-net><i></i><span>Checking…</span></span>
             <span class="osc-pill osc-pill-sync" data-osc-summary title="Taps on this device">

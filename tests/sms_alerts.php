@@ -78,7 +78,7 @@ switch ($scenario) {
     case 'sms_text_is_short':
         $short = alert_sms_text('emergency', 'Evacuate now', "Leave now.\n\nGo to the field.");
         $long = alert_sms_text('announcement', 'Notice', str_repeat('word ', 300));
-        $testCheck = static fn() => [$short === '[EMERGENCY] Evacuate now: Leave now. Go to the field. - Campus Presense' && mb_strlen($long) <= 306 && str_contains($long, '(see the portal)'),
+        $testCheck = static fn() => [$short === '[EMERGENCY] Evacuate now: Leave now. Go to the field. - Campus Presence' && mb_strlen($long) <= 306 && str_contains($long, '(see the portal)'),
             'the text version is one line, labelled, and long alerts are cut to about two texts'];
         break;
     case 'alert_by_sms_only':
