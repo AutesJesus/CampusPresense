@@ -33,6 +33,13 @@ function geofence_valid_linestring($geometry): bool
     return true;
 }
 
+/** A short fingerprint of a saved fence (its GeoJSON), to tell whether data was made for the current fence. */
+function geofence_fingerprint(?string $geojson): string
+{
+    $geometry = $geojson ? json_decode($geojson, true) : null;
+    return $geometry ? substr(md5(json_encode($geometry)), 0, 16) : '';
+}
+
 /** Ray-casting test: is (lat, lng) inside the polygon ring? */
 function geofence_point_in_ring(float $lat, float $lng, array $ring): bool
 {
