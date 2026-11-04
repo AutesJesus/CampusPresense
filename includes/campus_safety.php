@@ -172,7 +172,8 @@ function emergency_reminder(mysqli $conn): ?array
  * Turns emergency mode on or off. Starting saves the map as it is now (or $before, when a setup
  * was applied first) so ending can put it back. Returns how many users got an in-app alert.
  */
-function safety_set_emergency(mysqli $conn, int $adminId, bool $active, string $message, bool $notify, ?string $presetName = null, ?array $before = null): int
+/** $audience: who gets the emergency alert (a custom audience, alert_custom_parse), or null for everyone. The banner always shows to all. */
+function safety_set_emergency(mysqli $conn, int $adminId, bool $active, string $message, bool $notify, ?string $presetName = null, ?array $before = null, ?array $audience = null): int
 {
     $wasActive = safety_emergency($conn)['active'];
     if ($active && $message === '') $message = 'An emergency is in effect. Follow staff instructions and go to the nearest open assembly point.';
@@ -193,7 +194,7 @@ function safety_set_emergency(mysqli $conn, int $adminId, bool $active, string $
     $stmt->close();
     if (!$active || $wasActive || !$notify) return 0;
     require_once __DIR__ . '/campus_alerts.php';
-    $delivery = alert_deliver($conn, $adminId, 'emergency', 'all', 'all', 'Emergency mode is on', $message . "\n\nOpen the Campus Map to see open assembly points and areas to avoid.", null, null, 'campus_send_push_many');
+    $delivery = alert_deliver($conn, $adminId, 'emergency', 'all', $audience ? 'custom' : 'all', 'Emergency mode is on', $message . "\n\nOpen the Campus Map to see open assembly points and areas to avoid.", null, null, 'campus_send_push_many', $audience ?? []);
     return $delivery['app'];
 }
 
