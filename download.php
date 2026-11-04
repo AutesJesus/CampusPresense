@@ -44,7 +44,7 @@ $perks = [
     <section class="dl-card" aria-label="Download">
         <?php if ($update): ?>
             <p class="dl-state"><strong>Version <?php echo e($update['version']); ?> is ready.</strong> Your app is out of date: update it for the latest fixes. Your account and settings stay.</p>
-            <a class="dl-button" href="download.php?get=apk"><?php echo $icon('<path d="M12 3v12m0 0-4.5-4.5M12 15l4.5-4.5M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/>'); ?>Download update</a>
+            <a class="dl-button" href="download.php?get=apk" data-update-download><?php echo $icon('<path d="M12 3v12m0 0-4.5-4.5M12 15l4.5-4.5M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/>'); ?>Download update</a>
             <p class="dl-meta"><?php echo e(implode(' · ', array_filter(['Version ' . $update['version'], mobile_app_size_text($update['size'])]))); ?></p>
             <ol class="dl-update-steps">
                 <li>Tap <b>Download update</b> and wait for <b>Download complete</b>.</li>
@@ -136,6 +136,63 @@ $perks = [
         <p><?php echo e(project_copyright()); ?></p>
     </footer>
 </main>
+<?php if ($update): // inside an older app: a popup while the update downloads ?>
+<dialog class="dl-progress" data-update-progress aria-labelledby="dl-progress-title">
+    <h2 id="dl-progress-title" data-progress-title>Downloading the update…</h2>
+    <div class="dl-progress-bar is-moving" data-progress-bar role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-labelledby="dl-progress-title"><i></i></div>
+    <p class="dl-progress-text" data-progress-text>Version <?php echo e($update['version']); ?> · <?php echo e(mobile_app_size_text($update['size'])); ?>. Keep the app open.</p>
+    <div class="dl-progress-actions">
+        <button type="button" class="dl-button" data-progress-install hidden>Install now</button>
+        <button type="button" class="dl-button is-quiet" data-progress-close>Close</button>
+    </div>
+</dialog>
+<script>
+    (() => {
+        // The app downloads the file itself (Android's download manager). App 1.11+ tells this page how far along it is
+        // (CampusApp.downloadProgress) and can open the file to install it; older apps can't, so the bar just moves.
+        const link = document.querySelector('[data-update-download]'), dialog = document.querySelector('[data-update-progress]');
+        if (!link || !dialog) return;
+        const bar = dialog.querySelector('[data-progress-bar]'), fill = bar.querySelector('i'), title = dialog.querySelector('[data-progress-title]');
+        const text = dialog.querySelector('[data-progress-text]'), install = dialog.querySelector('[data-progress-install]');
+        const startText = text.textContent;
+        let timer = null, app = null;
+        const show = (percent) => {
+            bar.classList.toggle('is-moving', percent < 0);
+            fill.style.width = percent < 0 ? '' : `${percent}%`;
+            if (percent >= 0) bar.setAttribute('aria-valuenow', String(percent)); else bar.removeAttribute('aria-valuenow');
+        };
+        const poll = () => {
+            const progress = app.downloadProgress();
+            if (progress === 100) {
+                clearInterval(timer); show(100);
+                title.textContent = 'Download complete';
+                text.textContent = 'Tap Install now, then Update. If your phone asks, allow installing from Campus Presence first.';
+                install.hidden = false;
+            } else if (progress === -2) {
+                clearInterval(timer); show(0);
+                title.textContent = 'The download didn\'t finish';
+                text.textContent = 'Check your connection and tap Download update again.';
+            } else if (progress >= 0) {
+                show(progress);
+                title.textContent = `Downloading the update… ${progress}%`;
+            }
+        };
+        link.addEventListener('click', () => {
+            // The link itself starts the download; this only shows the popup.
+            app = window.CampusApp;
+            title.textContent = 'Downloading the update…'; install.hidden = true; // a fresh start each time it opens
+            text.textContent = startText;
+            const tracked = !!(app && typeof app.downloadProgress === 'function');
+            dialog.showModal();
+            show(-1);
+            if (tracked) { clearInterval(timer); timer = setInterval(poll, 400); }
+            else text.textContent = 'Your phone is downloading it. When the notification at the top says Download complete, tap it, then tap Update.';
+        });
+        install.addEventListener('click', () => app.installDownload());
+        dialog.querySelector('[data-progress-close]').addEventListener('click', () => { clearInterval(timer); dialog.close(); });
+    })();
+</script>
+<?php endif; ?>
 <?php if ($release && !$inApp && !$ios) echo app_download_thanks([
     'Open the downloaded file from the notification or your <b>Downloads</b> folder.',
     'If asked, allow <b>Install unknown apps</b> for your browser.',

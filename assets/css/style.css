@@ -8836,6 +8836,18 @@ input::-ms-reveal, input::-ms-clear { display: none; }
 .settings-app-version small { color: var(--muted); }
 .settings-app-version .btn { flex: none; }
 .settings-app-ok { flex: none; padding: 4px 10px; border-radius: 999px; background: color-mix(in srgb, #2e7a57 14%, transparent); color: #2e7a57; font-size: 12px; font-weight: 700; }
+/* Download page inside an older app: the popup while the update downloads */
+.dl-progress { width: min(380px, calc(100vw - 32px)); padding: 22px 20px 18px; border: 0; border-radius: 20px; background: var(--surface); color: var(--text); box-shadow: 0 30px 80px rgba(0, 0, 0, .35); text-align: center; }
+.dl-progress::backdrop { background: rgba(10, 10, 14, .55); backdrop-filter: blur(2px); }
+.dl-progress h2 { margin: 0 0 14px; font-size: 18px; }
+.dl-progress-bar { position: relative; height: 10px; overflow: hidden; border-radius: 999px; background: var(--surface-soft); }
+.dl-progress-bar i { position: absolute; inset: 0 auto 0 0; width: 0; border-radius: inherit; background: var(--accent); transition: width .3s ease; }
+.dl-progress-bar.is-moving i { width: 35%; animation: dl-progress-move 1.2s ease-in-out infinite; }
+@keyframes dl-progress-move { from { transform: translateX(-100%); } to { transform: translateX(290%); } }
+@media (prefers-reduced-motion: reduce) { .dl-progress-bar.is-moving i { width: 100%; opacity: .45; animation: none; } }
+.dl-progress-text { margin: 12px 0 0; color: var(--muted); font-size: 13.5px; line-height: 1.5; }
+.dl-progress-actions { display: grid; gap: 8px; margin-top: 16px; }
+.dl-progress-actions [hidden] { display: none; }
 /* Download page inside an older app: how to install the update */
 .dl-update-steps { display: grid; gap: 6px; margin: 14px 0 0; padding-left: 20px; color: var(--muted); font-size: 13.5px; line-height: 1.5; text-align: left; }
 .dl-update-steps b { color: var(--text); }
