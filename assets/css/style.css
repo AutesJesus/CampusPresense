@@ -8827,6 +8827,9 @@ input::-ms-reveal, input::-ms-clear { display: none; }
 .mm-point-menu svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .mm-point-menu small { padding: 0 10px 4px; color: var(--muted); font-size: 11.5px; }
 .mm-point-menu small:empty { display: none; }
+/* Staff console: the "View only" note for the Adviser role (includes/adviser.php) */
+.adviser-note { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; padding: 10px 14px; border: 1px solid color-mix(in srgb, #4c7a6b 35%, var(--line)); border-radius: 12px; background: color-mix(in srgb, #4c7a6b 10%, var(--surface)); font-size: 13px; }
+.adviser-note svg { width: 18px; height: 18px; flex: none; fill: none; stroke: #4c7a6b; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 /* Profile > Preferences (in the app): the app's version and the Update button */
 .settings-app-version { display: flex; align-items: center; gap: 12px; }
 .settings-app-version > span:first-child { display: grid; flex: 1; gap: 2px; min-width: 0; }
