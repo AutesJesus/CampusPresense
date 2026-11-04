@@ -172,8 +172,14 @@ $perks = [
             if (progress === 100) {
                 clearInterval(timer); show(100);
                 title.textContent = 'Download complete';
-                text.textContent = 'Tap Install now, then Update. If your phone asks, allow installing from Campus Presence first.';
-                install.hidden = false;
+                if (typeof app.installDownload === 'function') { // only test builds 1.12–1.13 had it (it made Play Protect flag the app)
+                    text.textContent = 'Tap Install now, then Update. If your phone asks, allow installing from Campus Presence first.';
+                    install.hidden = false;
+                } else {
+                    text.textContent = 'Now install it:';
+                    steps.hidden = false;
+                    close.textContent = 'OK';
+                }
             } else if (progress === -2) {
                 clearInterval(timer); show(0);
                 title.textContent = 'The download didn\'t finish';
