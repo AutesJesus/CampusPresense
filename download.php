@@ -141,6 +141,11 @@ $perks = [
     <h2 id="dl-progress-title" data-progress-title>Downloading the update…</h2>
     <div class="dl-progress-bar is-moving" data-progress-bar role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-labelledby="dl-progress-title"><i></i></div>
     <p class="dl-progress-text" data-progress-text>Version <?php echo e($update['version']); ?> · <?php echo e(mobile_app_size_text($update['size'])); ?>. Keep the app open.</p>
+    <ol class="dl-update-steps" data-progress-steps hidden>
+        <li>Pull down your notifications and tap <b>Download complete</b> (or open <b>Files › Downloads</b>).</li>
+        <li>Tap <b>Update</b>.</li>
+        <li>If your phone asks, allow installing from this source, then go back and tap <b>Update</b>.</li>
+    </ol>
     <div class="dl-progress-actions">
         <button type="button" class="dl-button" data-progress-install hidden>Install now</button>
         <button type="button" class="dl-button is-quiet" data-progress-close>Close</button>
@@ -154,8 +159,9 @@ $perks = [
         if (!link || !dialog) return;
         const bar = dialog.querySelector('[data-progress-bar]'), fill = bar.querySelector('i'), title = dialog.querySelector('[data-progress-title]');
         const text = dialog.querySelector('[data-progress-text]'), install = dialog.querySelector('[data-progress-install]');
+        const steps = dialog.querySelector('[data-progress-steps]'), close = dialog.querySelector('[data-progress-close]');
         const startText = text.textContent;
-        let timer = null, app = null;
+        let timer = null, app = null, waited = 0;
         const show = (percent) => {
             bar.classList.toggle('is-moving', percent < 0);
             fill.style.width = percent < 0 ? '' : `${percent}%`;
@@ -175,21 +181,33 @@ $perks = [
             } else if (progress >= 0) {
                 show(progress);
                 title.textContent = `Downloading the update… ${progress}%`;
+            } else if (progress === -3 && (waited += 400) > 6000) {
+                // The app never started a download (6 s): say so instead of spinning forever.
+                clearInterval(timer); show(0);
+                title.textContent = 'The download didn\'t start';
+                text.textContent = 'Close this and tap Download update again.';
             }
+        };
+        // Older apps can't say how the download is going: after a moment, stop the bar and show what to do.
+        const handOver = () => {
+            show(0); bar.hidden = true;
+            title.textContent = 'Check your notifications';
+            text.textContent = 'Your phone is downloading the update in the background. When it finishes:';
+            steps.hidden = false; close.textContent = 'OK';
         };
         link.addEventListener('click', () => {
             // The link itself starts the download; this only shows the popup.
             app = window.CampusApp;
             title.textContent = 'Downloading the update…'; install.hidden = true; // a fresh start each time it opens
-            text.textContent = startText;
+            text.textContent = startText; steps.hidden = true; bar.hidden = false; close.textContent = 'Close'; waited = 0;
             const tracked = !!(app && typeof app.downloadProgress === 'function');
             dialog.showModal();
             show(-1);
-            if (tracked) { clearInterval(timer); timer = setInterval(poll, 400); }
-            else text.textContent = 'Your phone is downloading it. When the notification at the top says Download complete, tap it, then tap Update.';
+            clearInterval(timer); clearTimeout(timer);
+            timer = tracked ? setInterval(poll, 400) : setTimeout(handOver, 3000);
         });
         install.addEventListener('click', () => app.installDownload());
-        dialog.querySelector('[data-progress-close]').addEventListener('click', () => { clearInterval(timer); dialog.close(); });
+        close.addEventListener('click', () => { clearInterval(timer); clearTimeout(timer); dialog.close(); });
     })();
 </script>
 <?php endif; ?>
