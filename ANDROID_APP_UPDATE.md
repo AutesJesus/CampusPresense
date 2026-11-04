@@ -37,9 +37,10 @@ Upload `dist\CampusPresense.apk` in **Advanced settings → Android app** as ver
 
 ## 1.13 (versionCode 14)
 
-- Settings › "Hide the on-campus notification": Android requires a notification while an app checks the location in the
-  background, but people may switch off just that one ("On-campus count"). The button opens Android's setting for it
-  (`CampusApp.countNoteSettings`), and the row shows whether it's shown (`CampusApp.countNoteShown`). Counting carries on.
+- Settings › "On-campus notification": Android requires a notification while an app checks the location in the background,
+  and an app can't start it hidden (tested on Android 17: a note created silent was still shown). People can switch off
+  just that one ("On-campus count"): the Hide button opens Android's setting for it (`CampusApp.countNoteSettings`), and
+  the row shows whether it's shown (`CampusApp.countNoteShown`). Tested: with it switched off, counting carries on.
 - The app's name is spelled "Campus Presence" (home screen, notifications, offline page).
 
 Upload `dist\CampusPresense.apk` in **Advanced settings → Android app** as version **1.13**.
