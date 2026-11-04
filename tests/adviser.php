@@ -8,7 +8,7 @@ if (PHP_SAPI !== 'cli') {
     exit;
 }
 
-$pages = ['dashboard', 'analytics', 'scan_history', 'occupancy', 'map_manager', 'announcements', 'hotlines', 'security', 'audit', 'users', 'tickets'];
+$pages = ['dashboard', 'analytics', 'scan_history', 'occupancy', 'drill_report', 'map_manager', 'announcements', 'hotlines', 'security', 'audit', 'users', 'tickets'];
 $scenarios = array_merge(array_map(static fn($page) => "opens_{$page}", $pages),
     ['locked_pages_closed', 'post_refused', 'json_post_refused', 'export_refused', 'own_settings_allowed', 'names_masked', 'masking_whole_words', 'admin_not_masked']);
 $scenario = $argv[1] ?? null;
