@@ -1954,24 +1954,43 @@ try { if (localStorage.getItem('mm-ui') !== 'classic') document.body.classList.a
         try {
             const ring = fenceShape.toGeoJSON().geometry.coordinates[0];
             const polygon = ring.map(([lng, lat]) => `${lat} ${lng}`).join(' ');
-            const query = `[out:json][timeout:25];(way[building](poly:"${polygon}");way[highway~"^(footway|path|pedestrian|steps|cycleway|track|residential|service|unclassified|living_street|road|tertiary|tertiary_link|secondary|secondary_link|primary|primary_link)$"](poly:"${polygon}"););out geom;`;
-            // The public Overpass servers are often busy: try each, then wait and try again (they ask callers to back off).
+            const HIGHWAYS = '^(footway|path|pedestrian|steps|cycleway|track|residential|service|unclassified|living_street|road|tertiary|tertiary_link|secondary|secondary_link|primary|primary_link)$';
+            const query = `[out:json][timeout:25];(way[building](poly:"${polygon}");way[highway~"${HIGHWAYS}"](poly:"${polygon}"););out geom;`;
+            // All sources are asked at once and the first good answer wins (the others are cancelled): the public Overpass
+            // servers are often overloaded (30 s+ or errors), while OpenStreetMap's own map API answers a small area in seconds.
+            const overpass = (endpoint, signal) => fetch(endpoint, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' }, body: `data=${encodeURIComponent(query)}`, signal })
+                .then((response) => (response.ok ? response.json() : Promise.reject(new Error(response.status)))).then((json) => json.elements || []);
+            // OpenStreetMap's map API: everything in the fence's box as XML; keep buildings and roads with a point inside the fence.
+            const osmApi = (signal) => {
+                const box = fenceShape.getBounds();
+                const highway = new RegExp(HIGHWAYS);
+                return fetch(`https://api.openstreetmap.org/api/0.6/map?bbox=${box.getWest()},${box.getSouth()},${box.getEast()},${box.getNorth()}`, { signal })
+                    .then((response) => (response.ok ? response.text() : Promise.reject(new Error(response.status)))).then((text) => {
+                        const xml = new DOMParser().parseFromString(text, 'application/xml');
+                        const nodes = new Map();
+                        xml.querySelectorAll('node').forEach((node) => nodes.set(node.getAttribute('id'), { lat: Number(node.getAttribute('lat')), lon: Number(node.getAttribute('lon')) }));
+                        return [...xml.querySelectorAll('way')].map((way) => {
+                            const tags = {};
+                            way.querySelectorAll('tag').forEach((tag) => { tags[tag.getAttribute('k')] = tag.getAttribute('v'); });
+                            return { type: 'way', tags, geometry: [...way.querySelectorAll('nd')].map((nd) => nodes.get(nd.getAttribute('ref'))).filter(Boolean) };
+                        }).filter((way) => (way.tags.building || highway.test(way.tags.highway || '')) && way.geometry.some((point) => insideFence(L.latLng(point.lat, point.lon))));
+                    });
+            };
             const endpoints = ['https://overpass-api.de/api/interpreter', 'https://overpass.private.coffee/api/interpreter', 'https://overpass.kumi.systems/api/interpreter', 'https://maps.mail.ru/osm/tools/overpass/api/interpreter'];
+            const slow = setTimeout(() => say('Still loading: OpenStreetMap is slow right now…'), 8000);
             let data = null;
-            for (let round = 0; round < 3 && !data; round++) {
+            for (let round = 0; round < 2 && !data; round++) {
                 if (round) {
-                    say(`OpenStreetMap is busy. Trying again in ${round * 5} seconds…`);
-                    await new Promise((resolve) => setTimeout(resolve, round * 5000));
+                    say('OpenStreetMap is busy. Trying again in 5 seconds…');
+                    await new Promise((resolve) => setTimeout(resolve, 5000));
                 }
-                for (const endpoint of endpoints) {
-                    const controller = new AbortController();
-                    const timer = setTimeout(() => controller.abort(), 35000);
-                    try {
-                        const response = await fetch(endpoint, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' }, body: `data=${encodeURIComponent(query)}`, signal: controller.signal });
-                        if (response.ok) { data = await response.json(); break; }
-                    } catch (_) { /* busy or timed out: try the next server */ } finally { clearTimeout(timer); }
-                }
+                const controller = new AbortController();
+                const timer = setTimeout(() => controller.abort(), 45000);
+                try {
+                    data = { elements: await Promise.any([osmApi(controller.signal), ...endpoints.map((endpoint) => overpass(endpoint, controller.signal))]) };
+                } catch (_) { /* every source failed or timed out */ } finally { clearTimeout(timer); controller.abort(); }
             }
+            clearTimeout(slow);
             if (!data) throw new Error(`OpenStreetMap's servers are busy right now${cachedOsmFeatures ? ', so the buildings and roads you saved before are kept' : ''}.`);
             cachedOsmFeatures = { type: 'FeatureCollection', features: (data.elements || []).filter((way) => way.type === 'way' && Array.isArray(way.geometry) && way.geometry.length >= 2 && way.tags && (way.tags.building || way.tags.highway)).map((way) => {
                 const coordinates = way.geometry.map((point) => [point.lon, point.lat]);
