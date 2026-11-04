@@ -39,14 +39,17 @@ const ALERT_EMAIL_FOOTER = "\n\n—\nYou are receiving this because campus notif
 function alert_on_campus_sql(string $userAlias = 'u'): string
 {
     $hours = (int) ALERT_PRESENCE_HOURS;
+    $phoneHours = (int) PRESENCE_PHONE_FRESH_HOURS; // on campus by the phone alone: only while it keeps checking in
     $lastScanAt = "(SELECT MAX(s2.scanned_at) FROM rfid_scans s2 WHERE s2.user_id = {$userAlias}.id AND s2.result = 'recognized')";
     $latestGeo = "(SELECT g2.id FROM user_geo_events g2 WHERE g2.user_id = {$userAlias}.id ORDER BY g2.started_at DESC, g2.id DESC LIMIT 1)";
     return "(EXISTS (SELECT 1 FROM rfid_scans latest
         WHERE latest.id = (SELECT s.id FROM rfid_scans s WHERE s.user_id = {$userAlias}.id AND s.result = 'recognized' ORDER BY s.scanned_at DESC, s.id DESC LIMIT 1)
         AND COALESCE(latest.direction, 'entry') = 'entry' AND latest.scanned_at >= NOW() - INTERVAL {$hours} HOUR
-        AND NOT EXISTS (SELECT 1 FROM user_geo_events gout WHERE gout.user_id = {$userAlias}.id AND gout.inside = 0 AND gout.started_at > latest.scanned_at))
+        AND NOT EXISTS (SELECT 1 FROM user_geo_events gout WHERE gout.user_id = {$userAlias}.id AND gout.inside = 0 AND gout.started_at > latest.scanned_at)
+        AND (COALESCE(latest.source, 'card') <> 'phone' OR EXISTS (SELECT 1 FROM user_geo_events gfresh WHERE gfresh.user_id = {$userAlias}.id
+            AND gfresh.inside = 1 AND gfresh.last_seen_at >= NOW() - INTERVAL {$phoneHours} HOUR)))
     OR EXISTS (SELECT 1 FROM user_geo_events gin WHERE gin.id = {$latestGeo} AND gin.inside = 1
-        AND gin.last_seen_at >= NOW() - INTERVAL {$hours} HOUR AND gin.started_at >= COALESCE({$lastScanAt}, '1970-01-02')))";
+        AND gin.last_seen_at >= NOW() - INTERVAL {$phoneHours} HOUR AND gin.started_at >= COALESCE({$lastScanAt}, '1970-01-02')))";
 }
 
 /** Everyone who can see in-app alerts: active, not banned, not deleted. */

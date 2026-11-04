@@ -8867,7 +8867,10 @@ input::-ms-reveal, input::-ms-clear { display: none; }
 .app-users-stats { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
 .app-users-stats span { padding: 7px 12px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface-soft); color: var(--muted); font-size: 12.5px; }
 .app-users-stats strong { color: var(--text); font-size: 14px; }
+.app-users-card { margin-bottom: 16px; }
+.app-users-sheet { width: min(860px, calc(100vw - 24px)); }
 .app-users-list { max-height: 360px; margin-top: 12px; overflow: auto; border: 1px solid var(--line); border-radius: 12px; }
+.app-users-sheet .app-users-list { max-height: min(60vh, 520px); margin-top: 0; }
 .app-users-list table { width: 100%; border-collapse: collapse; font-size: 13px; }
 .app-users-list th { position: sticky; top: 0; z-index: 1; padding: 9px 12px; background: var(--surface-soft); color: var(--muted); font-size: 11.5px; font-weight: 700; text-align: left; text-transform: uppercase; letter-spacing: .04em; }
 .app-users-list td { padding: 9px 12px; border-top: 1px solid var(--line); white-space: nowrap; }
