@@ -174,6 +174,30 @@ function mobile_app_banner_due(): bool
     return !is_user_app() && !mobile_app_is_ios() && empty($_COOKIE['cp_app_banner_off']) && mobile_app_release() !== null;
 }
 
+/** The installed Android app's version, from its browser name ("CampusPresenseUser/1.10"), or null if it doesn't say. */
+function user_app_version(): ?string
+{
+    return preg_match('~CampusPresenseUser/([0-9][0-9A-Za-z.\-]{0,19})~', (string) ($_SERVER['HTTP_USER_AGENT'] ?? ''), $m) ? $m[1] : null;
+}
+
+/** Cookie that hides the "Update available" bar for one release (a newer upload shows it again). */
+function app_update_cookie(string $version): string
+{
+    return 'cp_app_update_off_' . preg_replace('/[^0-9A-Za-z]/', '_', $version);
+}
+
+/**
+ * The newer release to offer inside the Android app ("Update available"), or null: the app says its version, an
+ * Android release is uploaded with a higher version, and this release's bar wasn't dismissed.
+ */
+function app_update_due(): ?array
+{
+    $installed = user_app_version();
+    $release = $installed !== null ? mobile_app_release('android') : null;
+    if (!$release || $release['version'] === '' || version_compare($release['version'], $installed, '<=')) return null;
+    return empty($_COOKIE[app_update_cookie($release['version'])]) ? $release + ['installed' => $installed] : null;
+}
+
 /** A Windows browser (the staff app runs on Windows only). */
 function windows_app_is_windows(): bool
 {
@@ -207,12 +231,12 @@ function app_download_buttons(string $base = '', bool $staffFirst = false): stri
 }
 
 /** The dismissible "Get the app" bar at the top of a portal. "Not now" sets $cookie for 30 days on this browser. */
-function app_banner(string $cookie, string $href, string $title, string $text, string $iconPath): string
+function app_banner(string $cookie, string $href, string $title, string $text, string $iconPath, string $linkLabel = 'Get the app'): string
 {
     return '<div class="app-banner" role="region" aria-label="' . e($title) . '" data-app-banner="' . e($cookie) . '">'
         . '<span class="app-banner-icon" aria-hidden="true"><svg viewBox="0 0 24 24">' . $iconPath . '</svg></span>'
         . '<p><strong>' . e($title) . '</strong><span>' . e($text) . '</span></p>'
-        . '<a class="app-banner-link" href="' . e($href) . '">Get the app</a>'
+        . '<a class="app-banner-link" href="' . e($href) . '">' . e($linkLabel) . '</a>'
         . '<button type="button" class="app-banner-close" data-app-banner-close aria-label="Not now" title="Not now"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>'
         . "<script>if (!window.campusAppBanner) { window.campusAppBanner = true; document.addEventListener('click', (event) => { if (!event.target.closest('[data-app-banner-close]')) return; const banner = event.target.closest('[data-app-banner]'); document.cookie = banner.dataset.appBanner + '=1; max-age=2592000; path=/; SameSite=Lax'; banner.classList.add('is-leaving'); setTimeout(() => banner.remove(), 220); }); }</script>"
         . '</div>';
