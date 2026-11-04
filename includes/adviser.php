@@ -97,6 +97,8 @@ function adviser_mask_pairs(): array
 function adviser_mask(string $buffer): string
 {
     if ($buffer === '') return $buffer;
+    // Large pages (Occupancy, Map Manager) carry big scripts and map data: give the pattern matcher room for them.
+    ini_set('pcre.backtrack_limit', '20000000');
     $start = ltrim(substr($buffer, 0, 64));
     if ($start !== '' && ($start[0] === '{' || $start[0] === '[')) {
         $buffer = adviser_mask_strings($buffer); // a data reply
@@ -113,7 +115,9 @@ function adviser_mask(string $buffer): string
 /** Masks only inside quoted strings ("…", '…' and `…`), for scripts and JSON. */
 function adviser_mask_strings(string $code): string
 {
-    $masked = preg_replace_callback('~"(?:[^"\\\\\n]|\\\\.)*"|\'(?:[^\'\\\\\n]|\\\\.)*\'|`(?:[^`\\\\]|\\\\.)*`~s', static fn($m) => adviser_mask_text($m[0]), $code);
+    // "Unrolled" patterns (runs of ordinary characters, then one escaped character at a time, possessive): one pass with
+    // no backtracking, so even Occupancy's large script and its data stay within PCRE's limits.
+    $masked = preg_replace_callback('~"[^"\\\\\n]*+(?:\\\\.[^"\\\\\n]*+)*+"|\'[^\'\\\\\n]*+(?:\\\\.[^\'\\\\\n]*+)*+\'|`[^`\\\\]*+(?:\\\\.[^`\\\\]*+)*+`~s', static fn($m) => adviser_mask_text($m[0]), $code);
     return $masked ?? 'This page could not be shown in view-only mode.';
 }
 
@@ -130,5 +134,9 @@ function adviser_mask_text(string $buffer): string
         if ($masked === null) return 'This page could not be shown in view-only mode.'; // never fall back to unmasked
         $buffer = $masked;
     }
-    return $buffer;
+    // IP addresses (audit log, security logs, sign-ins): IPv4, and IPv6 starting with a hex digit with at least three
+    // colons or "::" (so a time like 10:30:00, or CSS like ::before, is left alone).
+    $masked = preg_replace(['~(?<![\w.])(?:\d{1,3}\.){3}\d{1,3}(?![\w.])~', '~(?<![\w:])(?=[0-9A-Fa-f:]*::|(?:[0-9A-Fa-f]{1,4}:){3})[0-9A-Fa-f]{1,4}(?::[0-9A-Fa-f]{0,4}){2,7}(?![\w:])~'],
+        ['•••.•••.•••.•••', '••••:••••'], $buffer);
+    return $masked ?? 'This page could not be shown in view-only mode.';
 }
