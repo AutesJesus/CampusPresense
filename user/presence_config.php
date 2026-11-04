@@ -12,4 +12,4 @@ if (!current_user()) {
     echo json_encode(['ok' => false]);
     exit;
 }
-echo json_encode(['ok' => true, 'fence' => presence_fence($conn), 'buildings' => presence_buildings_for_phone($conn), 'grid' => presence_grid($conn)]);
+echo json_encode(['ok' => true, 'fence' => presence_fence($conn), 'buffer' => PRESENCE_FENCE_BUFFER_METRES, 'buildings' => presence_buildings_for_phone($conn), 'grid' => presence_grid($conn)]);

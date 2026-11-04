@@ -59,6 +59,13 @@ function friendly_time(?string $value, string $empty = 'Never'): string
     return date($day >= date('Y') . '-01-01' ? 'M j · g:i A' : 'M j, Y', $time);
 }
 
+/** "Maria Santos" → "M**** S****": who it is stays private on screens other people can see. */
+function name_censored(string $name): string
+{
+    $parts = preg_split('/\s+/', trim($name), -1, PREG_SPLIT_NO_EMPTY);
+    return $parts ? implode(' ', array_map(static fn($part) => mb_strtoupper(mb_substr($part, 0, 1)) . '****', $parts)) : '****';
+}
+
 /** "1243520261" → "124*******": the first three characters, the rest hidden (short numbers keep only one). */
 function rfid_mask_text(string $number): string
 {

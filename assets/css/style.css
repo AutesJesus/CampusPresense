@@ -8818,6 +8818,15 @@ input::-ms-reveal, input::-ms-clear { display: none; }
 .mobile-app-current small { color: var(--muted); font-size: 12.5px; }
 .mobile-app-current code { width: 100%; box-sizing: border-box; background: var(--surface); }
 .mobile-app-current form { margin-top: 4px; }
+/* Advanced settings: who has the phone app (censored names) */
+.app-users-stats { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+.app-users-stats span { padding: 7px 12px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface-soft); color: var(--muted); font-size: 12.5px; }
+.app-users-stats strong { color: var(--text); font-size: 14px; }
+.app-users-list { max-height: 360px; margin-top: 12px; overflow: auto; border: 1px solid var(--line); border-radius: 12px; }
+.app-users-list table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.app-users-list th { position: sticky; top: 0; z-index: 1; padding: 9px 12px; background: var(--surface-soft); color: var(--muted); font-size: 11.5px; font-weight: 700; text-align: left; text-transform: uppercase; letter-spacing: .04em; }
+.app-users-list td { padding: 9px 12px; border-top: 1px solid var(--line); white-space: nowrap; }
+.app-users-on { padding: 2px 9px; border-radius: 999px; background: color-mix(in srgb, #2e7a57 14%, transparent); color: #2e7a57; font-size: 12px; font-weight: 700; }
 .mobile-app-chip { padding: 2px 9px; border-radius: 999px; background: var(--ok-soft, color-mix(in srgb, var(--ok) 14%, transparent)); color: var(--ok); font-size: 11.5px; font-weight: 700; }
 .mobile-app-empty { margin: 14px 0 0; color: var(--muted); font-size: 13px; }
 .mobile-app-form { display: grid; gap: 10px; margin-top: 14px; }

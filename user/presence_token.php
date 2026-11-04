@@ -34,6 +34,8 @@ echo json_encode([
     'device' => $issued['device'],
     'expires' => $issued['expires'],
     'fence' => presence_fence($conn),
+    // Buffer zone in metres: a reading this close to the fence keeps the last side (for app versions that read it).
+    'buffer' => PRESENCE_FENCE_BUFFER_METRES,
     // App 1.10+: the building outlines and the area grid, so the phone can say where on campus it is (never coordinates).
     'buildings' => presence_buildings_for_phone($conn),
     'grid' => presence_grid($conn),

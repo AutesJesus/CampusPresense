@@ -340,7 +340,7 @@ try { if (localStorage.getItem('mm-ui') !== 'classic') document.body.classList.a
                 <ol class="geo-steps">
                     <li class="geo-step" data-step="fence">
                         <div class="geo-step-head"><span class="geo-step-icon" style="--step:#b85f66" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 7.5 11 4l8 3-1.5 10L9 20l-5-5.5L5 7.5Z"/><circle cx="11" cy="4" r="1.2"/><circle cx="19" cy="7" r="1.2"/><circle cx="9" cy="20" r="1.2"/></svg><b>1</b></span><div><h3>Campus fence</h3><p class="geo-step-status" id="fence-status">Not drawn</p></div></div>
-                        <p class="geo-step-help">Click around the campus boundary, then click the first point to close it.</p>
+                        <p class="geo-step-help">Click around the campus boundary, then click the first point to close it. The shaded band is the <?php echo PRESENCE_FENCE_BUFFER_METRES; ?> m buffer zone: a phone there keeps its last side, so GPS drift near the fence doesn't flip people in and out. Only staff see it.</p>
                         <div class="geo-step-actions"><button type="button" class="btn-outline btn-sm" id="draw-fence">Draw</button><button type="button" class="btn-outline btn-sm" id="edit-fence" disabled>Edit points</button><button type="button" class="btn-icon-danger" id="delete-fence" disabled aria-label="Delete fence" title="Delete fence"><?php echo $trashIcon; ?></button></div>
                     </li>
                     <li class="geo-step" data-step="area">
@@ -497,7 +497,7 @@ try { if (localStorage.getItem('mm-ui') !== 'classic') document.body.classList.a
                         </div>
                         <hr>
                         <p class="geo-layers-title">Show on map</p>
-                        <button type="button" class="geo-layer" data-layer="fence" aria-pressed="true"><i style="--swatch:#b85f66"></i>Fence &amp; map area</button>
+                        <button type="button" class="geo-layer" data-layer="fence" aria-pressed="true"><i style="--swatch:#b85f66"></i>Fence, buffer zone &amp; map area</button>
                         <button type="button" class="geo-layer" data-layer="details" aria-pressed="true"><i style="--swatch:#e98b35"></i>Buildings, roads &amp; path</button>
                         <button type="button" class="geo-layer" data-layer="markers" aria-pressed="true"><i style="--swatch:#1f8a5b"></i>Safety places</button>
                         <button type="button" class="geo-layer" data-layer="hazards" aria-pressed="true"><i style="--swatch:#c62f3a"></i>Danger areas</button>
@@ -1221,6 +1221,7 @@ try { if (localStorage.getItem('mm-ui') !== 'classic') document.body.classList.a
 
     const STYLE = {
         fence: { color: '#b85f66', weight: 3, fillOpacity: 0.18 },
+        buffer: { pane: 'bufferPane', color: '#e0a43a', opacity: 0.38, fill: false, lineJoin: 'round', interactive: false },
         area: { color: '#3b82a0', weight: 2, dashArray: '7 6', fillOpacity: 0.04 },
         path: { pane: 'osmRoutesPane', color: '#1677ff', weight: 5, opacity: 1 },
     };
@@ -1242,7 +1243,10 @@ try { if (localStorage.getItem('mm-ui') !== 'classic') document.body.classList.a
     setBase(savedBase);
     document.querySelectorAll('input[name="mm_base"]').forEach((radio) => radio.addEventListener('change', () => setBase(radio.value)));
     map.createPane('osmRoutesPane'); map.getPane('osmRoutesPane').style.zIndex = 450;
+    map.createPane('bufferPane'); map.getPane('bufferPane').style.zIndex = 390; map.getPane('bufferPane').style.pointerEvents = 'none';
     map.createPane('hazardPane'); map.getPane('hazardPane').style.zIndex = 460;
+    const FENCE_BUFFER = <?php echo PRESENCE_FENCE_BUFFER_METRES; ?>; // metres each side of the fence (includes/presence.php)
+    const bufferLayer = new L.FeatureGroup().addTo(map);
     const fenceLayer = new L.FeatureGroup().addTo(map), areaLayer = new L.FeatureGroup().addTo(map), buildingLayer = new L.FeatureGroup().addTo(map), osmPathLayer = new L.FeatureGroup().addTo(map), pathLayer = new L.FeatureGroup().addTo(map), testLayer = new L.FeatureGroup().addTo(map);
     const hazardGroup = new L.FeatureGroup().addTo(map), markerGroup = new L.FeatureGroup().addTo(map);
     let fenceShape = null, userArea = null, pathShape = null, pathHalo = null;
@@ -1251,13 +1255,24 @@ try { if (localStorage.getItem('mm-ui') !== 'classic') document.body.classList.a
     map.createPane('routePane'); map.getPane('routePane').style.zIndex = 470;
 
     // ---------- shape helpers ----------
+    /** The buffer zone: the fence line drawn as wide as FENCE_BUFFER on each side (staff only; users never see it). */
+    function drawBuffer() {
+        bufferLayer.clearLayers();
+        if (!fenceShape) return;
+        const ring = fenceShape.getLatLngs()[0];
+        if (!ring || ring.length < 3) return;
+        const metresPerPixel = 40075016.686 * Math.cos(map.getCenter().lat * Math.PI / 180) / Math.pow(2, map.getZoom() + 8);
+        L.polygon(ring, { ...STYLE.buffer, weight: Math.max(2, 2 * FENCE_BUFFER / metresPerPixel) }).addTo(bufferLayer);
+    }
+    map.on('zoomend', drawBuffer);
     function setFence(geometryOrLayer) {
         fenceLayer.clearLayers(); fenceShape = null;
-        if (!geometryOrLayer) return;
+        if (!geometryOrLayer) { drawBuffer(); return; }
         fenceShape = geometryOrLayer instanceof L.Layer ? geometryOrLayer : L.geoJSON(geometryOrLayer).getLayers()[0];
         fenceShape.setStyle(STYLE.fence);
-        fenceShape.on('edit', () => { markDirty(); osmOutdated = Boolean(cachedOsmFeatures); });
+        fenceShape.on('edit', () => { markDirty(); osmOutdated = Boolean(cachedOsmFeatures); drawBuffer(); });
         fenceLayer.addLayer(fenceShape);
+        drawBuffer();
     }
     function setArea(bounds) {
         areaLayer.clearLayers(); userArea = null;
@@ -1413,7 +1428,7 @@ try { if (localStorage.getItem('mm-ui') !== 'classic') document.body.classList.a
     $('reset-view').addEventListener('click', fitAll);
 
     // ---------- layer toggles ----------
-    const layerSets = { fence: [fenceLayer, areaLayer], details: [buildingLayer, osmPathLayer, pathLayer], markers: [markerGroup], hazards: [hazardGroup] };
+    const layerSets = { fence: [fenceLayer, bufferLayer, areaLayer], details: [buildingLayer, osmPathLayer, pathLayer], markers: [markerGroup], hazards: [hazardGroup] };
     document.querySelectorAll('[data-layer]').forEach((button) => button.addEventListener('click', () => {
         const on = button.getAttribute('aria-pressed') !== 'true';
         button.setAttribute('aria-pressed', String(on));
@@ -1426,6 +1441,21 @@ try { if (localStorage.getItem('mm-ui') !== 'classic') document.body.classList.a
     };
 
     // ---------- geofence test ----------
+    /** Metres from a spot to the nearest point of the fence line. */
+    function metresToFence(latlng) {
+        if (!fenceShape) return Infinity;
+        const ring = fenceShape.getLatLngs()[0];
+        const kx = 111320 * Math.cos(latlng.lat * Math.PI / 180), ky = 110574;
+        let best = Infinity;
+        for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+            const ax = (ring[j].lng - latlng.lng) * kx, ay = (ring[j].lat - latlng.lat) * ky;
+            const dx = (ring[i].lng - ring[j].lng) * kx, dy = (ring[i].lat - ring[j].lat) * ky;
+            const len = dx * dx + dy * dy;
+            const t = len ? Math.max(0, Math.min(1, -(ax * dx + ay * dy) / len)) : 0;
+            best = Math.min(best, Math.hypot(ax + t * dx, ay + t * dy));
+        }
+        return best;
+    }
     function insideFence(latlng) {
         if (!fenceShape) return false;
         const ring = fenceShape.getLatLngs()[0];
@@ -1608,11 +1638,12 @@ try { if (localStorage.getItem('mm-ui') !== 'classic') document.body.classList.a
         if (routeTesting) { testRouteFrom(event.latlng); return; }
         if (!testing || !fenceShape) return;
         const inside = insideFence(event.latlng);
+        const inBuffer = metresToFence(event.latlng) <= FENCE_BUFFER;
         testLayer.clearLayers();
-        L.circleMarker(event.latlng, { radius: 8, color: '#fff', weight: 2, fillColor: inside ? '#2e7a57' : '#b3404a', fillOpacity: 1 }).addTo(testLayer)
-            .bindTooltip(inside ? 'Inside the campus fence' : 'Outside the campus fence', { permanent: true, direction: 'top', offset: [0, -8] }).openTooltip();
-        $('test-status').textContent = inside ? 'Last point: inside campus' : 'Last point: outside campus';
-        $('test-status').dataset.result = inside ? 'inside' : 'outside';
+        L.circleMarker(event.latlng, { radius: 8, color: '#fff', weight: 2, fillColor: inBuffer ? '#d08a1e' : inside ? '#2e7a57' : '#b3404a', fillOpacity: 1 }).addTo(testLayer)
+            .bindTooltip(inBuffer ? (inside ? 'Buffer zone, inside the fence: phones keep their last side' : 'Buffer zone, outside the fence: phones keep their last side') : inside ? 'Inside the campus fence' : 'Outside the campus fence', { permanent: true, direction: 'top', offset: [0, -8] }).openTooltip();
+        $('test-status').textContent = inBuffer ? 'Last point: buffer zone, keeps the last side' : inside ? 'Last point: inside campus' : 'Last point: outside campus';
+        $('test-status').dataset.result = inBuffer ? 'buffer' : inside ? 'inside' : 'outside';
     });
 
     // ---------- safety markers on the map and in the list ----------
