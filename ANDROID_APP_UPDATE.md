@@ -34,3 +34,12 @@ reconnecting.
   `CampusApp.installDownload`; the app asks Android for permission to install updates).
 
 Upload `dist\CampusPresense.apk` in **Advanced settings → Android app** as version **1.12**.
+
+## 1.13 (versionCode 14)
+
+- Settings › "Hide the on-campus notification": Android requires a notification while an app checks the location in the
+  background, but people may switch off just that one ("On-campus count"). The button opens Android's setting for it
+  (`CampusApp.countNoteSettings`), and the row shows whether it's shown (`CampusApp.countNoteShown`). Counting carries on.
+- The app's name is spelled "Campus Presence" (home screen, notifications, offline page).
+
+Upload `dist\CampusPresense.apk` in **Advanced settings → Android app** as version **1.13**.

@@ -593,6 +593,27 @@ $icon = static fn(string $name): string => '<svg viewBox="0 0 24 24" aria-hidden
                         window.campusPresenceChanged = (on) => { box.checked = on; box.disabled = false; };
                     })();
                 </script>
+                <div class="settings-app-version" data-count-note hidden>
+                    <span><strong>Hide the on-campus notification</strong><small>Android shows a quiet "Away from campus / On campus" note while the app counts you. You can switch just that note off in Android's settings: counting keeps working, and alerts still reach you.</small><b class="settings-app-installed" data-count-note-state></b></span>
+                    <button type="button" class="btn-outline btn-sm" data-count-note-open>Hide</button>
+                </div>
+                <script>
+                    (() => {
+                        // App 1.13+: whether the note shows, and a shortcut to Android's setting for just that note.
+                        const row = document.querySelector('[data-count-note]'), app = window.CampusApp;
+                        if (!row || !app || typeof app.countNoteShown !== 'function') return;
+                        const button = row.querySelector('[data-count-note-open]'), state = row.querySelector('[data-count-note-state]');
+                        const show = () => {
+                            const shown = app.countNoteShown();
+                            state.textContent = shown ? 'Notification: shown' : 'Notification: hidden';
+                            button.textContent = shown ? 'Hide' : 'Show again';
+                        };
+                        row.hidden = false;
+                        button.addEventListener('click', () => app.countNoteSettings());
+                        document.addEventListener('visibilitychange', () => { if (!document.hidden) show(); }); // back from Android's settings
+                        show();
+                    })();
+                </script>
                 <?php endif; ?>
                 <?php if (is_user_app()): // the app's version, and where to update it
                     $appInstalled = user_app_version();
