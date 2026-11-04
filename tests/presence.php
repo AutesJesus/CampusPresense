@@ -16,7 +16,8 @@ $scenarios = ['token_needs_sign_in', 'token_for_signed_in', 'forged_and_expired_
     'open_check_counts', 'open_check_needs_sign_in', 'open_check_rate_limited', 'out_again_after_scan',
     'phone_exit_logged_next_tap_entry', 'flip_flop_forgotten', 'dedicated_scanner_keeps_setting', 'grace_after_tap', 'phone_rows_not_gate_traffic', 'open_check_skip_reason',
     'area_from_phone', 'area_bad_values_ignored', 'outside_clears_area', 'stale_area_not_shown', 'last_scan_is_a_card_tap',
-    'background_ping_sends_area', 'config_needs_sign_in', 'config_has_fence_buildings_grid'];
+    'background_ping_sends_area', 'config_needs_sign_in', 'config_has_fence_buildings_grid',
+    'offline_exit_logged_at_real_time', 'offline_burst_in_order', 'late_reading_before_tap_ignored', 'reading_time_checked', 'late_reading_not_counted_now', 'ping_endpoint_reading_time', 'ping_endpoint_too_old'];
 $scenario = $argv[1] ?? null;
 
 if ($scenario === null) {
@@ -63,7 +64,90 @@ $linkedUser = static function () use ($conn): array {
 $scan = static fn(int $id, string $direction, int $minutesAgo) => $conn->query("INSERT INTO rfid_scans (user_id, rfid_number, result, direction, reader_location, scanned_at) VALUES ({$id}, 'ZZGEO1', 'recognized', '{$direction}', 'Main Gate', NOW() - INTERVAL {$minutesAgo} MINUTE)");
 $onCampus = static fn(int $id): bool => (bool) $conn->query('SELECT ' . alert_on_campus_sql() . " AS inside FROM users u WHERE u.id = {$id}")->fetch_assoc()['inside'];
 
+// Unix time of a user's newest phone-logged entry / exit and newest stretch (to compare with when the phone saw it).
+$phoneRowAt = static fn(int $id, string $direction): int => (int) ($conn->query("SELECT UNIX_TIMESTAMP(MAX(scanned_at)) AS t FROM rfid_scans WHERE user_id = {$id} AND source = 'phone' AND direction = '{$direction}'")->fetch_assoc()['t'] ?? 0);
+$stretchAt = static fn(int $id): array => $conn->query("SELECT inside, UNIX_TIMESTAMP(started_at) AS t FROM user_geo_events WHERE user_id = {$id} ORDER BY started_at DESC, id DESC LIMIT 1")->fetch_assoc() ?? [];
+
 switch ($scenario) {
+    case 'offline_exit_logged_at_real_time':
+        // Inside since this morning (tapped in), then the phone left the fence with no data an hour ago and only now
+        // gets signal: the exit is logged at the time it happened, not now.
+        [$id, $token] = $linkedUser();
+        $scan($id, 'entry', 180);
+        $leftAt = time() - 3600;
+        $result = presence_ping($conn, $token, false, 'left', null, null, $leftAt);
+        $exitAt = $phoneRowAt($id, 'exit');
+        $stretch = $stretchAt($id);
+        $testCheck = static fn() => [$result === 'logged' && abs($exitAt - $leftAt) <= 2 && (int) ($stretch['inside'] ?? 1) === 0 && abs((int) $stretch['t'] - $leftAt) <= 2,
+            'an exit saved offline and sent an hour later is logged at the hour-old time (got ' . ($exitAt ? date('H:i:s', $exitAt) : 'none') . ', expected ' . date('H:i:s', $leftAt) . ')'];
+        break;
+    case 'offline_burst_in_order':
+        // Offline for a while: out 50 min ago, back in 20 min ago, sent together when signal returns, then a live ping.
+        [$id, $token] = $linkedUser();
+        $scan($id, 'entry', 240);
+        $out = time() - 50 * 60; $in = time() - 20 * 60;
+        presence_ping($conn, $token, false, 'left', null, null, $out);
+        presence_ping($conn, $token, true, '', null, null, $in);
+        presence_ping($conn, $token, true);
+        $rows = $conn->query("SELECT direction, UNIX_TIMESTAMP(scanned_at) AS t FROM rfid_scans WHERE user_id = {$id} AND source = 'phone' ORDER BY scanned_at")->fetch_all(MYSQLI_ASSOC);
+        $inside = $onCampus($id);
+        $testCheck = static fn() => [count($rows) === 2 && $rows[0]['direction'] === 'exit' && abs((int) $rows[0]['t'] - $out) <= 2 && $rows[1]['direction'] === 'entry' && abs((int) $rows[1]['t'] - $in) <= 2 && $inside,
+            'readings sent together after being offline are logged at their own times, in order (exit 50 min ago, entry 20 min ago); on campus now'];
+        break;
+    case 'late_reading_before_tap_ignored':
+        // A reading from before the person's last card tap is out of date: the tap wins.
+        [$id, $token] = $linkedUser();
+        $scan($id, 'entry', 120);
+        presence_ping($conn, $token, true, '', null, null, time() - 100 * 60);
+        $scan($id, 'exit', 10); // tapped out at the gate 10 min ago
+        presence_ping($conn, $token, true, '', null, null, time() - 30 * 60); // an older "inside" arriving late
+        $phoneEntries = (int) $conn->query("SELECT COUNT(*) AS n FROM rfid_scans WHERE user_id = {$id} AND source = 'phone'")->fetch_assoc()['n'];
+        $inside = $onCampus($id);
+        $testCheck = static fn() => [$phoneEntries === 0 && !$inside, 'a late reading from before the last card tap changes nothing (the exit tap stands)'];
+        break;
+    case 'reading_time_checked':
+        $now = time();
+        $checks = [
+            'none = now' => abs(presence_reading_time(null) - $now) <= 1,
+            'empty = now' => abs(presence_reading_time('') - $now) <= 1,
+            'an hour ago kept' => presence_reading_time((string) ($now - 3600)) === $now - 3600,
+            'ahead = now' => abs(presence_reading_time((string) ($now + 600)) - $now) <= 1,
+            'two days old refused' => presence_reading_time((string) ($now - 2 * 86400)) === false,
+            'not a number refused' => presence_reading_time('yesterday') === false,
+        ];
+        $testCheck = static fn() => [!in_array(false, $checks, true), 'reading times: missing = now, a clock ahead = now, older than a day or not a number refused; ' . json_encode($checks)];
+        break;
+    case 'late_reading_not_counted_now':
+        // An old "inside" reading must not add a phone to the anonymous "on campus now" count.
+        [$id, $token] = $linkedUser();
+        $before = presence_count($conn);
+        $result = presence_ping($conn, $token, true, '', null, null, time() - 40 * 60);
+        $after = presence_count($conn);
+        $testCheck = static fn() => [$result === 'logged' && $after === $before, 'a late reading is logged but not counted as "on campus now"'];
+        break;
+    case 'ping_endpoint_reading_time':
+        // The endpoint passes at= through (no sign-in, like the app in the background).
+        [$id, $token] = $linkedUser();
+        $scan($id, 'entry', 180);
+        $leftAt = time() - 1800;
+        unset($_SESSION['user'], $_SESSION['_csrf_token']);
+        $_SERVER['REQUEST_METHOD'] = 'POST';
+        $_POST = ['token' => $token, 'inside' => '0', 'why' => 'left', 'at' => (string) $leftAt];
+        $testCheck = static fn() => [($json()['result'] ?? '') === 'logged' && abs($phoneRowAt($id, 'exit') - $leftAt) <= 2, 'presence_ping.php logs the exit at the at= time'];
+        ob_start();
+        require __DIR__ . '/../presence_ping.php';
+        break;
+    case 'ping_endpoint_too_old':
+        // A reading older than a day is answered too_old and changes nothing.
+        [$id, $token] = $linkedUser();
+        $scan($id, 'entry', 180);
+        unset($_SESSION['user'], $_SESSION['_csrf_token']);
+        $_SERVER['REQUEST_METHOD'] = 'POST';
+        $_POST = ['token' => $token, 'inside' => '0', 'why' => 'left', 'at' => (string) (time() - 3 * 86400)];
+        $testCheck = static fn() => [($json()['result'] ?? '') === 'too_old' && $phoneRowAt($id, 'exit') === 0 && $onCampus($id), 'a reading older than a day is refused (too_old) and the person stays on campus'];
+        ob_start();
+        require __DIR__ . '/../presence_ping.php';
+        break;
     case 'token_needs_sign_in':
         unset($_SESSION['user']);
         $_SERVER['REQUEST_METHOD'] = 'GET';

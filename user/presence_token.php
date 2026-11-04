@@ -36,6 +36,8 @@ echo json_encode([
     'fence' => presence_fence($conn),
     // Buffer zone in metres outside the fence: a reading there keeps the last side (for app versions that read it).
     'buffer' => PRESENCE_FENCE_BUFFER_METRES,
+    // Readings saved while offline can be sent later with at=<unix seconds>, up to this many seconds old.
+    'readingMaxAge' => PRESENCE_READING_MAX_AGE,
     // App 1.10+: the building outlines and the area grid, so the phone can say where on campus it is (never coordinates).
     'buildings' => presence_buildings_for_phone($conn),
     'grid' => presence_grid($conn),
