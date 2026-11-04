@@ -7,7 +7,7 @@ if (PHP_SAPI !== 'cli') {
     exit;
 }
 
-$scenarios = ['point_in_polygon', 'shape_validation', 'campus_fence_lookup', 'save_fence', 'fence_change_clears_details', 'same_fence_keeps_details', 'invalid_fence_rejected', 'save_details', 'page_renders'];
+$scenarios = ['point_in_polygon', 'shape_validation', 'campus_fence_lookup', 'save_fence', 'fence_change_keeps_details', 'same_fence_keeps_details', 'invalid_fence_rejected', 'save_details', 'page_renders'];
 $scenario = $argv[1] ?? null;
 
 if ($scenario === null) {
@@ -130,13 +130,13 @@ switch ($scenario) {
             return [$row && json_decode($row['boundary_geojson'], true) == $square && $row['pathway_geojson'] !== null && (float) $row['south_lat'] === 14.59 && str_contains($_SESSION['flash']['ok'] ?? '', 'saved'), 'fence, path and map area are saved'];
         };
         break;
-    case 'fence_change_clears_details':
+    case 'fence_change_keeps_details':
         $seed($square, true);
         $renderPage = true;
         $postFence($lShape);
         $testCheck = static function () use ($saved): array {
             $row = $saved();
-            return [$row['osm_features_geojson'] === null && str_contains($_SESSION['flash']['ok'] ?? '', 'load buildings and roads again'), 'changing the fence clears buildings/roads saved for the old fence'];
+            return [$row['osm_features_geojson'] !== null && str_contains($_SESSION['flash']['ok'] ?? '', 'stay until you load them again'), 'changing the fence keeps the old buildings/roads until they are loaded again'];
         };
         break;
     case 'same_fence_keeps_details':

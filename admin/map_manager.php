@@ -175,12 +175,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 
     if ($action === 'save_osm_data') {
+        // Stamped with the saved fence it was loaded for, so a later fence change shows "fence changed, reload".
+        $fenceRow = $conn->query('SELECT boundary_geojson FROM campus_geofences WHERE id = 1')->fetch_assoc();
         $osmRaw = trim((string) ($_POST['osm_features_geojson'] ?? ''));
         $osmData = json_decode($osmRaw, true);
         if (strlen($osmRaw) > 5000000 || !is_array($osmData) || ($osmData['type'] ?? '') !== 'FeatureCollection' || !is_array($osmData['features'] ?? null)) {
             http_response_code(400); header('Content-Type: application/json'); echo json_encode(['ok' => false, 'message' => 'OSM map data is invalid or too large.']); exit;
         }
         $osmSave = $conn->prepare('INSERT INTO campus_geofences (id, osm_features_geojson, updated_by_admin_id) VALUES (1, ?, ?) ON DUPLICATE KEY UPDATE osm_features_geojson = VALUES(osm_features_geojson), updated_by_admin_id = VALUES(updated_by_admin_id)');
+        $osmData['fence'] = geofence_fingerprint($fenceRow['boundary_geojson'] ?? null);
+        $osmRaw = json_encode($osmData, JSON_UNESCAPED_SLASHES);
         $osmSave->bind_param('si', $osmRaw, $adminId); $osmSave->execute();
         $saved = $osmSave->affected_rows >= 0; $osmSave->close();
         admin_audit_log($conn, 'campus_map_details_saved', 'campus_geofence', 1, ['features' => count($osmData['features'])]);
@@ -217,15 +221,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $boundaryJson = $boundary === null ? null : json_encode($boundary, JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
         $pathwayJson = $pathway === null ? null : json_encode($pathway, JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
         if ($viewEmpty) { $south = $west = $north = $east = null; }
-        // When the fence changes, buildings and roads saved for the old fence no longer match it.
+        // When the fence changes, the buildings and roads saved for the old fence are kept (so the campus map isn't
+        // left empty if OpenStreetMap is down) and the editor asks for a reload.
         $previous = $conn->query('SELECT boundary_geojson FROM campus_geofences WHERE id = 1')->fetch_assoc();
         $fenceChanged = !$previous || json_decode((string) $previous['boundary_geojson'], true) != $boundary;
-        $save = $conn->prepare('INSERT INTO campus_geofences (id, south_lat, west_lng, north_lat, east_lng, boundary_geojson, pathway_geojson, updated_by_admin_id) VALUES (1, ?, ?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE south_lat = VALUES(south_lat), west_lng = VALUES(west_lng), north_lat = VALUES(north_lat), east_lng = VALUES(east_lng), boundary_geojson = VALUES(boundary_geojson), pathway_geojson = VALUES(pathway_geojson), updated_by_admin_id = VALUES(updated_by_admin_id)' . ($fenceChanged ? ', osm_features_geojson = NULL' : ''));
+        $save = $conn->prepare('INSERT INTO campus_geofences (id, south_lat, west_lng, north_lat, east_lng, boundary_geojson, pathway_geojson, updated_by_admin_id) VALUES (1, ?, ?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE south_lat = VALUES(south_lat), west_lng = VALUES(west_lng), north_lat = VALUES(north_lat), east_lng = VALUES(east_lng), boundary_geojson = VALUES(boundary_geojson), pathway_geojson = VALUES(pathway_geojson), updated_by_admin_id = VALUES(updated_by_admin_id)');
         $save->bind_param('ddddssi', $south, $west, $north, $east, $boundaryJson, $pathwayJson, $adminId);
         $save->execute();
         $save->close();
         admin_audit_log($conn, 'campus_geofence_saved', 'campus_geofence', 1, ['fence_vertices' => $boundary ? count($boundary['coordinates'][0]) : 0, 'has_user_map_area' => !$viewEmpty, 'has_path' => $pathway !== null]);
-        flash('ok', 'Campus map setup saved.' . ($fenceChanged && $boundary ? ' The fence changed, so load buildings and roads again to match it.' : ''));
+        flash('ok', 'Campus map setup saved.' . ($fenceChanged && $boundary ? ' The fence changed: the saved buildings and roads stay until you load them again to match it.' : ''));
         redirect('map_manager.php');
     }
 }
@@ -236,6 +241,8 @@ $legacyBounds = $mapSetup && $mapSetup['south_lat'] !== null && $mapSetup['west_
 $savedFence = $mapSetup && !empty($mapSetup['boundary_geojson']) ? json_decode($mapSetup['boundary_geojson'], true) : null;
 $savedPathway = $mapSetup && !empty($mapSetup['pathway_geojson']) ? json_decode($mapSetup['pathway_geojson'], true) : null;
 $savedOsmFeatures = $mapSetup && !empty($mapSetup['osm_features_geojson']) ? json_decode($mapSetup['osm_features_geojson'], true) : null;
+// Buildings and roads saved for an older fence (kept until they are loaded again).
+$savedOsmOutdated = is_array($savedOsmFeatures) && isset($savedOsmFeatures['fence']) && $savedOsmFeatures['fence'] !== geofence_fingerprint($mapSetup['boundary_geojson'] ?? null);
 $safetyMarkers = safety_markers($conn);
 $safetyHazards = safety_hazards($conn);
 $emergency = safety_emergency($conn);
@@ -1251,7 +1258,7 @@ try { if (localStorage.getItem('mm-ui') !== 'classic') document.body.classList.a
     const fenceLayer = new L.FeatureGroup().addTo(map), areaLayer = new L.FeatureGroup().addTo(map), buildingLayer = new L.FeatureGroup().addTo(map), osmPathLayer = new L.FeatureGroup().addTo(map), pathLayer = new L.FeatureGroup().addTo(map), testLayer = new L.FeatureGroup().addTo(map);
     const hazardGroup = new L.FeatureGroup().addTo(map), markerGroup = new L.FeatureGroup().addTo(map);
     let fenceShape = null, userArea = null, pathShape = null, pathHalo = null;
-    let dirty = false, osmNeedsSaving = false, osmOutdated = false, editing = null, testing = false;
+    let dirty = false, osmNeedsSaving = false, osmOutdated = <?php echo $savedOsmOutdated ? 'true' : 'false'; ?>, editing = null, testing = false;
     let placingType = null, drawingHazard = false, pendingHazardLayer = null, lastMove = null, routeTesting = false;
     map.createPane('routePane'); map.getPane('routePane').style.zIndex = 470;
 
@@ -1948,16 +1955,24 @@ try { if (localStorage.getItem('mm-ui') !== 'classic') document.body.classList.a
             const ring = fenceShape.toGeoJSON().geometry.coordinates[0];
             const polygon = ring.map(([lng, lat]) => `${lat} ${lng}`).join(' ');
             const query = `[out:json][timeout:25];(way[building](poly:"${polygon}");way[highway~"^(footway|path|pedestrian|steps|cycleway|track|residential|service|unclassified|living_street|road|tertiary|tertiary_link|secondary|secondary_link|primary|primary_link)$"](poly:"${polygon}"););out geom;`;
+            // The public Overpass servers are often busy: try each, then wait and try again (they ask callers to back off).
+            const endpoints = ['https://overpass-api.de/api/interpreter', 'https://overpass.private.coffee/api/interpreter', 'https://overpass.kumi.systems/api/interpreter', 'https://maps.mail.ru/osm/tools/overpass/api/interpreter'];
             let data = null;
-            for (const endpoint of ['https://overpass-api.de/api/interpreter', 'https://overpass.private.coffee/api/interpreter', 'https://maps.mail.ru/osm/tools/overpass/api/interpreter']) {
-                try {
-                    const response = await fetch(endpoint, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' }, body: `data=${encodeURIComponent(query)}` });
-                    if (!response.ok) continue;
-                    data = await response.json();
-                    break;
-                } catch (_) { /* Try the next public Overpass instance. */ }
+            for (let round = 0; round < 3 && !data; round++) {
+                if (round) {
+                    say(`OpenStreetMap is busy. Trying again in ${round * 5} seconds…`);
+                    await new Promise((resolve) => setTimeout(resolve, round * 5000));
+                }
+                for (const endpoint of endpoints) {
+                    const controller = new AbortController();
+                    const timer = setTimeout(() => controller.abort(), 35000);
+                    try {
+                        const response = await fetch(endpoint, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' }, body: `data=${encodeURIComponent(query)}`, signal: controller.signal });
+                        if (response.ok) { data = await response.json(); break; }
+                    } catch (_) { /* busy or timed out: try the next server */ } finally { clearTimeout(timer); }
+                }
             }
-            if (!data) throw new Error('OpenStreetMap is not responding right now.');
+            if (!data) throw new Error(`OpenStreetMap's servers are busy right now${cachedOsmFeatures ? ', so the buildings and roads you saved before are kept' : ''}.`);
             cachedOsmFeatures = { type: 'FeatureCollection', features: (data.elements || []).filter((way) => way.type === 'way' && Array.isArray(way.geometry) && way.geometry.length >= 2 && way.tags && (way.tags.building || way.tags.highway)).map((way) => {
                 const coordinates = way.geometry.map((point) => [point.lon, point.lat]);
                 const closed = coordinates.length >= 4 && coordinates[0][0] === coordinates[coordinates.length - 1][0] && coordinates[0][1] === coordinates[coordinates.length - 1][1];
