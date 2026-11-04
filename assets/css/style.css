@@ -8849,6 +8849,8 @@ input::-ms-reveal, input::-ms-clear { display: none; }
 .dl-progress-text { margin: 12px 0 0; color: var(--muted); font-size: 13.5px; line-height: 1.5; }
 .dl-progress-actions { display: grid; gap: 8px; margin-top: 16px; }
 .dl-progress-actions [hidden] { display: none; }
+.dl-progress-bar[hidden], .dl-progress .dl-update-steps[hidden] { display: none; }
+.dl-progress .dl-update-steps { margin-top: 10px; }
 /* Download page inside an older app: how to install the update */
 .dl-update-steps { display: grid; gap: 6px; margin: 14px 0 0; padding-left: 20px; color: var(--muted); font-size: 13.5px; line-height: 1.5; text-align: left; }
 .dl-update-steps b { color: var(--text); }
