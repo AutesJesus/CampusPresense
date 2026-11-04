@@ -29,6 +29,7 @@ require_once __DIR__ . '/rbac.php';
 require_once __DIR__ . '/occupancy.php';
 require_once __DIR__ . '/adviser.php';
 require_once __DIR__ . '/occupancy_history.php';
+require_once __DIR__ . '/drill_report.php';
 require_once __DIR__ . '/captcha.php';
 require_once __DIR__ . '/id_number.php';
 require_once __DIR__ . '/legal.php';

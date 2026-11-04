@@ -26,7 +26,9 @@ function occupancy_history_due(mysqli $conn, ?int $now = null): ?array
     $short = OCCUPANCY_HISTORY_EMERGENCY_MINUTES * 60;
     if (intdiv($now, $short) * $short <= $last) return null; // nothing new can be due before the next 5 minutes
     $emergency = safety_emergency($conn)['active'];
-    $step = ($emergency ? OCCUPANCY_HISTORY_EMERGENCY_MINUTES : OCCUPANCY_HISTORY_MINUTES) * 60;
+    // Every 5 minutes during an emergency, or while "Record every 5 minutes" is on for a drill (includes/drill_report.php).
+    $fast = $emergency || drill_fast_until($conn) > $now;
+    $step = ($fast ? OCCUPANCY_HISTORY_EMERGENCY_MINUTES : OCCUPANCY_HISTORY_MINUTES) * 60;
     $slot = intdiv($now, $step) * $step;
     return $slot > $last ? [$slot, $emergency] : null;
 }
