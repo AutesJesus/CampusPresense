@@ -8,6 +8,27 @@ $adminId = (int) current_admin()['id'];
 $adminUsername = (string) current_admin()['username'];
 $action = $_POST['action'] ?? '';
 
+// Roll call (CSV): everyone on campus now, by name. Only from the unlocked Advanced database settings.
+if (($_GET['export'] ?? '') === 'rollcall' && data_reset_unlocked($adminId)) {
+    $rollBuildings = occupancy_buildings($conn);
+    $seeNeeds = accessibility_staff_can_see();
+    $snapshot = occupancy_snapshot($conn, $rollBuildings, null, $seeNeeds);
+    $names = array_column($rollBuildings, 'name', 'id');
+    admin_audit_log($conn, 'occupancy_roll_call_exported', 'campus_building', null, ['people' => $snapshot['total'], 'with_assistance' => $seeNeeds]);
+    header('Content-Type: text/csv; charset=utf-8');
+    header('Content-Disposition: attachment; filename="on-campus-roll-call-' . date('Y-m-d-Hi') . '.csv"');
+    header('Cache-Control: no-store');
+    $out = fopen('php://output', 'w');
+    fputcsv($out, array_merge(['Name', 'Username', 'Student / employee number', 'Role', 'Department / course', 'Sex', 'Where', 'Last scan', 'Reader'], $seeNeeds ? ['Needs assistance'] : []));
+    foreach ($snapshot['people'] as $person) {
+        fputcsv($out, array_merge([$person['name'], $person['username'], $person['idNumber'], $person['role'], $person['department'], $person['sex'] ? SEX_OPTIONS[$person['sex']] : 'Not given',
+            $person['buildingId'] ? ($names[$person['buildingId']] ?? 'Building') : 'On the grounds', date('Y-m-d H:i', strtotime($person['seenAt'])), $person['reader']],
+            $seeNeeds ? [$person['needs'] ? accessibility_summary(['needs' => $person['needs'], 'pwd' => $person['pwd'], 'other' => '']) : ''] : []));
+    }
+    fclose($out);
+    exit;
+}
+
 /** Sends a file to the browser as a download and stops. */
 function backup_send(string $contents, string $filename): void
 {
@@ -510,6 +531,40 @@ $accountsTotal = (int) $conn->query('SELECT COUNT(*) FROM users WHERE deleted_at
             <li><strong><?php echo number_format($adminCount); ?></strong><span>admin &amp; staff accounts (kept)</span></li>
             <li><strong><?php echo e(backup_size_text($databaseBytes)); ?></strong><span>database size</span></li>
         </ul>
+        <?php // Roll call: everyone on campus now, by name. Hidden until the eye button is pressed.
+        $rollBuildings = occupancy_buildings($conn);
+        $rollNames = array_column($rollBuildings, 'name', 'id');
+        $rollPeople = occupancy_snapshot($conn, $rollBuildings)['people']; ?>
+        <div class="adv-subhead adv-roll-head"><span><?php echo $svg('<path d="M9 5h10M9 12h10M9 19h10"/><circle cx="4.5" cy="5" r="1.5"/><circle cx="4.5" cy="12" r="1.5"/><circle cx="4.5" cy="19" r="1.5"/>'); ?></span><div><h4>Roll call <span class="tab-count"><?php echo count($rollPeople); ?></span></h4><p>Everyone on campus now, by name, and where they were last seen. Hidden to keep it private.</p></div>
+            <div class="adv-roll-actions">
+                <button type="button" class="adv-roll-eye" data-roll-toggle aria-expanded="false" aria-controls="adv-roll" aria-label="Show the roll call" title="Show the roll call"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg></button>
+                <a class="adv-roll-eye" href="backup.php?export=rollcall" data-native aria-label="Download the roll call (CSV)" title="Download the roll call (CSV)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0-4.5-4.5M12 15l4.5-4.5M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg></a>
+            </div>
+        </div>
+        <div class="adv-roll" id="adv-roll" hidden>
+            <?php if (!$rollPeople): ?>
+            <p class="mobile-app-empty">Nobody is on campus right now.</p>
+            <?php else: ?>
+            <div class="app-users-list">
+                <table>
+                    <thead><tr><th>Person</th><th>Role</th><th>Where</th><th>Last seen</th></tr></thead>
+                    <tbody>
+                    <?php foreach ($rollPeople as $person): ?>
+                        <tr>
+                            <td><strong><?php echo e($person['name']); ?></strong><?php echo $person['idNumber'] !== '' ? ' <small class="muted">· ' . e($person['idNumber']) . '</small>' : ''; ?></td>
+                            <td><?php echo e($person['role']); ?><?php echo $person['department'] !== '' ? ' <small class="muted">· ' . e($person['department']) . '</small>' : ''; ?></td>
+                            <td><?php echo e($person['buildingId'] ? ($rollNames[$person['buildingId']] ?? 'Building') : 'On the grounds'); ?></td>
+                            <td><?php echo e(date('g:i A', strtotime($person['seenAt']))); ?> <small class="muted">· <?php echo e($person['reader']); ?></small></td>
+                        </tr>
+                    <?php endforeach; ?>
+                    </tbody>
+                </table>
+            </div>
+            <?php endif; ?>
+        </div>
+        <script>(() => { const toggle = document.querySelector('[data-roll-toggle]'), list = document.getElementById('adv-roll'); if (!toggle || !list) return;
+            toggle.addEventListener('click', () => { const open = list.hidden; list.hidden = !open; toggle.setAttribute('aria-expanded', String(open)); toggle.classList.toggle('is-on', open);
+                const label = open ? 'Hide the roll call' : 'Show the roll call'; toggle.setAttribute('aria-label', label); toggle.title = label; }); })();</script>
         <?php if ($latestReset): ?><p class="adv-note">Last reset <?php echo e(friendly_time($latestReset['created_at'])); ?> by <?php echo e($latestReset['username'] ?? 'a deleted admin'); ?>.</p><?php endif; ?>
         <div class="adv-subhead"><span><?php echo $svg($icons['trash']); ?></span><div><h4>Reset data</h4><p>Permanently remove the kinds of data you tick. <strong>Admin and staff accounts are always kept</strong>, so you can still sign in afterwards.</p></div></div>
         <form method="post" action="backup.php#reset" class="adv-reset-form" data-native data-adv-reset>

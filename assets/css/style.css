@@ -8827,6 +8827,15 @@ input::-ms-reveal, input::-ms-clear { display: none; }
 .mm-point-menu svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .mm-point-menu small { padding: 0 10px 4px; color: var(--muted); font-size: 11.5px; }
 .mm-point-menu small:empty { display: none; }
+/* Advanced settings (locked area): the roll call, hidden behind an eye button */
+.adv-roll-head { align-items: center; }
+.adv-roll-head h4 { display: flex; align-items: center; gap: 8px; }
+.adv-roll-actions { display: flex; gap: 6px; margin-left: auto; }
+.adv-roll-eye { display: grid; width: 36px; height: 36px; min-height: 36px; padding: 0; place-items: center; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--muted); }
+.adv-roll-eye:hover, .adv-roll-eye.is-on { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
+.adv-roll-eye svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.adv-roll { margin: 0 0 18px; }
+.adv-roll .app-users-list { margin-top: 0; }
 /* Advanced settings: who has the phone app (censored names) */
 .app-users-stats { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
 .app-users-stats span { padding: 7px 12px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface-soft); color: var(--muted); font-size: 12.5px; }

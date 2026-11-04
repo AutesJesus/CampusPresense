@@ -232,6 +232,20 @@ function occupancy_snapshot(mysqli $conn, array $buildings, ?int $at = null, boo
     ];
 }
 
+/**
+ * The snapshot as the Occupancy page gets it: names censored ("J**** G****"), no username or ID number. The full roll
+ * call (names) is only in Advanced settings' locked area (admin/backup.php).
+ */
+function occupancy_snapshot_private(array $snapshot): array
+{
+    $snapshot['people'] = array_map(static function (array $person): array {
+        $person['name'] = name_censored($person['name']);
+        unset($person['username'], $person['idNumber']);
+        return $person;
+    }, $snapshot['people']);
+    return $snapshot;
+}
+
 /** "1 student · 3 employees" for the Occupancy cards. */
 function occupancy_people_text(array $byRole): string
 {
