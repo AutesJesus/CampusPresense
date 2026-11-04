@@ -170,8 +170,8 @@ switch ($scenario) {
         $_SERVER['HTTP_USER_AGENT'] = 'Mozilla/5.0 (Linux; Android 14) Chrome/130.0 Mobile CampusPresenseUser/1.1';
         $_SESSION['user'] = ['id' => $makeUser(), 'username' => $prefix];
         $page = 'user/dashboard.php';
-        $testCheck = static fn(string $html) => [str_contains($html, 'Update available: version 1.2.0') && str_contains($html, 'You have version 1.1') && str_contains($html, 'cp_app_update_off_1_2_0') && !str_contains($html, 'cp_app_banner_off'),
-            'an older app sees "Update available" (and not "Get the app")'];
+        $testCheck = static fn(string $html) => [str_contains($html, 'Your app is out of date') && str_contains($html, 'Please update to version 1.2.0 (you have 1.1)') && str_contains($html, 'data-app-banner-days="1"') && str_contains($html, 'cp_app_update_off_1_2_0') && !str_contains($html, 'cp_app_banner_off'),
+            'an older app sees "Your app is out of date" (back daily after Not now; not "Get the app")'];
         break;
     case 'update_bar_not_due':
         $publish('1.2.0');
