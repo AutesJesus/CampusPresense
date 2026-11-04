@@ -8,7 +8,7 @@ if (PHP_SAPI !== 'cli') {
 }
 
 $scenarios = ['add_marker', 'marker_validation', 'capacity_only_where_it_fits', 'edit_marker', 'move_marker', 'delete_marker', 'save_hazard', 'invalid_hazard_rejected', 'clear_hazard', 'emergency_start_notifies', 'emergency_end', 'admin_page_renders', 'user_map_public_only', 'user_banner',
-    'preset_save', 'preset_single_default', 'preset_apply', 'preset_start_default', 'preset_end_restores', 'preset_no_default', 'preset_edit_keeps_map', 'preset_delete', 'preset_quick_start_renders'];
+    'preset_save', 'preset_single_default', 'preset_apply', 'preset_start_default', 'preset_end_restores', 'preset_no_default', 'preset_edit_keeps_map', 'preset_delete', 'preset_quick_start_renders', 'emergency_custom_audience', 'emergency_custom_empty_refused'];
 $scenario = $argv[1] ?? null;
 
 if ($scenario === null) {
@@ -188,6 +188,32 @@ switch ($scenario) {
             $notice = $conn->query("SELECT title, tone FROM user_notifications WHERE user_id = {$userId}")->fetch_assoc();
             return [$state['active'] && $state['message'] === 'Earthquake drill. Go to the main field.' && $state['startedAt'] !== null && ($reply['notified'] ?? 0) >= 1 && $notice && str_contains($notice['title'], 'Emergency mode is on') && $notice['tone'] === 'danger',
                 'starting emergency mode saves the message and alerts users in the app'];
+        };
+        break;
+    case 'emergency_custom_audience':
+        // The alert goes only to the people picked beside the Emergency button; the emergency itself is campus-wide.
+        $makeUser = static function (string $suffix) use ($conn, $testPrefix, $testHash): int {
+            $stmt = $conn->prepare("INSERT INTO users (username, password_hash, first_name, last_name, email, phone, department_course, receive_email_notifications) VALUES (?, ?, 'Safe', ?, ?, '', 'Test Department', 0)");
+            $username = "{$testPrefix}-{$suffix}"; $email = "{$username}@example.test";
+            $stmt->bind_param('ssss', $username, $testHash, $suffix, $email);
+            $stmt->execute();
+            return (int) $conn->insert_id;
+        };
+        $chosen = $makeUser('chosen'); $other = $makeUser('other');
+        $post(['action' => 'set_emergency', 'active' => '1', 'message' => 'Fire in the IT Building.', 'notify' => '1', 'audience' => json_encode(['scope' => 'custom', 'mode' => 'people', 'people' => [$chosen]])]);
+        $testCheck = static function () use ($json, $conn, $chosen, $other): array {
+            $reply = $json();
+            $got = static fn(int $id): int => (int) $conn->query("SELECT COUNT(*) FROM user_notifications WHERE user_id = {$id} AND title LIKE '%Emergency mode is on%'")->fetch_row()[0];
+            return [safety_emergency($conn)['active'] && ($reply['notified'] ?? 0) === 1 && $got($chosen) === 1 && $got($other) === 0,
+                'with a custom audience, only the picked person gets the emergency alert (the emergency is still on for everyone)'];
+        };
+        break;
+    case 'emergency_custom_empty_refused':
+        // "Pick people" with nobody picked: refused, and the emergency doesn't start.
+        $post(['action' => 'set_emergency', 'active' => '1', 'message' => 'Drill', 'notify' => '1', 'audience' => json_encode(['scope' => 'custom', 'mode' => 'people', 'people' => []])]);
+        $testCheck = static function () use ($json, $conn): array {
+            return [http_response_code() === 422 && !safety_emergency($conn)['active'] && str_contains($json()['message'] ?? '', 'Pick at least one person'),
+                'a custom audience with nobody picked is refused before the emergency starts'];
         };
         break;
     case 'emergency_end':

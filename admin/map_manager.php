@@ -1,6 +1,7 @@
 <?php
 require_once __DIR__ . '/../includes/init.php';
 require_once __DIR__ . '/../includes/geofence.php';
+require_once __DIR__ . '/../includes/campus_alerts.php';
 require_admin();
 require_permission(['map.manage', 'emergency.control']);
 
@@ -96,6 +97,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             admin_audit_log($conn, 'campus_hazard_cleared', 'campus_hazard_zone', $id);
             $reply(['id' => $id]);
         }
+        // Who gets the emergency alert: everyone (default), or a custom audience picked beside the Emergency button
+        // (needs the Send campus alerts permission, like Campus Alerts' Custom). The banner always shows to everyone.
+        $audience = null;
+        if (in_array($action, ['set_emergency', 'start_preset'], true) && admin_can('alerts.send')) {
+            $raw = json_decode((string) ($_POST['audience'] ?? ''), true);
+            if (is_array($raw) && ($raw['scope'] ?? 'everyone') === 'custom') {
+                $audience = alert_custom_parse($raw);
+                if ($audience['mode'] === 'people' && !$audience['people']) $reply(['message' => 'Pick at least one person to alert, or choose Everyone.'], 422);
+                if (!alert_app_user_ids($conn, 'all', 'custom', $audience)) $reply(['message' => 'No one matches the chosen people right now. Choose a wider audience or Everyone.'], 422);
+            }
+        }
         if ($action === 'set_emergency') {
             $active = ($_POST['active'] ?? '') === '1' ? 1 : 0;
             $restored = false;
@@ -104,8 +116,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $before = $saved && $saved['restore_snapshot_json'] ? json_decode($saved['restore_snapshot_json'], true) : null;
                 if (is_array($before)) { safety_apply_snapshot($conn, $before, $adminId); $restored = true; }
             }
-            $notified = safety_set_emergency($conn, $adminId, (bool) $active, safety_text($_POST['message'] ?? '', 255), ($_POST['notify'] ?? '') === '1');
-            admin_audit_log($conn, $active ? 'campus_emergency_started' : 'campus_emergency_ended', 'campus_emergency', 1, ['notified' => $notified, 'restored' => $restored]);
+            $notified = safety_set_emergency($conn, $adminId, (bool) $active, safety_text($_POST['message'] ?? '', 255), ($_POST['notify'] ?? '') === '1', null, null, $active ? $audience : null);
+            admin_audit_log($conn, $active ? 'campus_emergency_started' : 'campus_emergency_ended', 'campus_emergency', 1, ['notified' => $notified, 'restored' => $restored, 'audience' => $active && $audience ? alert_custom_label($conn, $audience) : null]);
             $reply(['emergency' => safety_emergency($conn), 'notified' => $notified, 'markers' => safety_markers($conn), 'hazards' => safety_hazards($conn), 'restored' => $restored]);
         }
 
@@ -168,8 +180,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
             $before = safety_emergency($conn)['active'] ? null : safety_snapshot($conn);
             safety_apply_snapshot($conn, $preset['snapshot'], $adminId);
-            $notified = safety_set_emergency($conn, $adminId, true, $preset['message'], $preset['notify'], $preset['name'], $before);
-            admin_audit_log($conn, 'campus_emergency_started', 'campus_emergency', 1, ['setup' => $preset['name'], 'notified' => $notified]);
+            $notified = safety_set_emergency($conn, $adminId, true, $preset['message'], $preset['notify'], $preset['name'], $before, $audience);
+            admin_audit_log($conn, 'campus_emergency_started', 'campus_emergency', 1, ['setup' => $preset['name'], 'notified' => $notified, 'audience' => $audience ? alert_custom_label($conn, $audience) : null]);
             $reply(['emergency' => safety_emergency($conn), 'notified' => $notified, 'markers' => safety_markers($conn), 'hazards' => safety_hazards($conn)]);
         }
     }
@@ -244,6 +256,10 @@ $savedOsmFeatures = $mapSetup && !empty($mapSetup['osm_features_geojson']) ? jso
 // Buildings and roads saved for an older fence (kept until they are loaded again).
 $savedOsmOutdated = is_array($savedOsmFeatures) && isset($savedOsmFeatures['fence']) && $savedOsmFeatures['fence'] !== geofence_fingerprint($mapSetup['boundary_geojson'] ?? null);
 $safetyMarkers = safety_markers($conn);
+// Who gets the emergency alert (beside the Emergency button): only for staff who may also send campus alerts.
+$canPickAudience = admin_can('emergency.control') && admin_can('alerts.send');
+$audienceCourses = $canPickAudience ? array_column(run_query($conn, "SELECT DISTINCT u.department_course FROM users u WHERE " . alert_active_where() . " AND u.department_course <> '' ORDER BY u.department_course")->fetch_all(MYSQLI_ASSOC), 'department_course') : [];
+$audienceBuildings = $canPickAudience ? run_query($conn, 'SELECT id, name FROM campus_buildings ORDER BY name')->fetch_all(MYSQLI_ASSOC) : [];
 $safetyHazards = safety_hazards($conn);
 $emergency = safety_emergency($conn);
 $presets = safety_presets($conn);
@@ -278,6 +294,7 @@ try { if (localStorage.getItem('mm-ui') !== 'classic') document.body.classList.a
         <button type="button" class="geo-emergency-chip<?php echo $emergency['active'] ? ' is-active' : ''; ?>" id="emergency-chip" data-open-tab="safety">
             <span class="geo-emergency-chip-dot" aria-hidden="true"></span><span id="emergency-chip-label"><?php echo $emergency['active'] ? 'Emergency active' : 'No emergency'; ?></span>
         </button>
+        <?php if ($canPickAudience): ?><button type="button" class="geo-alert-audience" id="alert-audience-button" aria-haspopup="dialog" title="Who gets the emergency alert"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4"/></svg><span data-audience-label>Alert: Everyone</span></button><?php endif; ?>
         <button type="button" class="geo-panic<?php echo $emergency['active'] ? ' is-active' : ''; ?>" id="panic-button"<?php echo admin_can('emergency.control') ? '' : ' hidden'; ?> title="<?php echo $emergency['active'] ? 'End emergency mode' : 'Start emergency mode'; ?>"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4 21 20H3L12 4Zm0 6v4.5m0 2.5v.5"/></svg><span id="panic-label" aria-live="polite"><?php echo $emergency['active'] ? 'End emergency' : 'Emergency'; ?></span></button>
     </div>
 </div>
@@ -441,7 +458,7 @@ try { if (localStorage.getItem('mm-ui') !== 'classic') document.body.classList.a
                             <div class="safety-custom-body">
                                 <label for="emergency-message">Message for users</label>
                                 <textarea id="emergency-message" rows="2" maxlength="255" placeholder="Example: Earthquake. Go to the nearest open assembly point."></textarea>
-                                <label class="safety-check"><input type="checkbox" id="emergency-notify" checked> Also send an emergency alert to everyone</label>
+                                <label class="safety-check"><input type="checkbox" id="emergency-notify" checked> Also send an emergency alert<?php echo $canPickAudience ? ' (to who you chose beside the Emergency button)' : ' to everyone'; ?></label>
                                 <button type="button" class="btn-danger" id="emergency-start">Start emergency mode</button>
                             </div>
                         </details>
@@ -923,6 +940,8 @@ try { if (localStorage.getItem('mm-ui') !== 'classic') document.body.classList.a
         body.set('_csrf', csrfToken);
         body.set('action', action);
         Object.entries(fields).forEach(([key, value]) => body.set(key, value ?? ''));
+        // Starting an emergency: who gets the alert (the picker beside the Emergency button; everyone if not set).
+        if ((action === 'set_emergency' || action === 'start_preset') && window.mmEmergencyAudience) body.set('audience', window.mmEmergencyAudience());
         let response;
         try {
             response = await fetch('map_manager.php', { method: 'POST', body, credentials: 'same-origin', headers: { Accept: 'application/json' } });
@@ -2050,4 +2069,137 @@ try { if (localStorage.getItem('mm-ui') !== 'classic') document.body.classList.a
     fitAll();
 })();
 </script>
+<?php if ($canPickAudience): ?>
+<dialog class="report-sheet eaud-dialog" id="alert-audience" aria-labelledby="eaud-title">
+    <header class="report-sheet-head">
+        <span class="ca-confirm-icon ca-custom-dialog-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 6h16M7 12h10M10 18h4"/></svg></span>
+        <div class="report-sheet-title"><h2 id="eaud-title">Who gets the emergency alert</h2><p>The emergency banner and map show to everyone in the app. This chooses who also gets the alert notification.</p></div>
+        <button type="button" class="user-manage-close" data-eaud-close aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+    </header>
+    <div class="report-sheet-body eaud-body">
+        <div class="ca-segment eaud-scope" role="radiogroup" aria-label="Audience">
+            <label><input type="radio" name="eaud_scope" value="everyone" checked><span>Everyone</span></label>
+            <label><input type="radio" name="eaud_scope" value="custom"><span>Custom</span></label>
+        </div>
+        <div class="eaud-custom" data-eaud-custom hidden>
+            <div class="ca-segment eaud-mode" role="radiogroup" aria-label="Choose people">
+                <label><input type="radio" name="eaud_mode" value="filters" checked><span>By filters</span></label>
+                <label><input type="radio" name="eaud_mode" value="people"><span>Pick people</span></label>
+            </div>
+            <div class="eaud-filters" data-eaud-filters>
+                <fieldset><legend>Who</legend>
+                    <label class="eaud-check"><input type="checkbox" name="eaud_roles" value="student"> Students</label>
+                    <label class="eaud-check"><input type="checkbox" name="eaud_roles" value="employee"> Employees</label>
+                    <small>None ticked: both.</small>
+                </fieldset>
+                <fieldset><legend>Where</legend>
+                    <label class="eaud-check"><input type="radio" name="eaud_where" value="all" checked> Anywhere</label>
+                    <label class="eaud-check"><input type="radio" name="eaud_where" value="on_campus"> On campus now</label>
+                    <label class="eaud-check"><input type="radio" name="eaud_where" value="off_campus"> Off campus</label>
+                </fieldset>
+                <label class="eaud-field">Course / department <small>(hold Ctrl to pick several; none = every course)</small>
+                    <select multiple size="5" data-eaud-courses><?php foreach ($audienceCourses as $course): ?><option value="<?php echo e($course); ?>"><?php echo e($course); ?></option><?php endforeach; ?></select>
+                </label>
+                <?php if ($audienceBuildings): ?>
+                <label class="eaud-field">In a building now <small>(placed by their phone)</small>
+                    <select data-eaud-building><option value="0">Any building</option><?php foreach ($audienceBuildings as $building): ?><option value="<?php echo (int) $building['id']; ?>"><?php echo e($building['name']); ?></option><?php endforeach; ?></select>
+                </label>
+                <?php endif; ?>
+                <?php if (accessibility_staff_can_see()): ?>
+                <label class="eaud-check"><input type="checkbox" data-eaud-needs> Only people who need assistance</label>
+                <?php endif; ?>
+            </div>
+            <div class="eaud-people" data-eaud-people hidden>
+                <input type="search" placeholder="Search a name, ID number or username" data-eaud-search aria-label="Search people">
+                <ul class="eaud-results" data-eaud-results></ul>
+                <p class="eaud-picked-title">Picked</p>
+                <ul class="eaud-picked" data-eaud-picked><li class="eaud-none">Nobody yet.</li></ul>
+            </div>
+            <p class="eaud-count" data-eaud-count aria-live="polite"></p>
+        </div>
+    </div>
+    <footer class="report-sheet-foot">
+        <button type="button" class="btn-outline" data-eaud-reset>Back to Everyone</button>
+        <div class="report-sheet-actions"><button type="button" data-eaud-done>Done</button></div>
+    </footer>
+</dialog>
+<script>
+(() => {
+    // Who gets the emergency alert. Map Manager's send() adds window.mmEmergencyAudience() when it starts an emergency.
+    const dialog = document.getElementById('alert-audience'), button = document.getElementById('alert-audience-button');
+    if (!dialog || !button) return;
+    const $ = (selector) => dialog.querySelector(selector), $$ = (selector) => [...dialog.querySelectorAll(selector)];
+    let picked = [], countTimer = null, lastCount = null;
+    const scope = () => $('input[name="eaud_scope"]:checked').value, mode = () => $('input[name="eaud_mode"]:checked').value;
+    const audience = () => scope() !== 'custom' ? { scope: 'everyone' } : {
+        scope: 'custom', mode: mode(),
+        roles: $$('input[name="eaud_roles"]:checked').map((box) => box.value),
+        where: $('input[name="eaud_where"]:checked').value,
+        courses: [...$('[data-eaud-courses]').selectedOptions].map((option) => option.value),
+        building: $('[data-eaud-building]') ? $('[data-eaud-building]').value : '0',
+        needs: $('[data-eaud-needs]') && $('[data-eaud-needs]').checked ? ['any'] : [],
+        people: picked.map((person) => person.id),
+    };
+    window.mmEmergencyAudience = () => JSON.stringify(audience());
+    const esc = (text) => String(text).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    const label = () => {
+        const text = scope() !== 'custom' ? 'Alert: Everyone' : mode() === 'people' ? `Alert: ${picked.length} ${picked.length === 1 ? 'person' : 'people'}` : `Alert: Custom${lastCount !== null ? ` · ${lastCount}` : ''}`;
+        button.querySelector('[data-audience-label]').textContent = text;
+        button.classList.toggle('is-custom', scope() === 'custom');
+    };
+    // How many people the choice reaches (Campus Alerts' own count).
+    const count = () => {
+        clearTimeout(countTimer);
+        if (scope() !== 'custom') { $('[data-eaud-count]').textContent = ''; label(); return; }
+        countTimer = setTimeout(async () => {
+            const a = audience(), params = new URLSearchParams({ custom_count: '1' });
+            params.set('custom[mode]', a.mode); params.set('custom[where]', a.where); params.set('custom[building]', a.building);
+            ['roles', 'courses', 'needs', 'people'].forEach((key) => a[key].forEach((value) => params.append(`custom[${key}][]`, value)));
+            try {
+                const result = await (await fetch(`announcements.php?${params}`, { credentials: 'same-origin', headers: { Accept: 'application/json' } })).json();
+                lastCount = result.app;
+                $('[data-eaud-count]').textContent = result.app ? `Reaches ${result.app} ${result.app === 1 ? 'person' : 'people'} in the app (${result.push} with phone alerts).` : 'No one matches yet. Widen the filters or pick people.';
+            } catch (_) { $('[data-eaud-count]').textContent = ''; }
+            label();
+        }, 250);
+    };
+    const showParts = () => {
+        $('[data-eaud-custom]').hidden = scope() !== 'custom';
+        $('[data-eaud-filters]').hidden = mode() !== 'filters';
+        $('[data-eaud-people]').hidden = mode() !== 'people';
+        count();
+    };
+    const drawPicked = () => {
+        $('[data-eaud-picked]').innerHTML = picked.length ? picked.map((p) => `<li><span><strong>${esc(p.name)}</strong><small>${esc([p.idNumber, p.role, p.course].filter(Boolean).join(' · '))}</small></span><button type="button" class="btn-outline btn-sm" data-eaud-remove="${p.id}">Remove</button></li>`).join('') : '<li class="eaud-none">Nobody yet.</li>';
+        count();
+    };
+    let searchTimer = null;
+    $('[data-eaud-search]').addEventListener('input', (event) => {
+        clearTimeout(searchTimer);
+        const query = event.target.value.trim();
+        if (query.length < 2) { $('[data-eaud-results]').innerHTML = ''; return; }
+        searchTimer = setTimeout(async () => {
+            try {
+                const result = await (await fetch(`announcements.php?people_search=${encodeURIComponent(query)}`, { credentials: 'same-origin', headers: { Accept: 'application/json' } })).json();
+                $('[data-eaud-results]').innerHTML = (result.people || []).map((p) => `<li><span><strong>${esc(p.name)}</strong><small>${esc([p.idNumber, p.role, p.course].filter(Boolean).join(' · '))}</small></span><button type="button" class="btn-sm" data-eaud-add='${esc(JSON.stringify(p))}'${picked.some((x) => x.id === p.id) ? ' disabled' : ''}>Add</button></li>`).join('') || '<li class="eaud-none">No one found.</li>';
+            } catch (_) { /* offline: try again */ }
+        }, 250);
+    });
+    dialog.addEventListener('click', (event) => {
+        const add = event.target.closest('[data-eaud-add]'), remove = event.target.closest('[data-eaud-remove]');
+        if (add) { const person = JSON.parse(add.dataset.eaudAdd); if (!picked.some((p) => p.id === person.id)) picked.push(person); add.disabled = true; drawPicked(); }
+        if (remove) { picked = picked.filter((p) => p.id !== Number(remove.dataset.eaudRemove)); drawPicked(); }
+        if (event.target === dialog) dialog.close();
+    });
+    dialog.addEventListener('change', showParts);
+    $('[data-eaud-courses]').addEventListener('change', count);
+    button.addEventListener('click', () => dialog.showModal());
+    $('[data-eaud-close]').addEventListener('click', () => dialog.close());
+    $('[data-eaud-done]').addEventListener('click', () => dialog.close());
+    $('[data-eaud-reset]').addEventListener('click', () => { $('input[name="eaud_scope"][value="everyone"]').checked = true; showParts(); });
+    dialog.addEventListener('close', label);
+    label();
+})();
+</script>
+<?php endif; ?>
 <?php require __DIR__ . '/../includes/admin_layout_end.php'; ?>
