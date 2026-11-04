@@ -128,8 +128,13 @@ $buildWhere = static function (?string $skip = null) use ($search, $category, $r
     if ($sensitiveOnly) { $where[] = 'a.action IN (' . implode(',', array_fill(0, count($sensitiveActions), '?')) . ')'; array_push($params, ...$sensitiveActions); }
     if ($search !== '') {
         $like = '%' . $search . '%';
-        $where[] = "(a.action LIKE ? OR REPLACE(a.action, '_', ' ') LIKE ? OR a.entity_type LIKE ? OR CAST(a.entity_id AS CHAR) LIKE ? OR ad.username LIKE ? OR a.details LIKE ? OR a.ip_address LIKE ?)";
-        array_push($params, $like, $like, $like, $like, $like, $like, $like);
+        if (staff_role() === 'adviser') { // view only: details and IP addresses aren't searchable either
+            $where[] = "(a.action LIKE ? OR REPLACE(a.action, '_', ' ') LIKE ? OR a.entity_type LIKE ? OR CAST(a.entity_id AS CHAR) LIKE ? OR ad.username LIKE ?)";
+            array_push($params, $like, $like, $like, $like, $like);
+        } else {
+            $where[] = "(a.action LIKE ? OR REPLACE(a.action, '_', ' ') LIKE ? OR a.entity_type LIKE ? OR CAST(a.entity_id AS CHAR) LIKE ? OR ad.username LIKE ? OR a.details LIKE ? OR a.ip_address LIKE ?)";
+            array_push($params, $like, $like, $like, $like, $like, $like, $like);
+        }
     }
     if ($category !== '' && $skip !== 'category') $where[] = audit_category_sql($category, $params);
     return [implode(' AND ', $where), $params];
@@ -248,7 +253,8 @@ $svg = static fn(string $path): string => '<svg viewBox="0 0 24 24" aria-hidden=
             $cat = audit_category($log['action']);
             $meta = AUDIT_CATEGORIES[$cat];
             [$sentence, $sensitive] = AUDIT_ACTIONS[$log['action']] ?? [str_replace('_', ' ', $log['action']), false];
-            $details = json_decode($log['details'] ?? '', true) ?: [];
+            // View only (Adviser): no details, which can hold old personal values the masking can't recognise.
+            $details = staff_role() === 'adviser' ? [] : (json_decode($log['details'] ?? '', true) ?: []);
             $recordType = audit_record_type($log);
             $record = $recordType ? AUDIT_RECORDS[$recordType] : null;
             // Only name a record when it points at one specific row (not "the admin" or the single emergency switch).

@@ -11,7 +11,7 @@ if (PHP_SAPI !== 'cli') {
 $pages = ['dashboard', 'analytics', 'scan_history', 'occupancy', 'drill_report', 'map_manager', 'announcements', 'hotlines', 'security', 'audit', 'users', 'tickets'];
 $scenarios = array_merge(array_map(static fn($page) => "opens_{$page}", $pages),
     ['locked_pages_closed', 'post_refused', 'json_post_refused', 'export_refused', 'own_settings_allowed', 'names_masked', 'masking_whole_words', 'admin_not_masked',
-        'username_word_keeps_code', 'map_manager_script_intact']);
+        'username_word_keeps_code', 'map_manager_script_intact', 'occupancy_script_intact', 'ips_hidden', 'audit_details_hidden']);
 $scenario = $argv[1] ?? null;
 
 if ($scenario === null) {
@@ -81,7 +81,7 @@ if (str_starts_with($scenario, 'opens_')) {
     $name = substr($scenario, 6);
     $staff('adviser');
     $page = "admin/{$name}.php";
-    $testCheck = static fn(string $html) => [str_contains($html, '</html>') && str_contains($html, 'View only.') && !$leaks($html),
+    $testCheck = static fn(string $html) => [str_contains($html, '</html>') && str_contains($html, 'View only.') && !$leaks($html) && !str_contains($html, 'could not be shown in view-only mode'),
         "the adviser opens {$name}.php, sees the View only note, and no private detail leaks" . ($leaks($html) ? ' (leaked: ' . implode(', ', $leaks($html)) . ')' : '')
         . (str_contains($html, '</html>') ? '' : ' (page did not finish: ' . substr(strip_tags($html), 0, 160) . ')')];
 }
@@ -165,6 +165,28 @@ switch ($scenario) {
         $page = 'admin/map_manager.php';
         $testCheck = static fn(string $html) => [str_contains($html, "const fenceLayer = new L.FeatureGroup()") && str_contains($html, 'function setFence(geometryOrLayer)') && !str_contains($html, 'f*** '),
             'Map Manager\'s script is unchanged for the adviser'];
+        break;
+    case 'occupancy_script_intact':
+        // Occupancy's large script must come through whole (the masking once gave up on it and the map was blank).
+        $staff('adviser');
+        $page = 'admin/occupancy.php';
+        $testCheck = static fn(string $html) => [str_contains($html, 'const fence = ') && str_contains($html, 'function renderBuildings()') && !str_contains($html, 'could not be shown in view-only mode'),
+            'Occupancy\'s script is whole for the adviser'];
+        break;
+    case 'ips_hidden':
+        // IP addresses never reach the adviser (text or data); times like 10:30:00 and versions in code are left alone.
+        $staff('adviser');
+        $masked = adviser_mask('<p>IP 126.209.110.154 · IP 2001:db8:85a3::8a2e:370:7334 · at 10:30:00</p><script>const v = "1.2"; const ip = "203.0.113.9";</script>');
+        $testCheck = static fn() => [!str_contains($masked, '126.209.110.154') && !str_contains($masked, '2001:db8') && !str_contains($masked, '203.0.113.9') && str_contains($masked, '10:30:00') && str_contains($masked, 'const v = "1.2"'),
+            'IP addresses are hidden from the adviser (got: ' . $masked . ')'];
+        break;
+    case 'audit_details_hidden':
+        // The audit log's "Details" (old and new values of a change) aren't shown to the adviser.
+        $adviserId = $staff('adviser');
+        admin_audit_log($conn, 'user_updated', 'user', $studentId, ['email' => ['from' => 'old-private@example.test', 'to' => 'new@example.test']]);
+        $page = 'admin/audit.php';
+        $testCheck = static fn(string $html) => [str_contains($html, '</html>') && !str_contains($html, 'old-private@example.test') && !preg_match('~\b\d{1,3}(?:\.\d{1,3}){3}\b~', strip_tags($html)),
+            'the adviser sees the audit log without details or IP addresses'];
         break;
     case 'admin_not_masked':
         // Admins keep seeing real details.
