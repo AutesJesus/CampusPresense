@@ -60,7 +60,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         redirect('register.php');
     }
 
-    if ($username === '' || $password === '' || $firstName === '' || $lastName === '' || $email === '' || $phone === '' || $department === '') {
+    if ($username === '' || $password === '' || $firstName === '' || $lastName === '' || $email === '' || $department === '') { // the phone number is optional
         flash('error', 'Please complete all required fields.');
         redirect('register.php');
     }
@@ -293,8 +293,8 @@ $oldRfid = in_array($old['rfid_supported'] ?? '', ['0', '1'], true) ? $old['rfid
                 <script>(() => { const input = document.querySelector('[data-evsu-email]'), note = document.querySelector('[data-evsu-note]'); if (!input || !note) return; const check = () => { const value = input.value.trim().toLowerCase(); note.hidden = !/@[^@\s]+\.[^@\s]+$/.test(value) || /@([a-z0-9-]+\.)*evsu\.edu\.ph$/.test(value); }; input.addEventListener('input', check); check(); })();</script>
             </div>
             <div class="auth-field">
-                <label for="phone">Phone number</label>
-                <div class="auth-input"><?php echo auth_icon('phone'); ?><input id="phone" name="phone" type="tel" autocomplete="tel" required value="<?php echo e($old['phone'] ?? ''); ?>" placeholder="09XX XXX XXXX"></div>
+                <label for="phone">Phone number <em class="auth-optional">optional</em></label>
+                <div class="auth-input"><?php echo auth_icon('phone'); ?><input id="phone" name="phone" type="tel" autocomplete="tel" value="<?php echo e($old['phone'] ?? ''); ?>" placeholder="09XX XXX XXXX"></div>
             </div>
         </div>
         <?php echo accessibility_fields($old['accessibility'] ?? ['sex' => null, 'needs' => [], 'pwd' => [], 'other' => ''], '', true); ?>

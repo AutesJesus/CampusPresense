@@ -8,7 +8,7 @@ if (PHP_SAPI !== 'cli') {
 }
 
 $scenarios = ['pages_render', 'login_success', 'login_wrong_password', 'admin_login_success', 'register_student', 'register_employee_with_card', 'register_keeps_input', 'reset_link_invalid', 'register_skips_code', 'unverified_login_signs_in', 'verify_code_signs_in', 'verify_wrong_code', 'code_reused_within_a_minute', 'unverified_sees_banner', 'verified_has_no_banner', 'verify_page_sends_code', 'verify_page_accepts_code', 'verify_page_refuses_wrong_code', 'register_needs_robot_check', 'register_honeypot_refused', 'register_too_fast_refused', 'login_check_after_two_wrong', 'register_saves_student_number', 'register_needs_student_number', 'register_student_number_taken', 'register_number_equal_to_username', 'login_with_student_number', 'student_number_login_keeps_typed_value', 'register_needs_terms', 'legal_pages_render',
-    'register_saves_sex_and_assistance', 'register_needs_sex', 'register_photo_checked', 'register_pwd_needs_a_type', 'register_keeps_assistance_on_error'];
+    'register_saves_sex_and_assistance', 'register_needs_sex', 'register_photo_checked', 'register_pwd_needs_a_type', 'register_keeps_assistance_on_error', 'register_without_phone'];
 $scenario = $argv[1] ?? null;
 
 if ($scenario === null) {
@@ -117,6 +117,16 @@ switch ($scenario) {
             return [$user && $user['account_role'] === 'student' && $user['role_request_status'] === 'approved' && (int) $user['year_level'] === 2 && $user['rfid_number'] === null && str_contains($_SESSION['flash']['ok'] ?? '', 'student account is ready')
                 && $user['terms_version'] === LEGAL_VERSION && $user['terms_accepted_at'] !== null,
                 'a student registers without a card and can sign in right away (and their terms acceptance is recorded)'];
+        };
+        break;
+    case 'register_without_phone':
+        // The phone number is optional: an account without one is created (texts just aren't sent to it).
+        $page = 'register.php';
+        $_SERVER['REQUEST_METHOD'] = 'POST';
+        $_POST = $registration(['phone' => '']);
+        $testCheck = static function () use ($userRow, $prefix): array {
+            $user = $userRow("{$prefix}-new");
+            return [$user !== null && $user['phone'] === '' && str_contains($_SESSION['flash']['ok'] ?? '', 'account is ready'), 'signing up without a phone number works'];
         };
         break;
     case 'register_employee_with_card':

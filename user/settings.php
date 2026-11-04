@@ -200,7 +200,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         redirect('settings.php');
     }
 
-    if ($firstName === '' || $lastName === '' || $email === '' || $phone === '' || $department === '') {
+    if ($firstName === '' || $lastName === '' || $email === '' || $department === '') { // the phone number is optional
         flash('error', 'Please complete all required fields.');
         redirect('settings.php');
     }
@@ -480,7 +480,7 @@ $icon = static fn(string $name): string => '<svg viewBox="0 0 24 24" aria-hidden
                         <label class="settings-check" for="no_middle_name"><input id="no_middle_name" name="no_middle_name" type="checkbox" <?php echo empty($profile['has_middle_name']) ? 'checked' : ''; ?>> I don't have a middle name</label>
                     </div>
                     <div><label for="email">Email</label><input id="email" name="email" type="email" required autocomplete="email" value="<?php echo e($profile['email']); ?>" placeholder="yourname@evsu.edu.ph" data-evsu-email><small class="settings-help">Use your EVSU email (<b>@evsu.edu.ph</b>) instead of a personal one, if you have it. Changing it means verifying the new address.</small><small class="settings-help evsu-note" data-evsu-note hidden>That looks like a personal email. It works, but your EVSU email is recommended.</small><script>(() => { const input = document.querySelector('[data-evsu-email]'), note = document.querySelector('[data-evsu-note]'); if (!input || !note) return; const check = () => { const value = input.value.trim().toLowerCase(); note.hidden = !/@[^@\s]+\.[^@\s]+$/.test(value) || /@([a-z0-9-]+\.)*evsu\.edu\.ph$/.test(value); }; input.addEventListener('input', check); check(); })();</script></div>
-                    <div><label for="phone">Phone number</label><input id="phone" name="phone" type="tel" required autocomplete="tel" value="<?php echo e($profile['phone']); ?>"></div>
+                    <div><label for="phone">Phone number <span class="settings-optional">optional</span></label><input id="phone" name="phone" type="tel" autocomplete="tel" value="<?php echo e($profile['phone']); ?>"></div>
                     <?php $isEmployee = ($profile['account_role'] ?? 'student') === 'employee'; ?>
                     <div class="settings-field-wide"><label for="department_course"><?php echo $isEmployee ? 'Department' : 'Program'; ?></label><select id="department_course" name="department_course" required><?php echo program_options($conn, (string) $profile['department_course'], [$isEmployee ? 'employee' : 'student']); ?></select></div>
                     <!-- Sex and accessibility / special assistance, at the bottom of Personal info (includes/accessibility.php). -->

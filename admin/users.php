@@ -134,7 +134,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if (!in_array($fields['account_role'], ['student', 'employee'], true)) $back('Choose Student or Employee.');
         $yearLevel = $fields['account_role'] === 'student' && in_array($fields['year_level'], ['1', '2', '3', '4', '5'], true) ? (int) $fields['year_level'] : null;
         if ($fields['username'] === '' || strlen($fields['username']) > 50 || $fields['first_name'] === '' || strlen($fields['first_name']) > 80 || $fields['last_name'] === '' || strlen($fields['last_name']) > 80
-            || strlen($fields['middle_name']) > 80 || $fields['phone'] === '' || strlen($fields['phone']) > 30 || $fields['department_course'] === '' || strlen($fields['department_course']) > 150 || strlen($fields['rfid_number']) > 64) {
+            || strlen($fields['middle_name']) > 80 || strlen($fields['phone']) > 30 || $fields['department_course'] === '' || strlen($fields['department_course']) > 150 || strlen($fields['rfid_number']) > 64) {
             $back('Fill in the required fields (within their maximum lengths).');
         }
         if (!filter_var($fields['email'], FILTER_VALIDATE_EMAIL) || strlen($fields['email']) > 190) $back('Enter a valid email address.');
@@ -205,7 +205,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $backToUser();
         }
         $yearLevel = $accountRole === 'student' && in_array($yearInput, ['1', '2', '3', '4', '5'], true) ? (int) $yearInput : null;
-        if ($username === '' || strlen($username) > 50 || $firstName === '' || strlen($firstName) > 80 || $lastName === '' || strlen($lastName) > 80 || strlen($middleName) > 80 || $phone === '' || strlen($phone) > 30 || $department === '' || strlen($department) > 150 || strlen($rfidNumber) > 64) {
+        if ($username === '' || strlen($username) > 50 || $firstName === '' || strlen($firstName) > 80 || $lastName === '' || strlen($lastName) > 80 || strlen($middleName) > 80 || strlen($phone) > 30 || $department === '' || strlen($department) > 150 || strlen($rfidNumber) > 64) {
             flash('error', 'Check the required fields and their maximum lengths.');
             $backToUser();
         }
@@ -513,7 +513,7 @@ $statusChips = [
             <legend>Sign-in and contact</legend>
             <div class="add-user-grid">
                 <label>Username<input name="username" maxlength="50" required autocapitalize="none" spellcheck="false" value="<?php echo e($addOld['username'] ?? ''); ?>" placeholder="e.g. jdelacruz"></label>
-                <label data-person-only>Mobile number<input name="phone" type="tel" maxlength="30" required value="<?php echo e($addOld['phone'] ?? ''); ?>" placeholder="09XX XXX XXXX"></label>
+                <label data-person-only><span>Mobile number <small>optional</small></span><input name="phone" type="tel" maxlength="30" value="<?php echo e($addOld['phone'] ?? ''); ?>" placeholder="09XX XXX XXXX"></label>
                 <label class="is-wide">Email <small data-scanner-only hidden>optional</small><input name="email" type="email" maxlength="190" required data-add-email value="<?php echo e($addOld['email'] ?? ''); ?>" placeholder="name@example.com"></label>
                 <label class="is-wide">Temporary password<span class="add-user-password"><input name="temp_password" minlength="8" maxlength="72" required autocomplete="off" spellcheck="false" value="<?php echo e($tempPassword); ?>"><button type="button" class="btn-outline btn-sm" data-copy-password>Copy</button></span><small>Give this to them privately. They pick their own password the first time they sign in.</small></label>
             </div>
@@ -739,7 +739,7 @@ $statusChips = [
                 <fieldset><legend>Contact</legend>
                     <div class="user-form-grid">
                         <div><label for="manage-email">Email <span class="optional">Read-only</span></label><input id="manage-email" type="email" value="<?php echo e($selectedUser['email']); ?>" disabled></div>
-                        <div><label for="manage-phone">Phone</label><input id="manage-phone" name="phone" type="tel" maxlength="30" required value="<?php echo e($selectedUser['phone']); ?>"></div>
+                        <div><label for="manage-phone">Phone <span class="settings-optional">optional</span></label><input id="manage-phone" name="phone" type="tel" maxlength="30" value="<?php echo e($selectedUser['phone']); ?>"></div>
                     </div>
                 </fieldset>
                 <fieldset><legend>Campus &amp; card</legend>
