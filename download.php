@@ -13,6 +13,7 @@ if (($_GET['get'] ?? '') === 'apk') {
 }
 
 $inApp = is_user_app();
+$update = $inApp ? app_update_due() : null; // inside an older app: offer the newer version
 $ios = mobile_app_is_ios();
 $signedIn = current_user() !== null;
 $icon = static fn(string $path): string => '<svg viewBox="0 0 24 24" aria-hidden="true">' . $path . '</svg>';
@@ -41,8 +42,17 @@ $perks = [
     </section>
 
     <section class="dl-card" aria-label="Download">
-        <?php if ($inApp): ?>
-            <p class="dl-state"><strong>You're already using the app.</strong> Updates to the website reach it on their own.</p>
+        <?php if ($update): ?>
+            <p class="dl-state"><strong>Version <?php echo e($update['version']); ?> is ready.</strong> Your app is out of date: update it for the latest fixes. Your account and settings stay.</p>
+            <a class="dl-button" href="download.php?get=apk"><?php echo $icon('<path d="M12 3v12m0 0-4.5-4.5M12 15l4.5-4.5M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/>'); ?>Download update</a>
+            <p class="dl-meta"><?php echo e(implode(' · ', array_filter(['Version ' . $update['version'], mobile_app_size_text($update['size'])]))); ?></p>
+            <ol class="dl-update-steps">
+                <li>Tap <b>Download update</b> and wait for <b>Download complete</b>.</li>
+                <li>Tap the downloaded file in your notifications (or open <b>Files › Downloads</b>).</li>
+                <li>Tap <b>Update</b>. If your phone asks, allow installing from this source, then go back and tap <b>Update</b>.</li>
+            </ol>
+        <?php elseif ($inApp): ?>
+            <p class="dl-state"><strong>Your app is up to date.</strong> Updates to the website reach it on their own.</p>
             <a class="dl-button is-quiet" href="user/dashboard.php">Back to the app</a>
         <?php elseif (!$release): ?>
             <p class="dl-state"><strong>The app isn't ready to download yet.</strong> Everything works on the website in the meantime.</p>

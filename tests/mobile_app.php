@@ -11,7 +11,7 @@ if (PHP_SAPI !== 'cli') {
 
 $scenarios = ['theme_dark_in_app_by_default', 'none_without_file', 'rejects_bad_files', 'saves_and_describes', 'hand_copied_file', 'remove', 'download_page_offers_file', 'download_page_without_file', 'download_page_iphone', 'banner_on_web_portal', 'banner_hidden_in_app_or_dismissed', 'admin_card',
     'windows_rejects_non_programs', 'windows_saves_separately', 'windows_page_offers_both', 'windows_page_without_file', 'sign_in_buttons', 'sign_in_buttons_hidden', 'staff_console_bar',
-    'welcome_choice_after_sign_up', 'welcome_choice_not_due', 'update_bar_in_older_app', 'update_bar_not_due'];
+    'welcome_choice_after_sign_up', 'welcome_choice_not_due', 'update_bar_in_older_app', 'update_bar_not_due', 'download_page_offers_update', 'download_page_up_to_date'];
 $scenario = $argv[1] ?? null;
 
 if ($scenario === null) {
@@ -170,8 +170,22 @@ switch ($scenario) {
         $_SERVER['HTTP_USER_AGENT'] = 'Mozilla/5.0 (Linux; Android 14) Chrome/130.0 Mobile CampusPresenseUser/1.1';
         $_SESSION['user'] = ['id' => $makeUser(), 'username' => $prefix];
         $page = 'user/dashboard.php';
-        $testCheck = static fn(string $html) => [str_contains($html, 'Your app is out of date') && str_contains($html, 'Please update to version 1.2.0 (you have 1.1)') && str_contains($html, 'data-app-banner-days="1"') && str_contains($html, 'cp_app_update_off_1_2_0') && !str_contains($html, 'cp_app_banner_off'),
-            'an older app sees "Your app is out of date" (back daily after Not now; not "Get the app")'];
+        $testCheck = static fn(string $html) => [str_contains($html, 'Your app is out of date') && str_contains($html, 'Please update to version 1.2.0 (you have 1.1)') && !preg_match('~data-app-banner="cp_app_update_off_1_2_0".{0,1500}class="app-banner-close"~s', $html) && !str_contains($html, 'cp_app_banner_off'),
+            'an older app sees "Your app is out of date" with no X to dismiss it (and not "Get the app")'];
+        break;
+    case 'download_page_offers_update':
+        // Inside an older app, the download page offers the new version and how to install it.
+        $publish('1.2.0');
+        $_SERVER['HTTP_USER_AGENT'] = 'Mozilla/5.0 (Linux; Android 14) CampusPresenseUser/1.1';
+        $page = 'download.php';
+        $testCheck = static fn(string $html) => [str_contains($html, 'Version 1.2.0 is ready') && str_contains($html, 'href="download.php?get=apk"') && str_contains($html, 'Download update') && !str_contains($html, 'already using the app'),
+            'the download page in an older app has a Download update button and the steps'];
+        break;
+    case 'download_page_up_to_date':
+        $publish('1.2.0');
+        $_SERVER['HTTP_USER_AGENT'] = 'Mozilla/5.0 (Linux; Android 14) CampusPresenseUser/1.2.0';
+        $page = 'download.php';
+        $testCheck = static fn(string $html) => [str_contains($html, 'Your app is up to date') && !str_contains($html, 'Download update'), 'an up-to-date app is told so, with no download'];
         break;
     case 'update_bar_not_due':
         $publish('1.2.0');
@@ -181,11 +195,11 @@ switch ($scenario) {
         $newer = app_update_due();
         $_SERVER['HTTP_USER_AGENT'] = 'Mozilla/5.0 CampusPresenseUser/1.1';
         $_COOKIE[app_update_cookie('1.2.0')] = '1';
-        $dismissed = app_update_due();
+        $dismissed = app_update_due() === null ? 'hidden' : null; // an old "Not now" cookie no longer hides it
         $_COOKIE = [];
         $_SERVER['HTTP_USER_AGENT'] = 'Mozilla/5.0 Chrome/130.0';
         $browser = app_update_due();
-        $testCheck = static fn() => [$current === null && $newer === null && $dismissed === null && $browser === null,
+        $testCheck = static fn() => [$current === null && $newer === null && $dismissed === null && $browser === null, // $dismissed null: an old cookie no longer hides it
             'no update bar for the same or a newer app (1.10 > 1.2.0), after "Not now", or in a browser'];
         break;
     case 'banner_hidden_in_app_or_dismissed':
