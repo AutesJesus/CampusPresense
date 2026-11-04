@@ -23,6 +23,9 @@ const PRESENCE_FENCE_BUFFER_METRES = 20;
 const PRESENCE_WINDOW_MINUTES = 3;
 const PRESENCE_TOKEN_DAYS = 30;
 const PRESENCE_MIN_SECONDS = 40; // pings closer together than this are ignored
+// Readings saved on the phone while it had no data are sent later with when they happened (at=unix seconds):
+// accepted up to this old, so an exit made offline is logged at the real time, not when the phone got signal again.
+const PRESENCE_READING_MAX_AGE = 86400;
 
 /** The server's private key for signing tokens (made once, kept in storage/, never shown). */
 function presence_key(): string
@@ -67,28 +70,48 @@ function presence_token_device(string $token): ?string
     return presence_token_parse($token)['device'] ?? null;
 }
 
-/** Keeps which side of the fence a linked account's phone is on: a new row only when the side changes (then returns true). */
-function presence_geo_record(mysqli $conn, int $userId, bool $inside): bool
+/**
+ * When a phone reading happened, from the app's at=<unix seconds>: now when it isn't given; a time a little ahead (the
+ * phone's clock) counts as now; false when it is older than PRESENCE_READING_MAX_AGE or not a number (then it is ignored).
+ */
+function presence_reading_time($raw): int|false
 {
+    if ($raw === null || $raw === '') return time();
+    if (!is_numeric($raw)) return false;
+    $at = (int) $raw;
+    if ($at > time()) return time();
+    return $at >= time() - PRESENCE_READING_MAX_AGE ? $at : false;
+}
+
+/**
+ * Keeps which side of the fence a linked account's phone is on: a new row only when the side changes (then returns true).
+ * $at: when the phone saw it (unix seconds, default now), for readings sent late after being offline. A late reading
+ * older than something already known (a newer reading or a card tap) is ignored.
+ */
+function presence_geo_record(mysqli $conn, int $userId, bool $inside, ?int $at = null): bool
+{
+    $at ??= time();
     // Right after a card tap the person is still passing the gate, which sits on the fence: a phone reading that
-    // says the opposite of the tap is ignored for a few minutes.
-    $stmt = $conn->prepare("SELECT direction, TIMESTAMPDIFF(SECOND, scanned_at, NOW()) AS age FROM rfid_scans
+    // says the opposite of the tap is ignored for a few minutes. A reading from before the last tap is out of date.
+    $stmt = $conn->prepare("SELECT direction, TIMESTAMPDIFF(SECOND, scanned_at, FROM_UNIXTIME(?)) AS age FROM rfid_scans
         WHERE user_id = ? AND source = 'card' AND result = 'recognized' AND direction IN ('entry', 'exit') ORDER BY scanned_at DESC, id DESC LIMIT 1");
-    $stmt->bind_param('i', $userId);
+    $stmt->bind_param('ii', $at, $userId);
     $stmt->execute();
     $tap = $stmt->get_result()->fetch_assoc();
     $stmt->close();
+    if ($tap && (int) $tap['age'] < 0) return false;
     if ($tap && (int) $tap['age'] < PRESENCE_TAP_GRACE_SECONDS && ($tap['direction'] === 'entry') !== $inside) return false;
 
     // scan_newer: a card tap since this stretch began. Then the phone's reading starts a new stretch, so it is newer
     // than the tap (scanned in, then the phone says outside again = outside). Phone-logged rows don't count here.
-    $stmt = $conn->prepare("SELECT g.id, g.inside, g.started_at, TIMESTAMPDIFF(SECOND, g.started_at, NOW()) AS age,
+    $stmt = $conn->prepare("SELECT g.id, g.inside, g.started_at, TIMESTAMPDIFF(SECOND, g.started_at, FROM_UNIXTIME(?)) AS age,
             COALESCE((SELECT MAX(s.scanned_at) FROM rfid_scans s WHERE s.user_id = g.user_id AND s.result = 'recognized' AND s.source = 'card') > g.started_at, 0) AS scan_newer
         FROM user_geo_events g WHERE g.user_id = ? ORDER BY g.started_at DESC, g.id DESC LIMIT 2");
-    $stmt->bind_param('i', $userId);
+    $stmt->bind_param('ii', $at, $userId);
     $stmt->execute();
     [$latest, $before] = $stmt->get_result()->fetch_all(MYSQLI_ASSOC) + [null, null];
     $stmt->close();
+    if ($latest && (int) $latest['age'] < 0) return false; // a late reading from before the latest one: already superseded
     $same = $latest && (bool) $latest['inside'] === $inside && !(int) $latest['scan_newer'];
     // A flip that flips back within PRESENCE_FLIP_SECONDS (GPS jumping across the fence, or readings arriving
     // together) was never real: forget that stretch and the entry / exit it logged, and carry on the one before.
@@ -102,23 +125,23 @@ function presence_geo_record(mysqli $conn, int $userId, bool $inside): bool
         $stmt->bind_param('i', $latest['id']);
         $stmt->execute();
         $stmt->close();
-        $stmt = $conn->prepare('UPDATE user_geo_events SET last_seen_at = NOW() WHERE id = ?');
-        $stmt->bind_param('i', $before['id']);
+        $stmt = $conn->prepare('UPDATE user_geo_events SET last_seen_at = GREATEST(last_seen_at, FROM_UNIXTIME(?)) WHERE id = ?');
+        $stmt->bind_param('ii', $at, $before['id']);
         $stmt->execute();
         $stmt->close();
         return false;
     }
     if ($same) {
-        $stmt = $conn->prepare('UPDATE user_geo_events SET last_seen_at = NOW() WHERE id = ?');
-        $stmt->bind_param('i', $latest['id']);
+        $stmt = $conn->prepare('UPDATE user_geo_events SET last_seen_at = GREATEST(last_seen_at, FROM_UNIXTIME(?)) WHERE id = ?');
+        $stmt->bind_param('ii', $at, $latest['id']);
     } else {
         $flag = (int) $inside;
-        $stmt = $conn->prepare('INSERT INTO user_geo_events (user_id, inside, started_at, last_seen_at) VALUES (?, ?, NOW(), NOW())');
-        $stmt->bind_param('ii', $userId, $flag);
+        $stmt = $conn->prepare('INSERT INTO user_geo_events (user_id, inside, started_at, last_seen_at) VALUES (?, ?, FROM_UNIXTIME(?), FROM_UNIXTIME(?))');
+        $stmt->bind_param('iiii', $userId, $flag, $at, $at);
     }
     $stmt->execute();
     $stmt->close();
-    if (!$same) presence_log_side($conn, $userId, $inside);
+    if (!$same) presence_log_side($conn, $userId, $inside, $at);
     if (random_int(1, 50) === 1) $conn->query('DELETE FROM user_geo_events WHERE last_seen_at < NOW() - INTERVAL ' . PRESENCE_GEO_KEEP_DAYS . ' DAY');
     return !$same;
 }
@@ -129,7 +152,7 @@ function presence_geo_record(mysqli $conn, int $userId, bool $inside): bool
  * (or for someone who never tapped). So a scanner on Auto reads the next tap the right way round (single scanner),
  * attendance has the time they left, and admins see why. Marked source = 'phone': not counted as gate traffic.
  */
-function presence_log_side(mysqli $conn, int $userId, bool $inside): void
+function presence_log_side(mysqli $conn, int $userId, bool $inside, ?int $at = null): void
 {
     $stmt = $conn->prepare("SELECT direction FROM rfid_scans WHERE user_id = ? AND result = 'recognized' AND direction IN ('entry', 'exit') ORDER BY scanned_at DESC, id DESC LIMIT 1");
     $stmt->bind_param('i', $userId);
@@ -140,8 +163,9 @@ function presence_log_side(mysqli $conn, int $userId, bool $inside): void
     if ($last === $direction || (!$inside && $last === null)) return; // already that way (or outside with nothing to close)
     $reader = $inside ? 'Last seen inside (phone)' : 'Last seen outside (phone)';
     $stmt = $conn->prepare("INSERT INTO rfid_scans (user_id, rfid_number, result, direction, reader_location, scanned_at, source)
-        SELECT u.id, COALESCE(u.rfid_number, ''), 'recognized', ?, ?, NOW(), 'phone' FROM users u WHERE u.id = ?");
-    $stmt->bind_param('ssi', $direction, $reader, $userId);
+        SELECT u.id, COALESCE(u.rfid_number, ''), 'recognized', ?, ?, FROM_UNIXTIME(?), 'phone' FROM users u WHERE u.id = ?");
+    $at ??= time();
+    $stmt->bind_param('ssii', $direction, $reader, $at, $userId);
     $stmt->execute();
     $stmt->close();
 }
@@ -236,10 +260,13 @@ function presence_device_day(string $deviceId, ?string $day = null): string
  * Only 'left' marks a linked account as outside; 'off' forgets the link.
  * Returns 'ok', 'left', 'ignored' (too soon after the last one) or 'invalid'.
  */
-function presence_ping(mysqli $conn, string $token, bool $inside, string $why = '', ?int $building = null, ?string $cell = null): string
+function presence_ping(mysqli $conn, string $token, bool $inside, string $why = '', ?int $building = null, ?string $cell = null, ?int $at = null): string
 {
     $parsed = presence_token_parse($token);
     if ($parsed === null) return 'invalid';
+    $at ??= time();
+    // A reading sent late (saved while offline): its side is logged at its own time; it says nothing about now.
+    $late = $at < time() - PRESENCE_WINDOW_MINUTES * 60;
     $deviceId = $parsed['device'];
     if ($parsed['user'] !== null) {
         // A linked token works only for the link it was made for: not after signing out of the app or a newer link.
@@ -253,12 +280,14 @@ function presence_ping(mysqli $conn, string $token, bool $inside, string $why = 
         if ($why === 'off') {
             presence_unlink($conn, $parsed['user']);
         } elseif ($inside || $why === 'left') {
-            presence_geo_record($conn, $parsed['user'], $inside);
+            presence_geo_record($conn, $parsed['user'], $inside, $at);
             // App 1.10+: where on campus (building / ~25 m square), worked out on the phone; leaving clears it.
-            if (!$inside) presence_area_record($conn, $parsed['user'], null, null);
+            if ($late) { /* where on campus is only kept for live readings */ }
+            elseif (!$inside) presence_area_record($conn, $parsed['user'], null, null);
             elseif ($building !== null || $cell !== null) presence_area_record($conn, $parsed['user'], presence_valid_building($conn, $building), presence_valid_cell($cell));
         }
     }
+    if ($late) return 'logged'; // the anonymous "on campus now" count only takes live readings
     $key = presence_device_day($deviceId);
     if (!$inside) {
         $stmt = $conn->prepare('DELETE FROM campus_presence WHERE device_day = ?');
