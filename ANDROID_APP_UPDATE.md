@@ -44,3 +44,14 @@ Upload `dist\CampusPresense.apk` in **Advanced settings → Android app** as ver
 - The app's name is spelled "Campus Presence" (home screen, notifications, offline page).
 
 Upload `dist\CampusPresense.apk` in **Advanced settings → Android app** as version **1.13**.
+
+## 1.14 (versionCode 15): release this one
+
+- Removed the install-apps permission (`REQUEST_INSTALL_PACKAGES`) and the "Install now" hook added in 1.12: Google Play
+  Protect flagged the side-loaded app as harmful because of it. 1.14 asks for exactly the same permissions as 1.10.
+- The download page's popup still shows the real progress; when it's complete it says to tap "Download complete" in the
+  notifications, then Update (Android's own installer).
+- Everything else from 1.11–1.13 stays: buffer zone, offline exit times, stuck-user fixes, "Hide the On-campus note",
+  the name "Campus Presence". 1.12 and 1.13 were test builds only: don't upload them.
+
+Upload `dist\CampusPresense.apk` in **Advanced settings → Android app** as version **1.14**.
