@@ -71,7 +71,15 @@ function adviser_mask_pairs(): array
             $add('name', "{$last}, {$first}");
             if ($middle !== '') { $add('name', "{$first} {$middle} {$last}"); $add('name', "{$first} " . mb_substr($middle, 0, 1) . ". {$last}"); }
         }
-        $add('id', $user['username']);
+        // Usernames only as "@username" (how pages show them): a username can be an everyday word ("employee", "test")
+        // that must not change ordinary text or the page's code.
+        $username = trim((string) $user['username']);
+        if (mb_strlen($username) >= 3) {
+            $pairs['@' . $username] = '@' . rfid_mask_text($username);
+            // In data, a whole quoted value that is a username with a digit, dot, underscore or dash ("jdelacruz.21"):
+            // such a value can't be a word in the page's code.
+            if (preg_match('/[^A-Za-z]/', $username)) foreach (['"', "'"] as $quote) $pairs[$quote . $username . $quote] = $quote . rfid_mask_text($username) . $quote;
+        }
         $add('id', $user['id_number']);
         $add('id', $user['rfid_number']);
         $add('email', $user['email']);
@@ -82,8 +90,35 @@ function adviser_mask_pairs(): array
     return $pairs;
 }
 
-/** The output filter: masks people's details and hides their photos. */
+/**
+ * The output filter: masks people's details and hides their photos. Page text is masked as a whole; inside scripts and
+ * data (JSON) replies only quoted text values are, so the page's code itself is never changed.
+ */
 function adviser_mask(string $buffer): string
+{
+    if ($buffer === '') return $buffer;
+    $start = ltrim(substr($buffer, 0, 64));
+    if ($start !== '' && ($start[0] === '{' || $start[0] === '[')) {
+        $buffer = adviser_mask_strings($buffer); // a data reply
+    } else {
+        $parts = preg_split('~(<script\b[^>]*>.*?</script>)~si', $buffer, -1, PREG_SPLIT_DELIM_CAPTURE);
+        if ($parts === false) return 'This page could not be shown in view-only mode.';
+        foreach ($parts as $i => $part) $parts[$i] = $i % 2 ? adviser_mask_strings($part) : adviser_mask_text($part);
+        $buffer = implode('', $parts);
+    }
+    // Profile and cover photos of students and employees: shown as blank images.
+    return (string) preg_replace('~(["\'(])((?:\.\./)?uploads/(?:profile|cover)[^"\')\s]*)~', '$1' . ADVISER_BLANK_IMAGE, $buffer);
+}
+
+/** Masks only inside quoted strings ("…", '…' and `…`), for scripts and JSON. */
+function adviser_mask_strings(string $code): string
+{
+    $masked = preg_replace_callback('~"(?:[^"\\\\\n]|\\\\.)*"|\'(?:[^\'\\\\\n]|\\\\.)*\'|`(?:[^`\\\\]|\\\\.)*`~s', static fn($m) => adviser_mask_text($m[0]), $code);
+    return $masked ?? 'This page could not be shown in view-only mode.';
+}
+
+/** Replaces people's details, whole words only. */
+function adviser_mask_text(string $buffer): string
 {
     if ($buffer === '') return $buffer;
     $pairs = adviser_mask_pairs();
@@ -95,6 +130,5 @@ function adviser_mask(string $buffer): string
         if ($masked === null) return 'This page could not be shown in view-only mode.'; // never fall back to unmasked
         $buffer = $masked;
     }
-    // Profile and cover photos of students and employees: shown as blank images.
-    return (string) preg_replace('~(["\'(])((?:\.\./)?uploads/(?:profile|cover)[^"\')\s]*)~', '$1' . ADVISER_BLANK_IMAGE, $buffer);
+    return $buffer;
 }
