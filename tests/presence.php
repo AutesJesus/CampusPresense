@@ -267,7 +267,7 @@ switch ($scenario) {
         presence_geo_record($conn, $id, false);
         $exitRows = (int) $conn->query("SELECT COUNT(*) AS n FROM rfid_scans WHERE user_id = {$id} AND source = 'phone' AND direction = 'exit'")->fetch_assoc()['n'];
         $testCheck = static fn() => [array_column($phoneRows, 'direction') === ['entry'] && $stretches === 1 && $stillIn && $exitRows === 1 && !$onCampus($id),
-            'readings that flip back within 2 minutes leave no entry / exit rows; a change that holds is logged at once'];
+            'readings that flip back within 5 minutes leave no entry / exit rows; a change that holds is logged at once'];
         break;
     case 'phone_exit_logged_next_tap_entry':
         // Single scanner on Auto: tapped in, the phone saw them outside, so their next tap must be an entry.

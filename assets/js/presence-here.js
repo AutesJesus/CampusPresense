@@ -1,8 +1,9 @@
 /*
  * Phone app: when it is opened (and when it comes back to the front, at most every 30 seconds), check once whether
  * this phone is inside or outside the campus fence and tell the server only "inside" or "outside" (user/presence_here.php).
- * The location is checked here on the phone and never sent. A reading too close to the fence to be sure (closer than
- * its own accuracy) is skipped, so a rough fix can't mark someone outside. The fence comes from the page (window.campusFence).
+ * The location is checked here on the phone and never sent. A reading too close to the fence to be sure (inside the
+ * buffer zone, window.campusFenceBuffer metres, or closer than its own accuracy) is skipped and the last side is kept,
+ * so GPS drift near the fence can't flip someone in and out. The fence comes from the page (window.campusFence).
  * Inside, it also sends which mapped building it is in and its ~25 m square of the campus grid (worked out here, never
  * coordinates), for Occupancy's heat maps (window.campusBuildings, window.campusGrid). Re-checked every 5 minutes while open.
  */
@@ -13,6 +14,7 @@
     if (!Array.isArray(fence) || !fence.length || !meta || !navigator.geolocation) return;
     const KEY = 'campus-presence-here-at';
     const EVERY_MS = 30 * 1000;
+    const BUFFER = Number(window.campusFenceBuffer) || 0;
     const url = new URL('presence_here.php', document.baseURI || location.href).href;
 
     const due = () => { try { return Date.now() - Number(sessionStorage.getItem(KEY) || 0) > EVERY_MS; } catch (_) { return true; } };
@@ -66,7 +68,7 @@
         mark();
         navigator.geolocation.getCurrentPosition((position) => {
             const { latitude, longitude, accuracy } = position.coords;
-            if (accuracy && metresToFence(latitude, longitude) <= accuracy) { skipped('near', accuracy); return; } // too close to the fence to be sure
+            if (metresToFence(latitude, longitude) <= Math.max(accuracy || 0, BUFFER)) { skipped('near', accuracy); return; } // in the buffer zone: keep the last side
             const body = new FormData();
             body.set('_csrf', meta.content);
             const isInside = inside(latitude, longitude);

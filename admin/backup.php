@@ -335,7 +335,42 @@ foreach ($appCards as $kind => $card): $appRelease = mobile_app_release($kind); 
         <div class="mail-service-actions"><button type="submit" class="btn btn-sm"><?php echo $appRelease ? 'Upload new version' : 'Upload app'; ?></button><small class="muted"><?php echo e($card['hint']); ?> This server accepts up to <?php echo e(mobile_app_size_text($appLimit)); ?>.</small></div>
     </form>
 </section>
-<?php endforeach; ?>
+<?php endforeach;
+// Who has the phone app: installs that registered for push alerts (user_push_tokens). Names are censored.
+$appUsers = run_query($conn, "SELECT u.first_name, u.last_name, u.account_role, u.presence_linked_at, MIN(t.created_at) AS since,
+        MAX(COALESCE(t.last_seen, t.created_at)) AS last_seen, TIMESTAMPDIFF(SECOND, MAX(COALESCE(t.last_seen, t.created_at)), NOW()) AS seen_ago, COUNT(*) AS phones
+    FROM user_push_tokens t JOIN users u ON u.id = t.user_id WHERE u.deleted_at IS NULL GROUP BY u.id ORDER BY last_seen DESC")->fetch_all(MYSQLI_ASSOC);
+$appUsersWeek = count(array_filter($appUsers, static fn($row) => (int) $row['seen_ago'] < 7 * 86400));
+$appUsersCounted = count(array_filter($appUsers, static fn($row) => $row['presence_linked_at'] !== null));
+$accountsTotal = (int) $conn->query('SELECT COUNT(*) FROM users WHERE deleted_at IS NULL')->fetch_row()[0]; ?>
+<section class="settings-card app-users-card" id="app-users" aria-labelledby="app-users-title">
+    <header class="settings-card-head"><span class="settings-card-icon"><?php echo $svg('<rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18.5h2"/><circle cx="12" cy="10" r="2.2"/><path d="M8.8 15a3.4 3.4 0 0 1 6.4 0"/>'); ?></span><div><h3 id="app-users-title">Who has the phone app</h3><p>People signed in to the Android app on a phone. Names are censored to keep them private.</p></div></header>
+    <div class="app-users-stats">
+        <span><strong><?php echo number_format(count($appUsers)); ?></strong> of <?php echo number_format($accountsTotal); ?> accounts</span>
+        <span><strong><?php echo number_format($appUsersWeek); ?></strong> opened it this week</span>
+        <span><strong><?php echo number_format($appUsersCounted); ?></strong> counted on campus</span>
+    </div>
+    <?php if (!$appUsers): ?>
+    <p class="mobile-app-empty">Nobody has signed in to the phone app yet.</p>
+    <?php else: ?>
+    <div class="app-users-list">
+        <table>
+            <thead><tr><th>Person</th><th>Role</th><th>Has the app since</th><th>Last opened</th><th>Counted on campus</th></tr></thead>
+            <tbody>
+            <?php foreach ($appUsers as $row): ?>
+                <tr>
+                    <td><strong class="occ-censored"><?php echo e(name_censored($row['first_name'] . ' ' . $row['last_name'])); ?></strong><?php echo (int) $row['phones'] > 1 ? ' <small class="muted">· ' . (int) $row['phones'] . ' phones</small>' : ''; ?></td>
+                    <td><?php echo e(ucfirst((string) $row['account_role'])); ?></td>
+                    <td><?php echo e(date('M j, Y', strtotime($row['since']))); ?></td>
+                    <td><?php echo e(time_ago($row['last_seen'], (int) $row['seen_ago'])); ?></td>
+                    <td><?php echo $row['presence_linked_at'] !== null ? '<span class="app-users-on">On</span>' : '<span class="muted">Off</span>'; ?></td>
+                </tr>
+            <?php endforeach; ?>
+            </tbody>
+        </table>
+    </div>
+    <?php endif; ?>
+</section>
 
 <?php if (admin_can('users.manage')): // Credits on the About page, edited in a popup (includes/credits.php)
     $creditsOpen = ($_GET['credits'] ?? '') === 'open';
