@@ -91,10 +91,10 @@ function team_photo_save(string $key, array $upload): void
     rename($temporary, $target);
 }
 
-/** "© 2026 Campus Presense · All rights reserved" line used at the bottom of public pages. */
+/** "© 2026 Campus Presence · All rights reserved" line used at the bottom of public pages. */
 function project_copyright(): string
 {
-    return '© ' . date('Y') . ' Campus Presense. All rights reserved.';
+    return '© ' . date('Y') . ' Campus Presence. All rights reserved.';
 }
 
 /**

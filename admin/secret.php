@@ -67,7 +67,7 @@ $config = [
 ];
 
 $activeNav = 'backup';
-$pageTitle = 'Map Studio | Campus Presense';
+$pageTitle = 'Map Studio | Campus Presence';
 $pageHeading = 'Map Studio';
 $layoutHead = page_head_leaflet('../', true);
 require __DIR__ . '/../includes/admin_layout_start.php';

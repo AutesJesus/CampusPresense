@@ -208,7 +208,7 @@ $queryFor = static function (array $changes) use ($monthFilter, $typeFilter, $se
 };
 
 $activeNav = 'history';
-$pageTitle = 'Attendance History | Campus Presense';
+$pageTitle = 'Attendance History | Campus Presence';
 $pageHeading = 'Attendance History';
 require __DIR__ . '/../includes/user_layout_start.php';
 $arrow = [

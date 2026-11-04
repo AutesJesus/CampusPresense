@@ -96,7 +96,7 @@ function campus_send_email(string $to, string $subject, string $body, ?string $h
     $user = campus_mail_setting('USER');
     $pass = campus_mail_setting('PASSWORD');
     $from = campus_mail_setting('FROM_EMAIL');
-    $name = campus_mail_setting('FROM_NAME') ?: 'Campus Presense';
+    $name = campus_mail_setting('FROM_NAME') ?: 'Campus Presence';
 
     $socket = @stream_socket_client("tcp://{$host}:{$port}", $errno, $errstr, 15, STREAM_CLIENT_CONNECT);
     if (!$socket) {
@@ -198,7 +198,7 @@ function campus_email_html(array $o): string
             . '<tr><td style="padding:12px 32px 0;' . $font . 'font-size:12px;line-height:1.5;color:' . $muted . ';word-break:break-all;">If the button doesn\'t work, copy this link into your browser:<br><a href="' . $e($o['button_url']) . '" style="color:' . $accent . ';">' . $e($o['button_url']) . '</a></td></tr>';
     }
     $note = !empty($o['note']) ? '<tr><td style="padding:18px 32px 0;' . $font . 'font-size:13px;line-height:1.55;color:' . $muted . ';">' . $e($o['note']) . '</td></tr>' : '';
-    return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><title>' . $e($o['title'] ?? 'Campus Presense') . '</title></head>'
+    return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><title>' . $e($o['title'] ?? 'Campus Presence') . '</title></head>'
         . '<body style="margin:0;padding:0;background:#f4f1f3;">'
         . '<div style="display:none;max-height:0;overflow:hidden;opacity:0;">' . $e($o['preheader'] ?? '') . '</div>'
         . '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f4f1f3;"><tr><td align="center" style="padding:32px 14px;">'
@@ -206,13 +206,13 @@ function campus_email_html(array $o): string
         . '<tr><td style="height:5px;background:' . $accent . ';font-size:0;line-height:0;">&nbsp;</td></tr>'
         . '<tr><td style="padding:26px 32px 8px;"><table role="presentation" cellpadding="0" cellspacing="0"><tr>'
         . '<td style="padding-right:12px;"><img src="' . $e($base) . '/assets/img/icon-192.png" width="40" height="40" alt="" style="display:block;border:0;border-radius:10px;"></td>'
-        . '<td style="' . $font . 'font-size:16px;font-weight:700;color:' . $ink . ';">Campus Presense<div style="font-size:12px;font-weight:400;color:' . $muted . ';">EVSU – Ormoc City Campus</div></td>'
+        . '<td style="' . $font . 'font-size:16px;font-weight:700;color:' . $ink . ';">Campus Presence<div style="font-size:12px;font-weight:400;color:' . $muted . ';">EVSU – Ormoc City Campus</div></td>'
         . '</tr></table></td></tr>'
         . '<tr><td style="padding:18px 32px 6px;' . $font . 'font-size:22px;font-weight:700;line-height:1.3;color:' . $ink . ';">' . $e($o['title'] ?? '') . '</td></tr>'
         . '<tr><td style="padding:4px 32px 14px;' . $font . 'font-size:15px;line-height:1.6;color:#45414a;">' . nl2br($e($o['intro'] ?? '')) . '</td></tr>'
         . $block . $note
         . '<tr><td style="padding:26px 32px 28px;"><div style="border-top:1px solid #eee8ec;padding-top:16px;' . $font . 'font-size:12px;line-height:1.55;color:#9a949e;">'
-        . 'Sent by Campus Presense, the attendance and campus safety system of EVSU – Ormoc City Campus. This is an automatic message; replies aren\'t read.'
+        . 'Sent by Campus Presence, the attendance and campus safety system of EVSU – Ormoc City Campus. This is an automatic message; replies aren\'t read.'
         . '</div></td></tr>'
         . '</table></td></tr></table></body></html>';
 }
@@ -310,9 +310,9 @@ function campus_send_password_reset(mysqli $conn, int $userId, string $email): b
     $insert->execute();
     $insert->close();
     $url = rtrim(getenv('CAMPUSPRESENSE_BASE_URL') ?: 'http://localhost/CampusPresense_2.0', '/') . '/reset_password.php?token=' . rawurlencode($token);
-    return campus_send_email($email, 'Reset your Campus Presense password', "A password reset was requested for your account. Use this link within one hour:\n\n{$url}\n\nIf you did not request this, ignore this message.",
-        campus_email_html(['title' => 'Reset your password', 'intro' => 'We got a request to reset the password for your Campus Presense account. The link works for one hour.',
-            'button_label' => 'Choose a new password', 'button_url' => $url, 'preheader' => 'Reset your Campus Presense password',
+    return campus_send_email($email, 'Reset your Campus Presence password', "A password reset was requested for your account. Use this link within one hour:\n\n{$url}\n\nIf you did not request this, ignore this message.",
+        campus_email_html(['title' => 'Reset your password', 'intro' => 'We got a request to reset the password for your Campus Presence account. The link works for one hour.',
+            'button_label' => 'Choose a new password', 'button_url' => $url, 'preheader' => 'Reset your Campus Presence password',
             'note' => 'If you didn\'t ask for this, ignore this email: your password won\'t change.']));
 }
 
@@ -337,7 +337,7 @@ function campus_start_email_verification(mysqli $conn, int $userId, string $emai
     $alreadySent = (bool) $recent->get_result()->fetch_assoc();
     $recent->close();
     $GLOBALS['campus_mail_last_error'] = null;
-    if (!$alreadySent && !campus_email_code($conn, $userId, $email, 'verify_email', 'Verify your email for Campus Presense', 'Welcome to Campus Presense! Confirm this is your email address.')) {
+    if (!$alreadySent && !campus_email_code($conn, $userId, $email, 'verify_email', 'Verify your email for Campus Presence', 'Welcome to Campus Presence! Confirm this is your email address.')) {
         return false;
     }
     $_SESSION['pending_verify_user'] = $userId;

@@ -111,7 +111,7 @@ function staff_tutorial(string $key, string $base = '../', string $buttonClass =
 const USER_TUTORIALS = [
     'dashboard.php' => ['home', 'Getting started and Home'], 'history.php' => ['history', 'Attendance history'], 'notifications.php' => ['notifications', 'Notifications'],
     'campus_map.php' => ['map', 'Campus map and emergencies'], 'hotlines.php' => ['hotlines', 'Emergency hotlines'], 'settings.php' => ['profile', 'Your profile'],
-    'tickets.php' => ['tickets', 'Concerns'], 'feedback.php' => ['feedback', 'Rate Campus Presense'],
+    'tickets.php' => ['tickets', 'Concerns'], 'feedback.php' => ['feedback', 'Rate Campus Presence'],
 ];
 /** The current user page's "?" Tutorial button and popup, or '' when it has none. */
 function user_tutorial(string $base = '../'): string
@@ -131,7 +131,6 @@ function tutorial_popup(string $file, string $title, string $base, string $butto
         . '<dialog class="tutorial-dialog' . ($portrait ? ' is-portrait' : '') . '" data-tutorial aria-label="Tutorial: ' . $title . '">'
         . '<header><span class="tutorial-badge">Tutorial</span><strong>' . $title . '</strong><button type="button" class="tutorial-close" data-tutorial-close aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></header>'
         . '<video controls playsinline preload="none" data-src="' . $src . '"></video>'
-        . '<p>Watch how this page works, step by step. Sound effects only, no narration.</p>'
         . '</dialog>'
         . '<script>(() => { const button = document.currentScript.parentElement.querySelector("[data-tutorial-open]") || document.querySelector("[data-tutorial-open]");'
         . ' const dialog = document.querySelector("[data-tutorial]"); if (!button || !dialog) return; const video = dialog.querySelector("video");'

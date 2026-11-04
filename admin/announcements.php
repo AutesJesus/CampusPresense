@@ -75,7 +75,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'test_
         flash('error', 'Text messages are not set up yet.');
     } elseif (campus_sms_number($testNumber) === null) {
         flash('error', 'Enter a mobile number like 09171234567 or +639171234567.');
-    } elseif (campus_send_sms($testNumber, 'Campus Presense test message. If you got this, text alerts work.')) {
+    } elseif (campus_send_sms($testNumber, 'Campus Presence test message. If you got this, text alerts work.')) {
         admin_audit_log($conn, 'campus_alert_sms_test', 'announcement', null, ['ok' => true, 'to' => alert_test_mask_phone($testNumber), 'provider' => campus_sms_provider()]);
         flash('ok', 'Test text sent to the gateway. It should arrive within a minute; if not, check that the phone app shows Online and the SIM has load.');
     } else {
@@ -94,10 +94,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'test_
         flash('error', 'Enter a valid email address.');
     } elseif (!$mailReady) {
         flash('error', 'Email is not set up: the server\'s private config has no SMTP username, password or valid From address (CAMPUSPRESENSE_SMTP_USER, _PASSWORD, _FROM_EMAIL).');
-    } elseif (campus_send_email($testEmail, 'Campus Presense test email', "This is a test from Campus Alerts.\n\nIf you got this, sign-up codes, two-step sign-in codes and email alerts can be delivered.",
+    } elseif (campus_send_email($testEmail, 'Campus Presence test email', "This is a test from Campus Alerts.\n\nIf you got this, sign-up codes, two-step sign-in codes and email alerts can be delivered.",
         // Same design as the real code emails (with a sample code), so the test also shows how they look.
         campus_email_html(['title' => 'Test email', 'intro' => "This is a test from Campus Alerts. If you got this, sign-up codes, two-step sign-in codes and email alerts can be delivered.\n\nThis is how a sign-in code email looks:",
-            'code' => '123456', 'preheader' => 'Campus Presense test email', 'note' => 'The code above is only a sample; it doesn\'t sign anyone in.']))) {
+            'code' => '123456', 'preheader' => 'Campus Presence test email', 'note' => 'The code above is only a sample; it doesn\'t sign anyone in.']))) {
         admin_audit_log($conn, 'campus_alert_email_test', 'announcement', null, ['ok' => true, 'to' => campus_mask_email($testEmail), 'host' => campus_mail_setting('HOST')]);
         flash('ok', 'The email service accepted the test email. It should arrive within a minute; if it doesn\'t, look in Spam and in your email provider\'s delivery log.');
     } else {
@@ -137,7 +137,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'test_
         if (!$tokens) {
             flash('error', 'That account has not signed in to the phone app yet, so there is no phone to push to.');
         } else {
-            $test = campus_send_push_many($tokens, 'Campus Presense test', 'If you can see this, push notifications work.');
+            $test = campus_send_push_many($tokens, 'Campus Presence test', 'If you can see this, push notifications work.');
             foreach ($test['gone'] as $goneToken) campus_push_unregister($conn, $goneToken);
             admin_audit_log($conn, 'campus_alert_push_test', 'user', (int) $target['id'], ['ok' => $test['accepted'] > 0, 'to' => '@' . $who, 'phones' => $test['tokens'], 'accepted' => $test['accepted'], 'error' => $test['accepted'] > 0 ? null : ($GLOBALS['campus_push_last_error'] ?? null)]);
             if ($test['accepted'] > 0) flash('ok', sprintf('Test push sent to %d %s. It should appear within a few seconds.', $test['accepted'], $test['accepted'] === 1 ? 'phone' : 'phones'));
@@ -246,7 +246,7 @@ $testFailures = count(array_filter($testHistory, static fn($test) => !$test['ok'
 $error = flash('error');
 $ok = flash('ok');
 $activeNav = 'announcements';
-$pageTitle = 'Campus Alerts | Campus Presense';
+$pageTitle = 'Campus Alerts | Campus Presence';
 $pageHeading = 'Campus Alerts';
 require __DIR__ . '/../includes/admin_layout_start.php';
 $emergencyState = safety_emergency($conn);

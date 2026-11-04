@@ -79,7 +79,7 @@ $makeExe = static function () use ($prefix): string {
     return $path;
 };
 $publishWindows = static function (string $version = '1.0.0') use ($makeExe): array {
-    return mobile_app_save($makeExe(), 'Campus Presense Staff Setup.exe', UPLOAD_ERR_OK, $version, 'First release', 'admin', 'windows');
+    return mobile_app_save($makeExe(), 'Campus Presence Staff Setup.exe', UPLOAD_ERR_OK, $version, 'First release', 'admin', 'windows');
 };
 $makeUser = static function () use ($conn, $prefix): int {
     $conn->query("INSERT INTO users (username, password_hash, first_name, last_name, email, phone, department_course, account_role, email_verified_at) VALUES ('{$prefix}', 'x', 'App', 'Tester', '{$prefix}@example.test', '09170000000', 'BSIT', 'student', NOW())");
@@ -200,7 +200,7 @@ switch ($scenario) {
         $release = $publishWindows('1.0.0');
         $page = 'download_windows.php';
         $testCheck = static fn(string $html) => [str_contains($html, 'href="download_windows.php?get=setup"') && str_contains($html, 'href="download_windows.php?get=portable"') && str_contains($html, 'Version 1.0.0') && str_contains($html, $release['sha256'])
-            && str_contains($html, 'Run anyway') && str_contains($html, 'id="smartscreen"') && str_contains($html, 'smartscreen-step1.jpg') && str_contains($html, 'smartscreen-step2.jpg') && is_file(__DIR__ . '/../assets/img/install/smartscreen-step2.jpg') && !str_contains($html, 'This app is for Windows 10 and 11 PCs.') && str_contains($html, 'get=setup" download data-app-download') && str_contains($html, 'get=portable" download data-app-download') && str_contains($html, 'Thank you for downloading') && WINDOWS_APP_NAMES['setup'] === 'Campus Presense Staff Setup.exe' && WINDOWS_APP_NAMES['portable'] === 'Campus Presense Staff Portable.exe',
+            && str_contains($html, 'Run anyway') && str_contains($html, 'id="smartscreen"') && str_contains($html, 'smartscreen-step1.jpg') && str_contains($html, 'smartscreen-step2.jpg') && is_file(__DIR__ . '/../assets/img/install/smartscreen-step2.jpg') && !str_contains($html, 'This app is for Windows 10 and 11 PCs.') && str_contains($html, 'get=setup" download data-app-download') && str_contains($html, 'get=portable" download data-app-download') && str_contains($html, 'Thank you for downloading') && WINDOWS_APP_NAMES['setup'] === 'Campus Presence Staff Setup.exe' && WINDOWS_APP_NAMES['portable'] === 'Campus Presence Staff Portable.exe',
             'the Windows page offers the installer and the portable copy (the names that pick the mode), with version, steps and fingerprint'];
         break;
     case 'windows_page_without_file':
@@ -250,7 +250,7 @@ switch ($scenario) {
         $_SESSION['app_choice_for'] = $id;
         $page = 'user/dashboard.php';
         $testCheck = static function (string $html): array {
-            return [str_contains($html, 'id="app-choice"') && str_contains($html, 'Welcome to Campus Presense, App!') && str_contains($html, 'href="../download.php"') && str_contains($html, 'Use the web version')
+            return [str_contains($html, 'id="app-choice"') && str_contains($html, 'Welcome to Campus Presence, App!') && str_contains($html, 'href="../download.php"') && str_contains($html, 'Use the web version')
                 && str_contains($html, 'Preview') && !str_contains($html, 'data-app-banner=') && !isset($_SESSION['app_choice_for']) && app_choice_dialog('App') === '',
                 'right after signing up, the first portal page offers the app or the web version (preview) once, instead of the bar'];
         };

@@ -1,5 +1,5 @@
 // Printing for the staff portal: the top bar's Print button and Ctrl+P give the same clean page (the print
-// stylesheet adds the Campus Presense header and footer, and turns maps and wide tables to landscape).
+// stylesheet adds the Campus Presence header and footer, and turns maps and wide tables to landscape).
 // Pages with a map listen for "campus:print" to fit it to the paper, and "campus:print-done" to put it back.
 // Also runs the top bar's clock and its "/" (or Ctrl+K) search shortcut.
 (() => {

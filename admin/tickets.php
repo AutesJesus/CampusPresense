@@ -97,7 +97,7 @@ $error = flash('error');
 $ok = flash('ok');
 $link = static fn(array $changes): string => 'tickets.php?' . http_build_query(array_filter(array_merge(['team' => $team, 'status' => $statusFilter === 'active' ? null : $statusFilter, 'q' => $search ?: null], $changes), static fn($v) => $v !== null && $v !== ''));
 $activeNav = 'tickets';
-$pageTitle = 'Tickets | Campus Presense';
+$pageTitle = 'Tickets | Campus Presence';
 $pageHeading = 'Tickets';
 require __DIR__ . '/../includes/admin_layout_start.php';
 ?>

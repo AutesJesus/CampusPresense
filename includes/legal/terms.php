@@ -1,7 +1,7 @@
 <?php /* terms text, shown in the Terms / Privacy / About popup (see legal_dialog()). */ ?>
 <p class="legal-updated">Last updated <?php echo e(LEGAL_UPDATED); ?> · Version <?php echo e(LEGAL_VERSION); ?></p>
 <h2 class="legal-title">Terms and Conditions</h2>
-<p class="legal-lead">These terms explain how you may use Campus Presense, the campus gate attendance and safety portal. By creating an account you agree to them. Please also read the <a href="#privacy" data-info-open="privacy">Privacy Notice</a>, which explains what personal data we keep and why.</p>
+<p class="legal-lead">These terms explain how you may use Campus Presence, the campus gate attendance and safety portal. By creating an account you agree to them. Please also read the <a href="#privacy" data-info-open="privacy">Privacy Notice</a>, which explains what personal data we keep and why.</p>
 
 <nav class="legal-toc" aria-label="On this page">
     <a href="#t-service">1. The service</a>
@@ -18,8 +18,8 @@
 
 <section id="t-service">
     <h2>1. The service</h2>
-    <p>Campus Presense records when you enter and leave campus by tapping your RFID campus ID at the gate readers. It also gives you your attendance history, the campus safety map, emergency hotlines and campus alerts.</p>
-    <p class="legal-pilot"><strong>Pilot test.</strong> Campus Presense is a student thesis project being pilot tested by its developers (the thesis group). It is not yet an official school system. Features may change, and the pilot may end at any time. Taking part is voluntary.</p>
+    <p>Campus Presence records when you enter and leave campus by tapping your RFID campus ID at the gate readers. It also gives you your attendance history, the campus safety map, emergency hotlines and campus alerts.</p>
+    <p class="legal-pilot"><strong>Pilot test.</strong> Campus Presence is a student thesis project being pilot tested by its developers (the thesis group). It is not yet an official school system. Features may change, and the pilot may end at any time. Taking part is voluntary.</p>
 </section>
 
 <section id="t-account">
@@ -57,7 +57,7 @@
     <h2>5. Safety features and alerts</h2>
     <ul>
         <li>The safety map, evacuation routes and occupancy figures are guides. In an emergency, <strong>always follow instructions from campus security, DRRM staff and responders</strong>, and call emergency services directly when needed.</li>
-        <li>Alerts are sent by email, text message and in the portal, but delivery depends on your phone, network and email provider and is not guaranteed. Do not rely on Campus Presense as your only source of emergency information.</li>
+        <li>Alerts are sent by email, text message and in the portal, but delivery depends on your phone, network and email provider and is not guaranteed. Do not rely on Campus Presence as your only source of emergency information.</li>
         <li>Routes and building information may be out of date or not fit the situation on the ground.</li>
     </ul>
 </section>
@@ -74,7 +74,7 @@
 
 <section id="t-liability">
     <h2>8. Limits of responsibility</h2>
-    <p>Campus Presense is a prototype provided "as is" for testing. To the extent the law allows, the developers and the school are not responsible for losses caused by service interruptions, delayed or undelivered messages, or decisions made only on the basis of information shown in the portal. Nothing in these terms limits rights you have under Philippine law.</p>
+    <p>Campus Presence is a prototype provided "as is" for testing. To the extent the law allows, the developers and the school are not responsible for losses caused by service interruptions, delayed or undelivered messages, or decisions made only on the basis of information shown in the portal. Nothing in these terms limits rights you have under Philippine law.</p>
 </section>
 
 <section id="t-changes">

@@ -28,7 +28,7 @@ $signIn = static function (array $account) use ($conn): void {
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (($_POST['action'] ?? '') === 'resend') {
-        $sent = campus_email_code($conn, $userId, (string) $account['email'], 'verify_email', 'Verify your email for Campus Presense', 'Here is a new code to confirm this is your email address.');
+        $sent = campus_email_code($conn, $userId, (string) $account['email'], 'verify_email', 'Verify your email for Campus Presence', 'Here is a new code to confirm this is your email address.');
         flash($sent ? 'ok' : 'error', $sent ? "A new code is on its way to {$maskedEmail}." : 'Please wait a minute before asking for another code.');
         redirect('verify_account.php');
     }
@@ -63,7 +63,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $clear->execute();
     $clear->close();
     $signIn($account);
-    flash('ok', 'Your email is verified. Welcome to Campus Presense!');
+    flash('ok', 'Your email is verified. Welcome to Campus Presence!');
     redirect('user/dashboard.php');
 }
 

@@ -35,7 +35,7 @@ foreach ($items as $item) {
 
 $ok = flash('ok');
 $activeNav = 'notifications';
-$pageTitle = 'Notifications | Campus Presense';
+$pageTitle = 'Notifications | Campus Presence';
 $pageHeading = 'Notifications';
 require __DIR__ . '/../includes/user_layout_start.php';
 $filters = ['all' => 'All', 'unread' => 'Unread'] + NOTIFICATION_CATEGORIES;

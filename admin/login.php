@@ -69,7 +69,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     // Two-step sign-in: the password was right; a code sent to the account's email finishes it (verify_login.php).
     if (admin_two_step_on($conn, $admin)) {
         $challengeId = campus_admin_email_code($conn, (int) $admin['id'], (string) $admin['email'], 'login', 'Your staff sign-in code',
-            'Someone (hopefully you) entered the right password for your Campus Presense staff account.');
+            'Someone (hopefully you) entered the right password for your Campus Presence staff account.');
         if (!$challengeId) {
             flash('error', 'We could not email your sign-in code. Wait a minute and try again, or ask another administrator to check the mail settings.');
             redirect('login.php');

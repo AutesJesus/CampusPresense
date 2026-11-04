@@ -2,7 +2,7 @@
 /**
  * The apps offered as downloads from this site:
  *   android  the user app (a WebView of the user portal), an APK, on download.php
- *   windows  the Campus Presense Staff app for Windows, on download_windows.php. One .exe: its file name picks the
+ *   windows  the Campus Presence Staff app for Windows, on download_windows.php. One .exe: its file name picks the
  *            mode, so the same upload is handed out as "...Staff Setup.exe" (installs) and "...Staff Portable.exe".
  *
  * An administrator uploads them on Advanced settings. They are kept in uploads/app/, which campus-deploy and git both
@@ -18,7 +18,7 @@ const MOBILE_APP_FILE = 'campus-presense.apk';
 const MOBILE_APP_MAX_BYTES = 150 * 1024 * 1024;
 const MOBILE_APP_NOTES_MAX = 500;
 // What people download for each way of running the Windows app (the app reads its own file name).
-const WINDOWS_APP_NAMES = ['setup' => 'Campus Presense Staff Setup.exe', 'portable' => 'Campus Presense Staff Portable.exe'];
+const WINDOWS_APP_NAMES = ['setup' => 'Campus Presence Staff Setup.exe', 'portable' => 'Campus Presence Staff Portable.exe'];
 
 /** Where the apps and their details live (tests point this somewhere else). */
 function mobile_app_dir(): string
@@ -85,7 +85,7 @@ function mobile_app_save(string $tmpPath, string $originalName, int $uploadError
     $notes = trim(str_replace("\r\n", "\n", $notes));
     if (mb_strlen($notes) > MOBILE_APP_NOTES_MAX) throw new RuntimeException('Keep "What\'s new" under ' . MOBILE_APP_NOTES_MAX . ' characters.');
     if (strtolower(pathinfo($originalName, PATHINFO_EXTENSION)) !== $app['ext']) {
-        throw new RuntimeException($isApk ? 'Choose an .apk file (Android Studio: Build → Generate Signed Bundle / APK → APK).' : 'Choose the .exe file (either "Campus Presense Staff Setup.exe" or "...Portable.exe": they are the same program).');
+        throw new RuntimeException($isApk ? 'Choose an .apk file (Android Studio: Build → Generate Signed Bundle / APK → APK).' : 'Choose the .exe file (either "Campus Presence Staff Setup.exe" or "...Portable.exe": they are the same program).');
     }
     $size = (int) filesize($tmpPath);
     if ($size < 1024 || $size > MOBILE_APP_MAX_BYTES) throw new RuntimeException('That file is not a usable app (size ' . mobile_app_size_text($size) . ').');
@@ -228,10 +228,10 @@ function app_download_thanks(array $steps, string $guideHref, string $guideLabel
     return '<dialog class="dl-thanks" id="dl-thanks" aria-labelledby="dl-thanks-title">'
         . '<span class="dl-thanks-mark" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 20.5s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.4a4.3 4.3 0 0 1 7.5 2.9c0 5.6-7.5 10.2-7.5 10.2Z"/></svg></span>'
         . '<h2 id="dl-thanks-title">Thank you for downloading!</h2>'
-        . '<p class="dl-thanks-lead">You\'re one of the first people trying Campus Presense, our capstone project at EVSU – Ormoc City Campus. '
+        . '<p class="dl-thanks-lead">You\'re one of the first people trying Campus Presence, our capstone project at EVSU – Ormoc City Campus. '
         . 'Thank you for giving it your time: every tester helps us find what to fix and make it better for everyone on campus.</p>'
         . '<p class="dl-thanks-sub">Your download has started. Next:</p><ol class="dl-thanks-steps">' . $items . '</ol>'
-        . '<p class="dl-thanks-sub">After using it for a while, please tell us how it went with <b>Rate Campus Presense</b> in the menu. It takes about two minutes.</p>'
+        . '<p class="dl-thanks-sub">After using it for a while, please tell us how it went with <b>Rate Campus Presence</b> in the menu. It takes about two minutes.</p>'
         . '<div class="dl-thanks-actions"><a class="dl-button is-quiet" href="' . e($guideHref) . '" data-thanks-close>' . e($guideLabel) . '</a><button type="button" class="dl-button" data-thanks-close>Got it</button></div>'
         . '</dialog>'
         . "<script>(() => { const dialog = document.getElementById('dl-thanks'); if (!dialog || !dialog.showModal) return;"
@@ -255,7 +255,7 @@ function app_choice_dialog(string $firstName): string
     $line = static fn(string $icon, string $text, string $class = ''): string => '<li' . ($class !== '' ? ' class="' . $class . '"' : '') . '>' . $icon . '<span>' . $text . '</span></li>';
     return '<dialog class="dl-thanks app-choice" id="app-choice" aria-labelledby="app-choice-title">'
         . '<span class="dl-thanks-mark" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="6" y="2.5" width="12" height="19" rx="2.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M10.5 18.5h3" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span>'
-        . '<h2 id="app-choice-title" tabindex="-1">Welcome to Campus Presense' . ($firstName !== '' ? ', ' . e($firstName) : '') . '!</h2>'
+        . '<h2 id="app-choice-title" tabindex="-1">Welcome to Campus Presence' . ($firstName !== '' ? ', ' . e($firstName) : '') . '!</h2>'
         . '<p class="dl-thanks-lead">Your account is ready. For the best experience, get the Android app, or keep using the web version.</p>'
         . '<div class="app-choice-options">'
         . '<div class="app-choice-option is-main"><span class="dl-choice-tag">Recommended</span><strong>Android app</strong><ul>'
@@ -297,9 +297,9 @@ function location_guide_dialog(string $base = '../'): string
         . '<div class="location-guide-body">'
         . '<p class="location-guide-kicker">One small favour for the pilot</p>'
         . '<h2 id="location-guide-title">Please allow location "all the time"</h2>'
-        . '<p class="location-guide-lead">To record your time on campus accurately, please set Campus Presense\'s location permission to <b>Allow all the time</b>, and keep the app on your phone for about a week while we test it. Thank you!</p>'
-        . '<figure class="location-guide-shot"><img src="' . $src . '" alt="Android\'s Location permission screen for Campus Presense, with Allow all the time selected" loading="lazy">'
-        . '<figcaption>Phone <b>Settings</b> › <b>Apps</b> › <b>Campus Presense</b> › <b>Permissions</b> › <b>Location</b> › <b>Allow all the time</b></figcaption></figure>'
+        . '<p class="location-guide-lead">To record your time on campus accurately, please set Campus Presence\'s location permission to <b>Allow all the time</b>, and keep the app on your phone for about a week while we test it. Thank you!</p>'
+        . '<figure class="location-guide-shot"><img src="' . $src . '" alt="Android\'s Location permission screen for Campus Presence, with Allow all the time selected" loading="lazy">'
+        . '<figcaption>Phone <b>Settings</b> › <b>Apps</b> › <b>Campus Presence</b> › <b>Permissions</b> › <b>Location</b> › <b>Allow all the time</b></figcaption></figure>'
         . '<ul class="location-guide-points">'
         . $point('<path d="M12 22s8-4 8-11V5l-8-3-8 3v6c0 7 8 11 8 11Z"/><path d="m9 12 2 2 4-4"/>', 'Your location stays private.', ' Your exact location never leaves your phone. We only learn whether you\'re inside or outside the campus.')
         . $point('<path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11Z"/><circle cx="12" cy="10" r="2.4"/>', 'It only counts you on campus.', ' The check is only about the campus fence. When you\'re away, it simply notes that you\'re off campus, nothing more.')

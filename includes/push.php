@@ -1,6 +1,6 @@
 <?php
 /**
- * Push notifications to the Campus Presense phone app (Firebase Cloud Messaging, HTTP v1).
+ * Push notifications to the Campus Presence phone app (Firebase Cloud Messaging, HTTP v1).
  *
  * Settings (private config):
  *   CAMPUSPRESENSE_FCM_SERVICE_ACCOUNT  path to the Firebase service-account JSON file (keep it outside the web folder)

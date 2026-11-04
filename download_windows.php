@@ -1,5 +1,5 @@
 <?php
-// Public page for the Campus Presense Staff app for Windows (includes/mobile_app.php): the installer and the portable
+// Public page for the Campus Presence Staff app for Windows (includes/mobile_app.php): the installer and the portable
 // copy (download_windows.php?get=setup|portable, the same program under the name that picks its mode), what it needs
 // and how to install it. No sign-in needed, so it can be shared with staff as a link.
 require_once __DIR__ . '/includes/init.php';
@@ -28,8 +28,8 @@ $perks = [
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Staff app for Windows | Campus Presense</title>
-    <?php $pageDescription = 'Download Campus Presense Staff for Windows: the admin, security and DRRM console in its own window.'; echo page_head_guard() . page_head_icons(); ?>
+    <title>Staff app for Windows | Campus Presence</title>
+    <?php $pageDescription = 'Download Campus Presence Staff for Windows: the admin, security and DRRM console in its own window.'; echo page_head_guard() . page_head_icons(); ?>
     <link rel="preload" href="assets/fonts/plus-jakarta-sans-latin.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="stylesheet" href="assets/css/style.css?v=<?php echo (int) filemtime(__DIR__ . '/assets/css/style.css'); ?>">
 </head>
@@ -37,7 +37,7 @@ $perks = [
 <main class="landing dl-page dl-page-wide">
     <section class="landing-hero">
         <span class="landing-mark"><?php echo brand_logo_animated('is-intro'); ?></span>
-        <h1>Campus Presense Staff for Windows</h1>
+        <h1>Campus Presence Staff for Windows</h1>
         <p class="landing-tagline">The admin, security and DRRM console in its own window on your PC.</p>
     </section>
 
@@ -96,12 +96,12 @@ $perks = [
                 <figcaption><span>1</span><p>Click <b>More info</b> under the message.</p></figcaption>
             </figure>
             <figure>
-                <img src="assets/img/install/smartscreen-step2.jpg" width="640" height="628" loading="lazy" alt="The expanded message shows App: Campus Presense Staff Setup.exe and Publisher: Unknown publisher, with Run anyway highlighted next to Don't run.">
-                <figcaption><span>2</span><p>Check the app is <b>Campus Presense Staff</b>, then click <b>Run anyway</b>. <b>Don't run</b> cancels it.</p></figcaption>
+                <img src="assets/img/install/smartscreen-step2.jpg" width="640" height="628" loading="lazy" alt="The expanded message shows App: Campus Presence Staff Setup.exe and Publisher: Unknown publisher, with Run anyway highlighted next to Don't run.">
+                <figcaption><span>2</span><p>Check the app is <b>Campus Presence Staff</b>, then click <b>Run anyway</b>. <b>Don't run</b> cancels it.</p></figcaption>
             </figure>
         </div>
         <div class="dl-why-blocked">
-            <p><strong>Why this happens:</strong> Campus Presense is a student capstone project, so the app isn't from the Microsoft Store and isn't signed with a paid certificate; that's why Windows shows "Unknown publisher". Microsoft Defender SmartScreen warns about any new program that few people have run yet. It doesn't mean a virus was found.</p>
+            <p><strong>Why this happens:</strong> Campus Presence is a student capstone project, so the app isn't from the Microsoft Store and isn't signed with a paid certificate; that's why Windows shows "Unknown publisher". Microsoft Defender SmartScreen warns about any new program that few people have run yet. It doesn't mean a virus was found.</p>
             <p>The app is the same staff console you use in the browser, in its own window. To be sure your copy is the real one, download it only from this page; you can also compare its fingerprint below.</p>
         </div>
         <?php if ($release['notes'] !== ''): ?>

@@ -557,7 +557,7 @@ function analytics_report(mysqli $conn, array $range, bool $withNeeds = false): 
 /** The report as CSV rows (section, item, measure, value): totals only, ready for a thesis appendix. */
 function analytics_csv_rows(array $range, array $report): array
 {
-    $rows = [['Campus Presense analytics', $range['label'], 'Generated ' . date('Y-m-d H:i'), 'Groups under ' . ANALYTICS_MIN_GROUP . ' people are merged or hidden']];
+    $rows = [['Campus Presence analytics', $range['label'], 'Generated ' . date('Y-m-d H:i'), 'Groups under ' . ANALYTICS_MIN_GROUP . ' people are merged or hidden']];
     $add = static function (string $section, string $item, string $measure, $value) use (&$rows): void { $rows[] = [$section, $item, $measure, $value === null ? '' : $value]; };
     $s = $report['summary'];
     foreach (['people' => 'Different people on campus', 'taps' => 'Gate taps', 'recognized' => 'Recognized taps', 'unrecognized' => 'Unrecognized taps', 'flagged' => 'Flagged (missing ID) taps',

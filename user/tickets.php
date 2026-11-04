@@ -49,7 +49,7 @@ $seen->execute();
 $seen->close();
 
 $activeNav = 'hotlines';
-$pageTitle = 'My concerns | Campus Presense';
+$pageTitle = 'My concerns | Campus Presence';
 $pageHeading = 'My concerns';
 require __DIR__ . '/../includes/user_layout_start.php';
 ?>

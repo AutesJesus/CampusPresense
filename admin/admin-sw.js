@@ -69,7 +69,7 @@ const offlinePage = async (title, text) => {
         const name = url.pathname.split('/').pop().replace('.php', '').replace(/_/g, ' ');
         if (!url.search) saved.push(`<li><a href="${url.href}">${name.charAt(0).toUpperCase() + name.slice(1)}</a></li>`);
     }
-    return new Response(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${title} | Campus Presense</title>
+    return new Response(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${title} | Campus Presence</title>
 <style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#1f1d22;color:#ecebee;font:15px 'Segoe UI',system-ui,sans-serif}.box{max-width:480px;padding:28px}h1{margin:0 0 8px;font-size:21px}
 p{color:#b9b3bc;line-height:1.55}a,button{color:#f0b9bd}ul{padding-left:18px;line-height:1.9}button{margin:6px 8px 0 0;padding:10px 16px;border:0;border-radius:10px;background:#b4505a;color:#fff;font:600 14px 'Segoe UI',system-ui,sans-serif;cursor:pointer}
 .alt{background:#2f2c33;color:#ecebee}</style></head><body><div class="box"><h1>${title}</h1><p>${text}</p>

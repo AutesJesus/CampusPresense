@@ -20,9 +20,9 @@ $avatar = static function (array $person) use ($base, $canEditPhotos, $returnTo,
 };
 ?>
 <p class="legal-updated">Capstone project · Pilot testing</p>
-<h2 class="legal-title">About Campus Presense</h2>
+<h2 class="legal-title">About Campus Presence</h2>
 <?php if ($notice): ?><p class="about-notice is-<?php echo $notice[0] === 'ok' ? 'ok' : 'error'; ?>" role="status"><?php echo e($notice[1]); ?></p><?php endif; ?>
-<p class="legal-lead">Campus Presense is an RFID campus attendance and safety system. Tap your campus ID at the gate to record your entry and exit, check your attendance, find the safest route on the campus map, reach emergency hotlines, and get campus alerts when it matters.</p>
+<p class="legal-lead">Campus Presence is an RFID campus attendance and safety system. Tap your campus ID at the gate to record your entry and exit, check your attendance, find the safest route on the campus map, reach emergency hotlines, and get campus alerts when it matters.</p>
 <p class="legal-pilot"><strong>For capstone pilot testing.</strong> This system was built as a capstone project and is currently being pilot tested. It is not yet an official school system, so features may change. Thank you for helping us test it!</p>
 
 <section class="about-people about-crew">
@@ -68,7 +68,7 @@ $pilotTesters = $creditsConn ? credits_list($creditsConn, 'tester') : [];
         <?php foreach ($pilotTesters as $credit): ?><li><?php echo e($credit['display_name']); ?></li><?php endforeach; ?>
     </ul>
     <?php endif; ?>
-    <p class="about-testers-lead">To our pilot testers: thank you for trying Campus Presense first, for your time, and for every scan, report and bit of feedback that helped us make it better.</p>
+    <p class="about-testers-lead">To our pilot testers: thank you for trying Campus Presence first, for your time, and for every scan, report and bit of feedback that helped us make it better.</p>
     <p class="about-thanks-you">And <b>you</b>, for visiting our site.</p>
 </section>
 

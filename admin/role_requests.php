@@ -50,7 +50,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 $requests = $conn->query("SELECT id, username, first_name, last_name, email, department_course, requested_role, created_at FROM users WHERE deleted_at IS NULL AND role_request_status = 'pending' ORDER BY created_at ASC, id ASC");
 $activeNav = 'role-requests';
-$pageTitle = 'Role Requests | Campus Presense';
+$pageTitle = 'Role Requests | Campus Presence';
 $pageHeading = 'Role Requests';
 require __DIR__ . '/../includes/admin_layout_start.php';
 $error = flash('error');

@@ -123,7 +123,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 <label class="auth-remember" for="remember_me"><input id="remember_me" name="remember_me" type="checkbox" value="1"<?php echo is_user_app() ? ' checked' : ''; ?>><span>Remember me on this device <small>Stay signed in for <?php echo REMEMBER_DAYS; ?> days. Don't use on shared computers.</small></span></label>
 <button type="submit" class="auth-submit">Sign in <?php echo auth_icon('arrow'); ?></button>
 </form>
-<div class="auth-divider"><span>New to Campus Presense?</span></div>
+<div class="auth-divider"><span>New to Campus Presence?</span></div>
 <a class="btn btn-outline auth-secondary" href="register.php">Create an account</a>
 <?php if (!is_user_app()): ?><p class="auth-switch">Administrator? <a href="admin/login.php">Sign in to the admin console</a></p><?php endif; ?>
 <?php echo app_download_buttons(); ?>

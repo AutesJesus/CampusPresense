@@ -1,6 +1,6 @@
 <?php
 $activeNav = $activeNav ?? 'home';
-$pageTitle = $pageTitle ?? 'Admin | Campus Presense';
+$pageTitle = $pageTitle ?? 'Admin | Campus Presence';
 $pageHeading = $pageHeading ?? 'Admin';
 // Repair any staff photo whose file went missing before showing one (see staff_photos_heal()).
 staff_photos_heal($conn);
@@ -49,7 +49,7 @@ $layoutPrint = in_array($activeNav, ['map-manager', 'occupancy', 'analytics', 's
         <a class="brand sidebar-brand" href="<?php echo $layoutScannerOnly ? 'scanner.php' : 'dashboard.php'; ?>">
             <div class="brand-mark"><?php echo brand_logo(); ?></div>
             <div>
-                <strong>Campus Presense</strong>
+                <strong>Campus Presence</strong>
                 <span>Admin portal</span>
             </div>
         </a>
@@ -73,7 +73,7 @@ $layoutPrint = in_array($activeNav, ['map-manager', 'occupancy', 'analytics', 's
             <?php if (admin_can('users.manage')): ?><a class="side-link <?php echo $activeNav === 'role-requests' ? 'is-active' : ''; ?>" href="role_requests.php"><svg class="nav-icon" aria-hidden="true"><use href="#icon-user-check"/></svg><span>Role Requests</span><?php if ($pendingRoleCount > 0): ?><span class="nav-count"><?php echo $pendingRoleCount > 99 ? '99+' : $pendingRoleCount; ?></span><?php endif; ?></a><?php endif; ?>
             <div class="side-nav-group-label">System</div>
             <a class="side-link <?php echo $activeNav === 'settings' ? 'is-active' : ''; ?>" href="settings.php"><svg class="nav-icon" aria-hidden="true"><use href="#icon-user"/></svg><span>Profile</span></a>
-            <?php if (!$layoutScannerOnly): ?><a class="side-link <?php echo $activeNav === 'feedback' ? 'is-active' : ''; ?>" href="feedback.php"><svg class="nav-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1 6.2-5.5-2.9-5.5 2.9 1-6.2L3 9.6l6.2-.9Z"/></svg><span>Rate Campus Presense</span></a><?php endif; ?>
+            <?php if (!$layoutScannerOnly): ?><a class="side-link <?php echo $activeNav === 'feedback' ? 'is-active' : ''; ?>" href="feedback.php"><svg class="nav-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1 6.2-5.5-2.9-5.5 2.9 1-6.2L3 9.6l6.2-.9Z"/></svg><span>Rate Campus Presence</span></a><?php endif; ?>
             <?php if (admin_can('backup.manage')): ?><a class="side-link <?php echo $activeNav === 'backup' ? 'is-active' : ''; ?>" href="backup.php"><svg class="nav-icon" aria-hidden="true"><use href="#icon-settings"/></svg><span>Advanced settings</span></a><?php endif; ?>
             <?php if (admin_can('rbac.manage')): ?><a class="side-link <?php echo $activeNav === 'rbac' ? 'is-active' : ''; ?>" href="rbac.php"><svg class="nav-icon" aria-hidden="true"><use href="#icon-key"/></svg><span>Roles &amp; access</span></a><?php endif; ?>
         </nav>
@@ -86,7 +86,7 @@ $layoutPrint = in_array($activeNav, ['map-manager', 'occupancy', 'analytics', 's
                 </a>
                 <form method="post" action="/CampusPresense_2.0/logout.php"><button class="btn-logout sidebar-logout" type="submit" aria-label="Log out" title="Log out"><svg class="nav-icon" aria-hidden="true"><use href="#icon-logout"/></svg></button></form>
             </div>
-            <p class="sidebar-credits"><?php echo legal_links('../', true); ?><br>© <?php echo date('Y'); ?> Campus Presense</p>
+            <p class="sidebar-credits"><?php echo legal_links('../', true); ?><br>© <?php echo date('Y'); ?> Campus Presence</p>
         </div>
 <svg class="icon-defs" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><symbol id="icon-chart" viewBox="0 0 24 24"><path d="M4 20V10m6 10V4m6 16v-7m4 7H2"/></symbol><symbol id="icon-home" viewBox="0 0 24 24"><path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-6v-7h-4v7H4a1 1 0 0 1-1-1z"/></symbol><symbol id="icon-megaphone" viewBox="0 0 24 24"><path d="M3 11v2a1 1 0 0 0 1 1h2l5 4V6L6 10H4a1 1 0 0 0-1 1Zm12-3a5 5 0 0 1 0 8m3-11a9 9 0 0 1 0 14"/></symbol><symbol id="icon-user-check" viewBox="0 0 24 24"><path d="M15 21v-2a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm7 0 2 2 4-4"/></symbol><symbol id="icon-map" viewBox="0 0 24 24"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2Zm0 0v14m6-12v14"/></symbol><symbol id="icon-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></symbol><symbol id="icon-ticket" viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M8 9h8M8 13h5"/></symbol><symbol id="icon-settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="m19 15 2 1-2 3-2-1-2 1v2h-4v-2l-2-1-2 1-2-3 2-1v-2l-2-1 2-3 2 1 2-1V7h4v2l2 1 2-1 2 3-2 1z" transform="translate(-1 -1)"/></symbol><symbol id="icon-history" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 2.6-6.4L3 8"/><path d="M3 3v5h5m4-1v5l3 2"/></symbol><symbol id="icon-scan" viewBox="0 0 24 24"><path d="M4 7V4h3M17 4h3v3M20 17v3h-3M7 20H4v-3M7 12h10M9 9v6m6-6v6"/></symbol><symbol id="icon-shield" viewBox="0 0 24 24"><path d="M12 22s8-4 8-11V5l-8-3-8 3v6c0 7 8 11 8 11Z"/><path d="m9 12 2 2 4-4"/></symbol><symbol id="icon-users" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2m6-10a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm12 10v-2a4 4 0 0 0-3-3.9m-1-12a4 4 0 0 1 0 7.8"/></symbol><symbol id="icon-clipboard" viewBox="0 0 24 24"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4.5V3h6v1.5M9 10h6m-6 4h6m-6 4h3"/></symbol><symbol id="icon-database" viewBox="0 0 24 24"><ellipse cx="12" cy="5.5" rx="8" ry="2.5"/><path d="M4 5.5v13c0 1.4 3.6 2.5 8 2.5s8-1.1 8-2.5v-13M4 12c0 1.4 3.6 2.5 8 2.5s8-1.1 8-2.5"/></symbol><symbol id="icon-phone" viewBox="0 0 24 24"><path d="M5 4h3.5l1.7 4.3-2.2 1.4a11 11 0 0 0 6.3 6.3l1.4-2.2L20 15.5V19a1.5 1.5 0 0 1-1.6 1.5A16.5 16.5 0 0 1 3.5 5.6 1.5 1.5 0 0 1 5 4Z"/></symbol><symbol id="icon-key" viewBox="0 0 24 24"><circle cx="8" cy="15" r="4"/><path d="m10.8 12.2 8.7-8.7M16 7l2.5 2.5M14 9l2 2"/></symbol><symbol id="icon-building" viewBox="0 0 24 24"><path d="M4 21V5a1 1 0 0 1 1-1h9a1 1 0 0 1 1 1v16M15 10h4a1 1 0 0 1 1 1v10M2.5 21h19M8 8h3M8 12h3M8 16h3"/></symbol><symbol id="icon-logout" viewBox="0 0 24 24"><path d="M10 17l5-5-5-5m5 5H3m9-9h6a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-6"/></symbol></svg>
     </aside>
@@ -104,7 +104,7 @@ $layoutPrint = in_array($activeNav, ['map-manager', 'occupancy', 'analytics', 's
             <!-- Only on paper (assets/js/print.js): who we are, what this is, and when and by whom it was printed. -->
             <div class="print-brand" aria-hidden="true">
                 <span class="print-brand-mark"><?php echo brand_logo(); ?></span>
-                <span class="print-brand-name"><strong>Campus Presense</strong><small>EVSU – Ormoc City Campus · Staff portal</small></span>
+                <span class="print-brand-name"><strong>Campus Presence</strong><small>EVSU – Ormoc City Campus · Staff portal</small></span>
                 <span class="print-brand-meta"><strong><?php echo e($pageHeading); ?></strong><small>Printed <time data-print-time><?php echo e(date('M j, Y, g:i A')); ?></time> by <?php echo e($layoutAdminName ?? (current_admin()['username'] ?? 'staff')); ?></small></span>
             </div>
 <?php if (!in_array($activeNav, ['map-manager', 'occupancy'], true) && windows_app_banner_due()): // console in a Windows browser (not over the full-screen maps); "Not now" hides it for 30 days on this browser ?>

@@ -2,7 +2,7 @@
 <dialog class="info-dialog" id="info-dialog" aria-labelledby="info-dialog-title"<?php echo $notice ? ' data-open-tab="about"' : ''; ?>>
     <div class="info-dialog-inner">
         <header class="info-dialog-head">
-            <div class="info-dialog-brand"><span class="brand-mark"><?php echo brand_logo(); ?></span><span><strong id="info-dialog-title">Campus Presense</strong><small>Capstone project · Pilot testing</small></span></div>
+            <div class="info-dialog-brand"><span class="brand-mark"><?php echo brand_logo(); ?></span><span><strong id="info-dialog-title">Campus Presence</strong><small>Capstone project · Pilot testing</small></span></div>
             <button type="button" class="info-dialog-close" data-info-close aria-label="Close">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
             </button>

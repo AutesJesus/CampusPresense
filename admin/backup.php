@@ -251,7 +251,7 @@ $tableLabels = [
 ];
 
 $activeNav = 'backup';
-$pageTitle = 'Advanced Settings | Campus Presense';
+$pageTitle = 'Advanced Settings | Campus Presence';
 $pageHeading = 'Advanced settings';
 require __DIR__ . '/../includes/admin_layout_start.php';
 $svg = static fn(string $path): string => '<svg viewBox="0 0 24 24" aria-hidden="true">' . $path . '</svg>';
@@ -301,7 +301,7 @@ $appCards = [
         'intro' => 'Upload the signed APK to offer it on the public %s and the sign-in pages. Web users also see a "Get the app" bar; iPhone users are not offered it.',
         'hint' => 'Use a release build signed with the same key every time (Android refuses updates signed differently).', 'notes' => 'e.g. Faster start-up and a clearer campus map.'],
     'windows' => ['id' => 'windows-app', 'title' => 'Windows staff app', 'icon' => '<rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4"/>', 'page' => '../download_windows.php', 'file' => '.exe file', 'accept' => '.exe',
-        'intro' => 'Upload "Campus Presense Staff Setup.exe" or "...Portable.exe" (the same program) to offer both on the %s and the sign-in pages. Staff using the console in a Windows browser see a "Get the Windows app" bar.',
+        'intro' => 'Upload "Campus Presence Staff Setup.exe" or "...Portable.exe" (the same program) to offer both on the %s and the sign-in pages. Staff using the console in a Windows browser see a "Get the Windows app" bar.',
         'hint' => 'One upload serves both downloads: the installer and the portable copy are the same file under different names.', 'notes' => 'e.g. Opens the offline scanner faster.'],
 ];
 foreach ($appCards as $kind => $card): $appRelease = mobile_app_release($kind); ?>

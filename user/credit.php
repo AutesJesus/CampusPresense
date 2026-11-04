@@ -11,7 +11,7 @@ $action = (string) ($_POST['action'] ?? '');
 
 if ($action === 'skip') {
     credits_mark_prompted($conn, $userId);
-    flash('ok', 'Thank you for testing Campus Presense! You can add your name to the credits any time in Profile.');
+    flash('ok', 'Thank you for testing Campus Presence! You can add your name to the credits any time in Profile.');
     redirect($back);
 }
 if ($action === 'remove') {

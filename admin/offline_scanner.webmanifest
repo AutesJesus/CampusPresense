@@ -1,5 +1,5 @@
 {
-    "name": "Campus Presense Offline Scanner",
+    "name": "Campus Presence Offline Scanner",
     "short_name": "CP Scanner",
     "description": "Gate scanner that keeps recording RFID taps without internet and syncs them later.",
     "start_url": "offline_scanner.php",

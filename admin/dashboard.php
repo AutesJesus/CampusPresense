@@ -125,7 +125,7 @@ $maxGate = $gates ? max(array_column($gates, 'total')) : 1;
 $newUsers = $conn->query('SELECT id, username, first_name, last_name, department_course, account_role, profile_picture, created_at FROM users WHERE deleted_at IS NULL ORDER BY created_at DESC LIMIT 5')->fetch_all(MYSQLI_ASSOC);
 
 $activeNav = 'home';
-$pageTitle = 'Admin Dashboard | Campus Presense';
+$pageTitle = 'Admin Dashboard | Campus Presence';
 $pageHeading = 'Dashboard';
 require __DIR__ . '/../includes/admin_layout_start.php';
 $hourNow = (int) date('G');

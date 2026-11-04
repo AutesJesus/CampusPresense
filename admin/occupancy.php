@@ -129,7 +129,7 @@ $emergency = safety_emergency($conn);
 $jsonFlags = JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
 
 $activeNav = 'occupancy';
-$pageTitle = 'Occupancy | Campus Presense';
+$pageTitle = 'Occupancy | Campus Presence';
 $pageHeading = 'Occupancy';
 // The map library's stylesheet goes in <head>, so the map never shows unstyled while loading.
 $layoutHead = page_head_leaflet('../', false);

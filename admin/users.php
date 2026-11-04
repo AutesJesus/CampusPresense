@@ -447,7 +447,7 @@ if ($selectedId) {
 $error = flash('error');
 $ok = flash('ok');
 $activeNav = 'users';
-$pageTitle = 'User Management | Campus Presense';
+$pageTitle = 'User Management | Campus Presence';
 $pageHeading = 'User Management';
 require __DIR__ . '/../includes/admin_layout_start.php';
 $statusChips = [

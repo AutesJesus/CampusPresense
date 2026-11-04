@@ -40,14 +40,14 @@ function page_head_share(): string
     // A page can set its own text first ($GLOBALS['pageDescription']), e.g. the download pages.
     $text = (string) ($GLOBALS['pageDescription'] ?? 'RFID campus attendance and safety for EVSU - Ormoc City Campus: your attendance, campus ID, safety map and alerts.');
     return '<meta name="description" content="' . e($text) . '">'
-        . '<meta property="og:type" content="website"><meta property="og:site_name" content="Campus Presense"><meta property="og:title" content="Campus Presense">'
+        . '<meta property="og:type" content="website"><meta property="og:site_name" content="Campus Presence"><meta property="og:title" content="Campus Presence">'
         . '<meta property="og:description" content="' . e($text) . '">'
-        . '<meta property="og:image" content="' . e($image) . '"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="Campus Presense logo">'
+        . '<meta property="og:image" content="' . e($image) . '"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="Campus Presence logo">'
         . '<meta name="twitter:card" content="summary_large_image"><meta name="twitter:image" content="' . e($image) . '">';
 }
 
 /**
- * The Campus Presense mark (a campus building in a location pin), drawn inline so it appears instantly.
+ * The Campus Presence mark (a campus building in a location pin), drawn inline so it appears instantly.
  * Used inside .brand-mark tiles; the full logo with the wordmark is assets/img/logo.svg.
  */
 function brand_logo(): string
@@ -80,14 +80,14 @@ function brand_logo_animated(string $class = 'is-intro'): string
         . '</g></svg>';
 }
 
-/** True inside the Campus Presense Staff Windows app (it adds "CampusPresenseStaff" to its browser name). */
+/** True inside the Campus Presence Staff Windows app (it adds "CampusPresenseStaff" to its browser name). */
 function is_staff_app(): bool
 {
     return str_contains((string) ($_SERVER['HTTP_USER_AGENT'] ?? ''), 'CampusPresenseStaff/');
 }
 
 /**
- * True inside the Campus Presense Android app for students and employees: "CampusPresenseUser" in its browser
+ * True inside the Campus Presence Android app for students and employees: "CampusPresenseUser" in its browser
  * name, or its campus_app cookie (pages the app saves for offline use are fetched without the browser name).
  */
 function is_user_app(): bool

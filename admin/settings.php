@@ -32,7 +32,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if (!campus_mail_ready()) { flash('error', 'Email is not set up on this server yet, so codes can\'t be sent.'); redirect('settings.php#security'); }
             if ($problem = $passwordOk()) { flash('error', $problem); redirect('settings.php#security'); }
             // Prove the address works before switching it on, so nobody locks themselves out with a mistyped email.
-            $challengeId = campus_admin_email_code($conn, $adminId, $email, 'enable', 'Confirm two-step sign-in', 'You are turning on two-step sign-in for your Campus Presense staff account.');
+            $challengeId = campus_admin_email_code($conn, $adminId, $email, 'enable', 'Confirm two-step sign-in', 'You are turning on two-step sign-in for your Campus Presence staff account.');
             if (!$challengeId) { flash('error', 'We could not send the code. Wait a minute and try again.'); redirect('settings.php#security'); }
             $_SESSION['admin_2fa_challenge'] = $challengeId;
             flash('ok', 'We emailed a 6-digit code to ' . campus_mask_email($email) . '. Enter it below to finish.');
@@ -181,7 +181,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 
 $activeNav = 'settings';
-$pageTitle = 'Profile | Campus Presense';
+$pageTitle = 'Profile | Campus Presence';
 $pageHeading = 'Profile';
 require __DIR__ . '/../includes/admin_layout_start.php';
 $mustChange = !empty(current_admin()['must_change_password']);

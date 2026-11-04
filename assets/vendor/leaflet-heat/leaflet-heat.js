@@ -1,7 +1,7 @@
 /*
  (c) 2014, Vladimir Agafonkin
  simpleheat, a tiny JavaScript library for drawing heatmaps with Canvas
- Campus Presense change: radius() draws its soft dot with a radial gradient instead of a canvas shadow
+ Campus Presence change: radius() draws its soft dot with a radial gradient instead of a canvas shadow
  offset by a fixed 200px, which showed hard quarter-circles once a glow grew past ~100px (zoomed in).
  https://github.com/mourner/simpleheat
 */

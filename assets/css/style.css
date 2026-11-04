@@ -6277,7 +6277,7 @@ body.settings-tabbed .settings-sections > section.is-shown { animation: settings
     body.settings-tabbed .settings-sections > section.is-shown { animation: none; }
 }
 
-/* Log-out popup: the Campus Presense mark on a white tile, drawing itself (quickly) each time the popup opens */
+/* Log-out popup: the Campus Presence mark on a white tile, drawing itself (quickly) each time the popup opens */
 .logout-dialog-brand { display: grid; width: 68px; height: 68px; margin-bottom: 8px; place-items: center; border-radius: 20px; background: #fff; box-shadow: 0 10px 26px rgba(20, 18, 24, .16), inset 0 0 0 1px rgba(0, 0, 0, .05); animation: logout-brand-in .4s cubic-bezier(.2, .9, .3, 1.2) both; }
 .logout-dialog-brand .brand-logo { width: 46px; height: 46px; }
 .logout-dialog .brand-logo-animated.is-intro .bl-pin { animation-duration: .5s; animation-delay: .1s; }
@@ -8667,7 +8667,7 @@ body[data-theme="dark"] .an-section .an-card { --s1: #3987e5; --s2: #d95926; --s
 input::-ms-reveal, input::-ms-clear { display: none; }
 
 /* Already running as an installed app window (the console or portal installed from Edge or Chrome): no "Get the app"
-   prompts. The Campus Presense apps themselves are recognised on the server (is_user_app(), is_staff_app()). */
+   prompts. The Campus Presence apps themselves are recognised on the server (is_user_app(), is_staff_app()). */
 @media (display-mode: standalone), (display-mode: minimal-ui), (display-mode: window-controls-overlay), (display-mode: fullscreen) {
     .app-banner, .auth-apps, .landing-choices .auth-apps { display: none !important; }
 }
@@ -9186,7 +9186,7 @@ button.topbar-tutorial svg { width: 18px; height: 18px; fill: none; stroke: curr
 button.topbar-tutorial.is-round { display: grid; width: 38px; min-width: 38px; height: 38px; min-height: 38px; margin-left: auto; padding: 0; place-items: center; border: 1px solid color-mix(in srgb, var(--accent) 35%, var(--line)); border-radius: 50%; background: var(--accent-soft); color: var(--accent); }
 button.topbar-tutorial.is-round span { display: none; }
 button.topbar-tutorial.is-round + .bell, button.topbar-tutorial.is-round ~ .bell { margin-left: 8px; }
-@media (max-width: 600px) { .tutorial-dialog { width: calc(100vw - 16px); border-radius: 14px; } .tutorial-dialog p { font-size: 12px; } }
+@media (max-width: 600px) { .tutorial-dialog { width: calc(100vw - 16px); border-radius: 14px; } }
 .osc-tutorial { display: inline-flex; align-items: center; gap: 6px; }
 .osc-tutorial svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .tutorial-dialog { width: min(1100px, calc(100vw - 32px)); padding: 0; overflow: hidden; border: 0; border-radius: 18px; background: #141317; color: #fff; box-shadow: 0 30px 80px rgba(0, 0, 0, .5); }
@@ -9198,7 +9198,6 @@ button.tutorial-close { display: grid; width: 34px; min-height: 34px; height: 34
 button.tutorial-close:hover { background: rgba(255, 255, 255, .2); color: #fff; }
 button.tutorial-close svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
 .tutorial-dialog video { display: block; width: 100%; aspect-ratio: 16 / 9; background: #000; }
-.tutorial-dialog p { margin: 0; padding: 10px 18px 14px; color: rgba(255, 255, 255, .6); font-size: 12.5px; }
 /* App tutorials are portrait (phone-shaped): the popup fits the whole video on the screen. */
 .tutorial-dialog.is-portrait { width: min(430px, calc(100vw - 16px), calc((100dvh - 150px) * 9 / 16)); }
 .tutorial-dialog.is-portrait video { aspect-ratio: 9 / 16; }
@@ -9263,13 +9262,13 @@ button.assign-person:hover { background: var(--surface-soft); color: var(--text)
 .credits-sheet .credit-list { margin-top: 10px; }
 .credits-sheet .credit-add { margin-top: 10px; }
 
-/* ---------- Printing (assets/js/print.js): clean pages with the Campus Presense header and footer ---------- */
+/* ---------- Printing (assets/js/print.js): clean pages with the Campus Presence header and footer ---------- */
 .print-brand, .print-only { display: none; }
 @page { size: A4 portrait; margin: 13mm 12mm 15mm;
-    @bottom-left { content: "Campus Presense · campus-presence.site · For campus use only"; color: #77727a; font: 8pt "Plus Jakarta Sans", Arial, sans-serif; }
+    @bottom-left { content: "Campus Presence · campus-presence.site · For campus use only"; color: #77727a; font: 8pt "Plus Jakarta Sans", Arial, sans-serif; }
     @bottom-right { content: "Page " counter(page) " of " counter(pages); color: #77727a; font: 8pt "Plus Jakarta Sans", Arial, sans-serif; } }
 @page wide { size: A4 landscape; margin: 10mm 11mm 13mm;
-    @bottom-left { content: "Campus Presense · campus-presence.site · For campus use only"; color: #77727a; font: 8pt "Plus Jakarta Sans", Arial, sans-serif; }
+    @bottom-left { content: "Campus Presence · campus-presence.site · For campus use only"; color: #77727a; font: 8pt "Plus Jakarta Sans", Arial, sans-serif; }
     @bottom-right { content: "Page " counter(page) " of " counter(pages); color: #77727a; font: 8pt "Plus Jakarta Sans", Arial, sans-serif; } }
 @media print {
     body[data-print="landscape"] .app-shell { page: wide; }

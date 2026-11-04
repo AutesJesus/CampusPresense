@@ -97,7 +97,7 @@ $visibleCount = count(array_filter($hotlines, static fn($h) => $h['is_visible'])
 $pinnedCount = count(array_filter($hotlines, static fn($h) => $h['is_pinned'] && $h['is_visible']));
 
 $activeNav = 'hotlines';
-$pageTitle = 'Emergency Hotlines | Campus Presense';
+$pageTitle = 'Emergency Hotlines | Campus Presence';
 $pageHeading = 'Emergency Hotlines';
 require __DIR__ . '/../includes/admin_layout_start.php';
 $ui = [

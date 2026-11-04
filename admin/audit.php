@@ -196,7 +196,7 @@ $describeValue = static function ($value): string {
 $isFiltering = $search !== '' || $category !== '' || $adminFilter || $sensitiveOnly;
 
 $activeNav = 'audit';
-$pageTitle = 'Admin Audit | Campus Presense';
+$pageTitle = 'Admin Audit | Campus Presence';
 $pageHeading = 'Admin Audit';
 require __DIR__ . '/../includes/admin_layout_start.php';
 $svg = static fn(string $path): string => '<svg viewBox="0 0 24 24" aria-hidden="true">' . $path . '</svg>';

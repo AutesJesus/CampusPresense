@@ -193,7 +193,7 @@ $staffPermissionCount = count(rbac_permission_list('staff'));
 $userPermissionCount = count(rbac_permission_list('user'));
 
 $activeNav = 'rbac';
-$pageTitle = 'Roles & Access | Campus Presense';
+$pageTitle = 'Roles & Access | Campus Presence';
 $pageHeading = 'Roles & Access';
 require __DIR__ . '/../includes/admin_layout_start.php';
 $csrf = '<input type="hidden" name="_csrf" value="' . e(csrf_token()) . '">';

@@ -97,7 +97,7 @@ function credits_prompt_dialog(mysqli $conn, array $profile): string
     return '<dialog class="dl-thanks credit-ask" id="credit-ask" aria-labelledby="credit-ask-title">'
         . '<span class="dl-thanks-mark" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 20.5s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.4a4.3 4.3 0 0 1 7.5 2.9c0 5.6-7.5 10.2-7.5 10.2Z"/></svg></span>'
         . '<h2 id="credit-ask-title" tabindex="-1">Thank you for joining the pilot test!</h2>'
-        . '<p class="dl-thanks-lead">You\'re one of the first people using Campus Presense, our capstone project at EVSU – Ormoc City Campus. '
+        . '<p class="dl-thanks-lead">You\'re one of the first people using Campus Presence, our capstone project at EVSU – Ormoc City Campus. '
         . 'Every scan, report and bit of feedback helps us make it better. We truly appreciate your time.</p>'
         . '<form method="post" action="credit.php" class="credit-ask-form" data-native>'
         . '<input type="hidden" name="_csrf" value="' . e(csrf_token()) . '">'

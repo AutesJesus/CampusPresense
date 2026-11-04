@@ -265,7 +265,7 @@ function alert_push_tokens(mysqli $conn, string $role, string $location, bool $e
 function alert_sms_text(string $type, string $title, string $message): string
 {
     $text = trim(preg_replace('/\s+/u', ' ', (ALERT_TYPES[$type]['prefix'] ?? '') . $title . ': ' . $message));
-    $suffix = ' - Campus Presense';
+    $suffix = ' - Campus Presence';
     $limit = 306 - mb_strlen($suffix);
     if (mb_strlen($text) > $limit) $text = rtrim(mb_substr($text, 0, $limit - 22)) . '... (see the portal)';
     return $text . $suffix;

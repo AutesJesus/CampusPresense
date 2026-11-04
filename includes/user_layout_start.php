@@ -1,6 +1,6 @@
 <?php
 $activeNav = $activeNav ?? 'home';
-$pageTitle = $pageTitle ?? 'User | Campus Presense';
+$pageTitle = $pageTitle ?? 'User | Campus Presence';
 $profile = $profile ?? user_profile($conn);
 $displayName = trim(($profile['first_name'] ?? '') . ' ' . ($profile['last_name'] ?? ''));
 $themeQuery = $conn->prepare('SELECT ui_theme FROM users WHERE id = ? LIMIT 1');
@@ -46,7 +46,7 @@ $layoutWebApp = !is_user_app(); ?>
         <a class="brand sidebar-brand" href="dashboard.php">
             <div class="brand-mark"><?php echo brand_logo(); ?></div>
             <div>
-                <strong>Campus Presense</strong>
+                <strong>Campus Presence</strong>
                 <span>User portal</span>
             </div>
         </a>
@@ -59,7 +59,7 @@ $layoutWebApp = !is_user_app(); ?>
             <?php if (user_can('user.campus_map')): ?><a class="side-link <?php echo $activeNav === 'campus-map' ? 'is-active' : ''; ?>" href="campus_map.php"><svg class="nav-icon" aria-hidden="true"><use href="#icon-map"/></svg><span>Campus Map</span><span class="beta-badge">Beta</span></a><?php endif; ?>
             <?php if (user_can('user.hotlines')): ?><a class="side-link <?php echo $activeNav === 'hotlines' ? 'is-active' : ''; ?>" href="hotlines.php"><svg class="nav-icon" aria-hidden="true"><use href="#icon-phone"/></svg><span>Emergency Hotlines</span></a><?php endif; ?>
             <div class="side-nav-group-label">Account</div>
-            <a class="side-link <?php echo $activeNav === 'feedback' ? 'is-active' : ''; ?>" href="feedback.php"><svg class="nav-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1 6.2-5.5-2.9-5.5 2.9 1-6.2L3 9.6l6.2-.9Z"/></svg><span>Rate Campus Presense</span></a>
+            <a class="side-link <?php echo $activeNav === 'feedback' ? 'is-active' : ''; ?>" href="feedback.php"><svg class="nav-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1 6.2-5.5-2.9-5.5 2.9 1-6.2L3 9.6l6.2-.9Z"/></svg><span>Rate Campus Presence</span></a>
             <a class="side-link <?php echo $activeNav === 'profile' ? 'is-active' : ''; ?>" href="settings.php"><svg class="nav-icon" aria-hidden="true"><use href="#icon-users"/></svg><span>Profile</span></a>
         </nav>
         <div class="sidebar-footer">
@@ -71,7 +71,7 @@ $layoutWebApp = !is_user_app(); ?>
                 </a>
                 <form method="post" action="/CampusPresense_2.0/logout.php"><button class="btn-logout sidebar-logout" type="submit" aria-label="Log out" title="Log out"><svg class="nav-icon" aria-hidden="true"><use href="#icon-logout"/></svg></button></form>
             </div>
-            <p class="sidebar-credits"><?php echo legal_links('../', true); ?><br>© <?php echo date('Y'); ?> Campus Presense</p>
+            <p class="sidebar-credits"><?php echo legal_links('../', true); ?><br>© <?php echo date('Y'); ?> Campus Presence</p>
         </div>
 <svg class="icon-defs" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><symbol id="icon-home" viewBox="0 0 24 24"><path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-6v-7h-4v7H4a1 1 0 0 1-1-1z"/></symbol><symbol id="icon-map" viewBox="0 0 24 24"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2Zm0 0v14m6-12v14"/></symbol><symbol id="icon-bell" viewBox="0 0 24 24"><path d="M18 9a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></symbol><symbol id="icon-settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="m19.4 15 .1.1 1.4 1.1-1.5 2.6-1.7-.6a8 8 0 0 1-1.5.9l-.3 1.8h-3l-.3-1.8a8 8 0 0 1-1.5-.9l-1.7.6-1.5-2.6 1.4-1.1a7 7 0 0 1 0-1.8l-1.4-1.1 1.5-2.6 1.7.6a8 8 0 0 1 1.5-.9l.3-1.8h3l.3 1.8a8 8 0 0 1 1.5.9l1.7-.6 1.5 2.6-1.4 1.1a7 7 0 0 1-.1 1.7Z" transform="translate(-1 -1)"/></symbol><symbol id="icon-history" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 2.6-6.4L3 8"/><path d="M3 3v5h5m4-1v5l3 2"/></symbol><symbol id="icon-scan" viewBox="0 0 24 24"><path d="M4 7V4h3M17 4h3v3M20 17v3h-3M7 20H4v-3M7 12h10M9 9v6m6-6v6"/></symbol><symbol id="icon-shield" viewBox="0 0 24 24"><path d="M12 22s8-4 8-11V5l-8-3-8 3v6c0 7 8 11 8 11Z"/><path d="m9 12 2 2 4-4"/></symbol><symbol id="icon-users" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2m6-10a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm12 10v-2a4 4 0 0 0-3-3.9m-1-12a4 4 0 0 1 0 7.8"/></symbol><symbol id="icon-clipboard" viewBox="0 0 24 24"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4.5V3h6v1.5M9 10h6m-6 4h6m-6 4h3"/></symbol><symbol id="icon-phone" viewBox="0 0 24 24"><path d="M5 4h3.5l1.7 4.3-2.2 1.4a11 11 0 0 0 6.3 6.3l1.4-2.2L20 15.5V19a1.5 1.5 0 0 1-1.6 1.5A16.5 16.5 0 0 1 3.5 5.6 1.5 1.5 0 0 1 5 4Z"/></symbol><symbol id="icon-logout" viewBox="0 0 24 24"><path d="M10 17l5-5-5-5m5 5H3m9-9h6a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-6"/></symbol></svg>
     </aside>
@@ -89,7 +89,7 @@ $layoutWebApp = !is_user_app(); ?>
 <?php if (($activeNav ?? '') !== 'campus-map') echo credits_prompt_dialog($conn, user_profile($conn) ?? []); // the app: thank-you and "name in the credits?", once ?> 
 <?php echo location_guide_dialog(); // the app: please allow location "all the time", once per phone (and from Profile) ?>
 <?php if ($layoutAppChoice === '' && ($activeNav ?? '') !== 'campus-map' && mobile_app_banner_due()): // web portal only; "Not now" hides it for 30 days on this browser ?>
-            <?php echo app_banner('cp_app_banner_off', '../download.php', 'Get the Campus Presense app', 'For the full experience: alerts as phone notifications, and your ID and the campus map one tap away.', '<rect x="6" y="2.5" width="12" height="19" rx="2.5"/><path d="M10.5 18.5h3"/>'); ?>
+            <?php echo app_banner('cp_app_banner_off', '../download.php', 'Get the Campus Presence app', 'For the full experience: alerts as phone notifications, and your ID and the campus map one tap away.', '<rect x="6" y="2.5" width="12" height="19" rx="2.5"/><path d="M10.5 18.5h3"/>'); ?>
 <?php endif; ?>
 <?php $layoutVerified = array_key_exists('email_verified_at', $profile ?? []) ? $profile['email_verified_at'] : (user_profile($conn)['email_verified_at'] ?? null);
 if (empty($layoutVerified) && ($activeNav ?? '') !== 'campus-map'): // not on the map: it needs the whole screen ?>
