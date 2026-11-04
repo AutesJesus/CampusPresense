@@ -549,7 +549,7 @@ $icon = static fn(string $name): string => '<svg viewBox="0 0 24 24" aria-hidden
                     <input id="receive_push_notifications" name="receive_push_notifications" type="checkbox" role="switch" value="1" <?php echo !isset($profile['receive_push_notifications']) || !empty($profile['receive_push_notifications']) ? 'checked' : ''; ?>>
                 </label>
                 <label class="settings-switch" for="map-buffer">
-                    <span><strong>Show the buffer zone on the campus map</strong><small>A shaded band <?php echo PRESENCE_FENCE_BUFFER_METRES; ?> m outside the campus fence. While you're in it, you keep your last status (on or off campus), so your phone's GPS drifting near the fence doesn't switch you by mistake. Saved on this device.</small></span>
+                    <span><strong>Show the buffer zone on the campus map</strong><small>See the small area just outside the campus fence where your status stays the same, so you're never switched on or off campus by mistake.</small></span>
                     <input id="map-buffer" type="checkbox" role="switch" data-no-dirty>
                 </label>
                 <script>
@@ -574,7 +574,7 @@ $icon = static fn(string $name): string => '<svg viewBox="0 0 24 24" aria-hidden
                     })();
                 </script>
                 <label class="settings-switch" for="campus-presence" data-presence-row>
-                    <span><strong>Count me on campus</strong><small>On by default in the app. This phone tells Campus Presence whether you're inside or outside the campus fence, and since when, so you're counted right even if you forget to scan in or out. It counts like a gate scan on your account. Your location is checked only on this phone and is never sent: only "inside" or "outside" and the time, kept for two days. Turning this off deletes them. Android keeps a small, silent note in the notification list while it's on (on Android 13 and newer you can swipe it away). <a href="#location-guide" data-location-guide>How to allow location</a></small></span>
+                    <span><strong>Count me on campus</strong><small>Your attendance stays right, even if you forget to tap your ID at the gate. Your exact location stays private on your phone: only "on campus" or "off campus" is shared. You can turn this off anytime. <a href="#location-guide" data-location-guide>How to allow location</a></small></span>
                     <input id="campus-presence" type="checkbox" role="switch" data-no-dirty>
                 </label>
                 <script>
@@ -594,7 +594,7 @@ $icon = static fn(string $name): string => '<svg viewBox="0 0 24 24" aria-hidden
                     })();
                 </script>
                 <div class="settings-app-version" data-count-note hidden>
-                    <span><strong>Hide the On-campus note</strong><small>Android shows a quiet "On campus / Away from campus" note while the app counts you; apps can't hide it themselves. Tap Hide and switch it off: counting keeps working, and alerts still reach you.</small><b class="settings-app-installed" data-count-note-state></b></span>
+                    <span><strong>Hide the On-campus note</strong><small>Prefer a cleaner notification bar? Hide the small "On campus" note. Everything keeps working, and you'll still get campus alerts.</small><b class="settings-app-installed" data-count-note-state></b></span>
                     <button type="button" class="btn-outline btn-sm" data-count-note-open>Hide note</button>
                 </div>
                 <script>
@@ -605,7 +605,7 @@ $icon = static fn(string $name): string => '<svg viewBox="0 0 24 24" aria-hidden
                         const button = row.querySelector('[data-count-note-open]'), state = row.querySelector('[data-count-note-state]');
                         const show = () => {
                             const shown = app.countNoteShown();
-                            state.textContent = shown ? 'On-campus note: shown' : 'On-campus note: hidden';
+                            state.textContent = shown ? 'Note: showing' : 'Note: hidden';
                             button.textContent = shown ? 'Hide note' : 'Show note';
                         };
                         row.hidden = false;
@@ -622,10 +622,27 @@ $icon = static fn(string $name): string => '<svg viewBox="0 0 24 24" aria-hidden
                     // Apps before 1.11 always said 1.0 whatever their version.
                     $appShown = $appInstalled === null ? 'unknown' : ($appInstalled === '1.0' ? '1.10 or older' : $appInstalled); ?>
                 <div class="settings-divider"></div>
-                <div class="settings-app-version">
-                    <span><strong>App version</strong><b class="settings-app-installed">Installed: <?php echo e($appShown); ?></b><small><?php echo $appNewer ? 'Version ' . e($appRelease['version']) . ' is available: download it and tap Update. Your account and settings stay.' : 'This is the newest version.'; ?></small></span>
-                    <?php if ($appNewer): ?><a class="btn btn-sm" href="../download.php">Update</a><?php else: ?><span class="settings-app-ok">Up to date</span><?php endif; ?>
+                <div class="settings-app-version" data-app-version data-release="<?php echo e($appRelease['version'] ?? ''); ?>">
+                    <span><strong>App version</strong><b class="settings-app-installed" data-app-installed>Installed: <?php echo e($appShown); ?></b><small><?php echo $appNewer ? 'Version ' . e($appRelease['version']) . ' is available: download it and tap Update. Your account and settings stay.' : 'This is the newest version.'; ?></small></span>
+                    <?php if ($appNewer): ?><a class="btn btn-sm" href="../download.php">Update</a><?php else: ?><span class="settings-app-ok" data-app-ok>Up to date</span><?php endif; ?>
                 </div>
+                <?php if ($appInstalled === null): ?>
+                <script>
+                    (() => {
+                        // This page came from the app's saved copy, which doesn't say the version: read it on the phone.
+                        const row = document.querySelector('[data-app-version]'), found = navigator.userAgent.match(/CampusPresenseUser\/([0-9][0-9A-Za-z.\-]*)/);
+                        if (!row || !found) return;
+                        const installed = found[1] === '1.0' ? '1.10 or older' : found[1];
+                        row.querySelector('[data-app-installed]').textContent = `Installed: ${installed}`;
+                        const newer = (a, b) => { const x = a.split('.').map(Number), y = b.split('.').map(Number); for (let i = 0; i < Math.max(x.length, y.length); i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); } return false; };
+                        const release = row.dataset.release;
+                        if (release && newer(release, found[1])) {
+                            row.querySelector('small').textContent = `Version ${release} is available: download it and tap Update. Your account and settings stay.`;
+                            row.querySelector('[data-app-ok]')?.replaceWith(Object.assign(document.createElement('a'), { className: 'btn btn-sm', href: '../download.php', textContent: 'Update' }));
+                        }
+                    })();
+                </script>
+                <?php endif; ?>
                 <?php endif; ?>
                 <?php $myCredit = credits_for_user($conn, (int) $profile['id']); ?>
                 <div class="settings-divider"></div>
