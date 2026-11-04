@@ -8836,6 +8836,9 @@ input::-ms-reveal, input::-ms-clear { display: none; }
 .settings-app-version small { color: var(--muted); }
 .settings-app-version .btn { flex: none; }
 .settings-app-ok { flex: none; padding: 4px 10px; border-radius: 999px; background: color-mix(in srgb, #2e7a57 14%, transparent); color: #2e7a57; font-size: 12px; font-weight: 700; }
+/* Download page inside an older app: how to install the update */
+.dl-update-steps { display: grid; gap: 6px; margin: 14px 0 0; padding-left: 20px; color: var(--muted); font-size: 13.5px; line-height: 1.5; text-align: left; }
+.dl-update-steps b { color: var(--text); }
 /* Advanced settings (locked area): the roll call, hidden behind an eye button */
 .adv-roll-head { align-items: center; }
 .adv-roll-head h4 { display: flex; align-items: center; gap: 8px; }
