@@ -230,15 +230,15 @@ function app_download_buttons(string $base = '', bool $staffFirst = false): stri
     return '<div class="auth-apps"><div class="auth-divider"><span>Get the app</span></div><div class="auth-apps-row' . (count($buttons) === 1 ? ' is-single' : '') . '">' . implode('', $buttons) . '</div></div>';
 }
 
-/** The dismissible "Get the app" bar at the top of a portal. "Not now" sets $cookie for 30 days on this browser. */
-function app_banner(string $cookie, string $href, string $title, string $text, string $iconPath, string $linkLabel = 'Get the app'): string
+/** The dismissible "Get the app" bar at the top of a portal. "Not now" sets $cookie for $days days on this browser. */
+function app_banner(string $cookie, string $href, string $title, string $text, string $iconPath, string $linkLabel = 'Get the app', int $days = 30): string
 {
-    return '<div class="app-banner" role="region" aria-label="' . e($title) . '" data-app-banner="' . e($cookie) . '">'
+    return '<div class="app-banner" role="region" aria-label="' . e($title) . '" data-app-banner="' . e($cookie) . '" data-app-banner-days="' . $days . '">'
         . '<span class="app-banner-icon" aria-hidden="true"><svg viewBox="0 0 24 24">' . $iconPath . '</svg></span>'
         . '<p><strong>' . e($title) . '</strong><span>' . e($text) . '</span></p>'
         . '<a class="app-banner-link" href="' . e($href) . '">' . e($linkLabel) . '</a>'
         . '<button type="button" class="app-banner-close" data-app-banner-close aria-label="Not now" title="Not now"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>'
-        . "<script>if (!window.campusAppBanner) { window.campusAppBanner = true; document.addEventListener('click', (event) => { if (!event.target.closest('[data-app-banner-close]')) return; const banner = event.target.closest('[data-app-banner]'); document.cookie = banner.dataset.appBanner + '=1; max-age=2592000; path=/; SameSite=Lax'; banner.classList.add('is-leaving'); setTimeout(() => banner.remove(), 220); }); }</script>"
+        . "<script>if (!window.campusAppBanner) { window.campusAppBanner = true; document.addEventListener('click', (event) => { if (!event.target.closest('[data-app-banner-close]')) return; const banner = event.target.closest('[data-app-banner]'); document.cookie = banner.dataset.appBanner + '=1; max-age=' + (Number(banner.dataset.appBannerDays) || 30) * 86400 + '; path=/; SameSite=Lax'; banner.classList.add('is-leaving'); setTimeout(() => banner.remove(), 220); }); }</script>"
         . '</div>';
 }
 
