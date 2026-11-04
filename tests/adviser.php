@@ -10,7 +10,8 @@ if (PHP_SAPI !== 'cli') {
 
 $pages = ['dashboard', 'analytics', 'scan_history', 'occupancy', 'drill_report', 'map_manager', 'announcements', 'hotlines', 'security', 'audit', 'users', 'tickets'];
 $scenarios = array_merge(array_map(static fn($page) => "opens_{$page}", $pages),
-    ['locked_pages_closed', 'post_refused', 'json_post_refused', 'export_refused', 'own_settings_allowed', 'names_masked', 'masking_whole_words', 'admin_not_masked']);
+    ['locked_pages_closed', 'post_refused', 'json_post_refused', 'export_refused', 'own_settings_allowed', 'names_masked', 'masking_whole_words', 'admin_not_masked',
+        'username_word_keeps_code', 'map_manager_script_intact']);
 $scenario = $argv[1] ?? null;
 
 if ($scenario === null) {
@@ -135,17 +136,35 @@ switch ($scenario) {
         break;
     case 'names_masked':
         $staff('adviser');
-        $masked = adviser_mask("<p>Zzalpha Zzbeta · ZZ-77001 · {$prefix}stud · {$prefix}@example.test</p><img src=\"../uploads/profile/a.jpg\">");
+        $masked = adviser_mask("<p>Zzalpha Zzbeta · ZZ-77001 · @{$prefix}stud · {$prefix}@example.test</p><img src=\"../uploads/profile/a.jpg\">"
+            . "<script>const people = [{\"name\":\"Zzalpha Zzbeta\",\"username\":\"{$prefix}stud\",\"id\":\"ZZ-77001\"}];</script>");
         $testCheck = static fn() => [str_contains($masked, 'Z**** Z****') && !$leaks($masked) && !str_contains($masked, 'uploads/profile'),
             'names, ID numbers, usernames and emails are masked, and profile photos hidden: ' . $masked];
         break;
     case 'masking_whole_words':
-        // Only whole words: a username inside another word (or the page's code) is left alone.
+        // Only whole words, and usernames only as "@username": a username inside another word is left alone.
         $conn->query("UPDATE users SET username = 'summ' WHERE id = {$studentId}");
         $staff('adviser');
-        $masked = adviser_mask('<script>const summary = 1;</script> summ');
-        $testCheck = static fn() => [str_contains($masked, 'const summary = 1;') && !str_contains($masked, ' summ' . "\n") && str_ends_with($masked, 's***'),
-            'only whole words are masked (got: ' . $masked . ')'];
+        $masked = adviser_mask('<script>const summary = 1;</script> summary @summ');
+        $testCheck = static fn() => [str_contains($masked, 'const summary = 1;') && str_contains($masked, ' summary ') && str_ends_with($masked, '@s***'),
+            'only whole words are masked, usernames as @username (got: ' . $masked . ')'];
+        break;
+    case 'username_word_keeps_code':
+        // A student whose username is a word in the page's code ("fence", "employee"): the code and normal text stay as
+        // they are (this blanked Map Manager), the "@fence" shown on pages is still masked.
+        $conn->query("UPDATE users SET username = 'fence' WHERE id = {$studentId}");
+        $staff('adviser');
+        $masked = adviser_mask("<p>The fence is saved. @fence</p><script>const fence = {\"type\": \"fence\"}; if (fence) draw(fence);</script>");
+        $testCheck = static fn() => [str_contains($masked, 'The fence is saved.') && str_contains($masked, 'const fence = {"type": "fence"}; if (fence) draw(fence);') && str_contains($masked, '@f***'),
+            'a username that is an everyday word changes neither the page\'s code nor its text (got: ' . $masked . ')'];
+        break;
+    case 'map_manager_script_intact':
+        // Map Manager for the adviser, with a student named like its code: the page's script is the same as an Admin's.
+        $conn->query("UPDATE users SET username = 'fence' WHERE id = {$studentId}");
+        $staff('adviser');
+        $page = 'admin/map_manager.php';
+        $testCheck = static fn(string $html) => [str_contains($html, "const fenceLayer = new L.FeatureGroup()") && str_contains($html, 'function setFence(geometryOrLayer)') && !str_contains($html, 'f*** '),
+            'Map Manager\'s script is unchanged for the adviser'];
         break;
     case 'admin_not_masked':
         // Admins keep seeing real details.
