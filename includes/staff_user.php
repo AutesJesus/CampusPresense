@@ -5,6 +5,40 @@ function staff_user_role_allowed(string $role): bool
     return in_array($role, ['admin', 'security', 'drrm'], true);
 }
 
+/** Retire links created by the old email-only matcher; an email match never establishes staff identity. */
+function staff_user_repair_legacy_email_links(mysqli $conn): void
+{
+    $candidates = $conn->query("SELECT a.id, a.linked_user_id, l.details FROM admins a
+        JOIN admin_audit_logs l ON l.id = (SELECT MAX(x.id) FROM admin_audit_logs x
+            WHERE x.admin_id = a.id AND x.action = 'staff_user_profile_linked' AND x.entity_type = 'user')
+        AND l.entity_id = a.linked_user_id WHERE a.linked_user_id IS NOT NULL")->fetch_all(MYSQLI_ASSOC);
+    foreach ($candidates as $candidate) {
+        $details = json_decode((string) $candidate['details'], true);
+        if (($details['method'] ?? '') !== 'staff account email') continue;
+        db_begin($conn);
+        try {
+            $staffId = (int) $candidate['id'];
+            $stmt = $conn->prepare('SELECT linked_user_id FROM admins WHERE id = ? FOR UPDATE');
+            $stmt->bind_param('i', $staffId); $stmt->execute();
+            $userId = (int) ($stmt->get_result()->fetch_assoc()['linked_user_id'] ?? 0);
+            // Recheck after taking the lock so a newer intentional link is never removed.
+            $stmt = $conn->prepare("SELECT entity_id, details FROM admin_audit_logs WHERE admin_id = ? AND action = 'staff_user_profile_linked' AND entity_type = 'user' ORDER BY id DESC LIMIT 1");
+            $stmt->bind_param('i', $staffId); $stmt->execute();
+            $latest = $stmt->get_result()->fetch_assoc();
+            $latestDetails = json_decode((string) ($latest['details'] ?? ''), true);
+            if ($userId && $userId === (int) ($latest['entity_id'] ?? 0) && ($latestDetails['method'] ?? '') === 'staff account email') {
+                $stmt = $conn->prepare('UPDATE admins SET linked_user_id = NULL WHERE id = ?');
+                $stmt->bind_param('i', $staffId); $stmt->execute();
+                admin_audit_log($conn, 'staff_user_email_link_removed', 'admin', $staffId, ['user_id' => $userId, 'reason' => 'email match does not establish staff identity']);
+            }
+            db_commit($conn);
+        } catch (Throwable $error) {
+            db_rollback($conn);
+            throw $error;
+        }
+    }
+}
+
 /** Keep the personal account's campus role consistent with its assigned staff role. */
 function staff_user_enforce_employee(mysqli $conn): void
 {
