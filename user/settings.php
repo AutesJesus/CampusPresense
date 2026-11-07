@@ -230,14 +230,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 
     $userId = (int) current_user()['id'];
-    // Students can correct their number. Employee numbers retain the existing add-once policy.
+    // Students and employees can correct their own school / employee ID.
     $newIdNumber = (string) ($profile['id_number'] ?? '');
-    $canEditIdNumber = ($profile['account_role'] ?? 'student') === 'student' || $newIdNumber === '';
-    if ($canEditIdNumber && array_key_exists('id_number', $_POST)) {
+    if (array_key_exists('id_number', $_POST)) {
         $newIdNumber = id_number_normalize((string) $_POST['id_number']);
-        $idLabel = id_number_label(($profile['account_role'] ?? 'student') === 'student' ? 'student' : 'employee');
+        $idLabel = 'School / Employee ID';
         if (($newIdNumber === '' && !empty($profile['id_number'])) || ($newIdNumber !== '' && !id_number_valid($newIdNumber))) {
-            flash('error', $idLabel . ' should be 4–30 letters, numbers or dashes, as printed on your school ID.');
+            flash('error', $idLabel . ' should be 4–30 letters, numbers or dashes, as printed on your school or employee ID.');
             redirect('settings.php');
         }
         if ($newIdNumber !== '' && id_number_conflict($conn, $newIdNumber, $userId)) {
@@ -463,13 +462,7 @@ $icon = static fn(string $name): string => '<svg viewBox="0 0 24 24" aria-hidden
                 <header class="settings-card-head"><span class="settings-card-icon"><?php echo $icon('person'); ?></span><div><h3 id="personal-title">Personal information</h3><p>Your name and contact details, as administrators see them.</p></div></header>
                 <div class="settings-fields">
                     <div class="settings-field-wide"><span class="settings-label">Username</span><div class="settings-readonly">@<?php echo e($profile['username']); ?><small>Usernames can't be changed</small></div></div>
-                    <?php $idLabel = id_number_label(($profile['account_role'] ?? 'student') === 'student' ? 'student' : 'employee'); ?>
-                    <?php $studentCanEditNumber = ($profile['account_role'] ?? 'student') === 'student'; ?>
-                    <?php if ($studentCanEditNumber || empty($profile['id_number'])): ?>
-                    <div class="settings-field-wide"><label for="id_number"><?php echo e($idLabel); ?><?php if (!$studentCanEditNumber): ?> <span class="settings-optional">add once</span><?php endif; ?></label><input id="id_number" name="id_number" type="text" maxlength="30" autocomplete="off" autocapitalize="characters" spellcheck="false" class="settings-mono" value="<?php echo e($profile['id_number'] ?? ''); ?>" <?php echo $studentCanEditNumber && !empty($profile['id_number']) ? 'required' : ''; ?> placeholder="As printed on your school ID, e.g. 2023-12345"><small class="settings-hint"><?php echo $studentCanEditNumber ? 'You can update your student number here. Use the saved number to sign in.' : 'After saving it can only be changed by an administrator. You can sign in with it.'; ?></small></div>
-                    <?php else: ?>
-                    <div class="settings-field-wide"><span class="settings-label"><?php echo e($idLabel); ?></span><div class="settings-readonly settings-mono"><?php echo e($profile['id_number']); ?><small>You can sign in with it ? ask an administrator if it needs correcting</small></div></div>
-                    <?php endif; ?>
+                    <div class="settings-field-wide"><label for="id_number">School / Employee ID</label><input id="id_number" name="id_number" type="text" maxlength="30" autocomplete="off" autocapitalize="characters" spellcheck="false" class="settings-mono" value="<?php echo e($profile['id_number'] ?? ''); ?>" <?php echo !empty($profile['id_number']) ? 'required' : ''; ?> placeholder="As printed on your school or employee ID"><small class="settings-hint">You can update your school / employee ID here. Use the saved ID number to sign in.</small></div>
                     <div><label for="first_name">First name</label><input id="first_name" name="first_name" type="text" required autocomplete="given-name" value="<?php echo e($profile['first_name']); ?>"></div>
                     <div><label for="last_name">Last name</label><input id="last_name" name="last_name" type="text" required autocomplete="family-name" value="<?php echo e($profile['last_name']); ?>"></div>
                     <div class="settings-field-wide">
