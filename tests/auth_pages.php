@@ -7,7 +7,7 @@ if (PHP_SAPI !== 'cli') {
     exit;
 }
 
-$scenarios = ['register_shared_email', 'pages_render', 'login_success', 'login_wrong_password', 'admin_login_success', 'register_student', 'register_employee_with_card', 'register_keeps_input', 'reset_link_invalid', 'register_skips_code', 'unverified_login_signs_in', 'verify_code_signs_in', 'verify_wrong_code', 'code_reused_within_a_minute', 'unverified_sees_banner', 'verified_has_no_banner', 'verify_page_sends_code', 'verify_page_accepts_code', 'verify_page_refuses_wrong_code', 'register_needs_robot_check', 'register_honeypot_refused', 'register_too_fast_refused', 'login_check_after_two_wrong', 'register_saves_student_number', 'register_needs_student_number', 'register_student_number_taken', 'register_number_equal_to_username', 'login_with_student_number', 'student_number_login_keeps_typed_value', 'register_needs_terms', 'legal_pages_render',
+$scenarios = ['register_shared_email', 'register_verified_email', 'register_email_case', 'register_staff_email', 'pages_render', 'login_success', 'login_wrong_password', 'admin_login_success', 'register_student', 'register_employee_with_card', 'register_keeps_input', 'reset_link_invalid', 'register_skips_code', 'unverified_login_signs_in', 'verify_code_signs_in', 'verify_wrong_code', 'code_reused_within_a_minute', 'unverified_sees_banner', 'verified_has_no_banner', 'verify_page_sends_code', 'verify_page_accepts_code', 'verify_page_refuses_wrong_code', 'register_needs_robot_check', 'register_honeypot_refused', 'register_too_fast_refused', 'login_check_after_two_wrong', 'register_saves_student_number', 'register_needs_student_number', 'register_student_number_taken', 'register_number_equal_to_username', 'login_with_student_number', 'student_number_login_keeps_typed_value', 'register_needs_terms', 'legal_pages_render',
     'register_saves_sex_and_assistance', 'register_needs_sex', 'register_photo_checked', 'register_pwd_needs_a_type', 'register_keeps_assistance_on_error', 'register_without_phone'];
 $scenario = $argv[1] ?? null;
 
@@ -71,19 +71,26 @@ $registration = static fn(array $overrides = []): array => $overrides + [
 
 switch ($scenario) {
     case 'register_shared_email':
+    case 'register_verified_email':
+    case 'register_email_case':
+    case 'register_staff_email':
         $sharedEmail = $prefix . '-shared@example.test';
         $existingName = $prefix . '-existing';
         $existingHash = password_hash($password, PASSWORD_DEFAULT);
         $stmt = $conn->prepare("INSERT INTO users (username, password_hash, first_name, last_name, email, phone, department_course) VALUES (?, ?, 'Existing', 'Person', ?, '', 'BSIT')");
         $stmt->bind_param('sss', $existingName, $existingHash, $sharedEmail); $stmt->execute();
+        if ($scenario === 'register_verified_email') $conn->query("UPDATE users SET email_verified_at = NOW() WHERE username = '{$existingName}'");
+        if ($scenario === 'register_staff_email') {
+            $conn->query("DELETE FROM users WHERE username = '{$existingName}'");
+            $stmt = $conn->prepare("INSERT INTO admins (username, password_hash, email) VALUES (?, ?, ?)");
+            $stmt->bind_param('sss', $existingName, $existingHash, $sharedEmail); $stmt->execute();
+        }
         $page = 'register.php';
         $_SERVER['REQUEST_METHOD'] = 'POST';
-        $_POST = $registration(['email' => $sharedEmail]);
-        $testCheck = static function () use ($userRow, $prefix, $existingName): array {
+        $_POST = $registration(['email' => $scenario === 'register_email_case' ? strtoupper($sharedEmail) : $sharedEmail]);
+        $testCheck = static function () use ($userRow, $prefix): array {
             $created = $userRow($prefix . '-new');
-            $existing = $userRow($existingName);
-            return [$created && $existing && $created['id'] !== $existing['id'] && $created['email'] === $existing['email']
-                && $created['email_verified_at'] === null && $existing['email_verified_at'] === null, 'accounts with a shared unverified email register independently'];
+            return [$created === null && str_contains($_SESSION['flash']['error'] ?? '', 'email is already registered'), 'registration rejects an email already used by a campus or staff account'];
         };
         break;
     case 'pages_render':
