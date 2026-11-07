@@ -2,8 +2,7 @@
 if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
 $scenarios = ['create_and_switch', 'admin_switch', 'security_switch', 'personal_dashboard', 'admin_tag', 'security_tag', 'drrm_tag', 'user_directory_tag', 'tag_changes', 'link_existing', 'email_collision', 'cannot_choose_someone_else', 'duplicate_setup', 'disabled_staff',
     'role_changed', 'banned_user', 'link_changed', 'scanner_refused', 'adviser_refused', 'lockdown', 'setup_page', 'login_target', 'two_step_target', 'verify_target',
-    'existing_email_page', 'create_collision_links', 'email_link_success', 'email_link_wrong', 'email_link_expired', 'email_link_five_wrong',
-    'email_link_owner_changed', 'email_link_email_changed', 'email_link_user_blocked', 'email_link_staff_disabled', 'email_link_replay', 'email_link_mail_unavailable', 'email_link_taken'];
+    'existing_email_page', 'create_collision_links', 'direct_link_success', 'direct_link_user_blocked', 'direct_link_staff_disabled', 'direct_link_taken', 'direct_link_no_staff_email', 'direct_link_different_email', 'direct_link_ignores_posted_target', 'stale_link_code'];
 if (!isset($argv[1])) {
     $failed = 0;
     foreach ($scenarios as $scenario) {
@@ -57,67 +56,52 @@ $makeUser = static function () use ($conn, $prefix, $email, $hash): int {
 ob_start();
 switch ($scenario) {
     case 'existing_email_page':
+    case 'stale_link_code':
         $makeUser();
-        $testCheck = static fn($html) => str_contains($html, 'Send code to link existing account') && !str_contains($html, 'Create my campus profile');
+        $_SESSION['staff_user_link'] = ['admin_id' => $adminId, 'challenge_id' => 123];
+        $testCheck = static fn($html) => str_contains($html, 'Link my existing account') && !str_contains($html, 'Create my campus profile')
+            && !str_contains($html, 'name="code"') && empty($_SESSION['staff_user_link']);
         require __DIR__ . '/../admin/user_portal.php';
         break;
     case 'create_collision_links':
-        $makeUser();
+    case 'direct_link_ignores_posted_target':
+        $userId = $makeUser();
         $_SERVER['REQUEST_METHOD'] = 'POST';
         $_POST = $fields + ['action' => 'create', '_csrf' => csrf_token()];
-        $testCheck = static fn() => !empty($_SESSION['staff_user_link']['challenge_id']) && staff_user_account($conn, $adminId) === null && empty($_SESSION['flash']['error']);
+        if ($scenario === 'direct_link_ignores_posted_target') $_POST = ['action' => 'link_existing', 'email' => 'someone-else@example.test', 'user_id' => $userId + 1];
+        $testCheck = static fn() => (int) staff_user_account($conn, $adminId)['id'] === $userId
+            && empty($GLOBALS['campus_mail_outbox']) && empty($_SESSION['staff_user_link']);
         require __DIR__ . '/../admin/user_portal.php';
         break;
-    case 'email_link_success':
-    case 'email_link_wrong':
-    case 'email_link_expired':
-    case 'email_link_five_wrong':
-    case 'email_link_owner_changed':
-    case 'email_link_email_changed':
-    case 'email_link_user_blocked':
-    case 'email_link_staff_disabled':
-    case 'email_link_replay':
-    case 'email_link_mail_unavailable':
-    case 'email_link_taken':
+    case 'direct_link_success':
+    case 'direct_link_user_blocked':
+    case 'direct_link_staff_disabled':
+    case 'direct_link_taken':
+    case 'direct_link_no_staff_email':
+    case 'direct_link_different_email':
         $userId = $makeUser();
         $card = $prefix . 'card';
         $stmt = $conn->prepare('UPDATE users SET rfid_number = ? WHERE id = ?');
         $stmt->bind_param('si', $card, $userId); $stmt->execute();
         scan_record($conn, $adminId, $card, 'auto', 'entry', 'Test Gate');
-        if ($scenario === 'email_link_mail_unavailable') putenv('CAMPUSPRESENSE_SMTP_HOST=');
-        $error = staff_user_link_request($conn, $email);
-        if ($scenario === 'email_link_mail_unavailable') {
-            $testCheck = static fn() => $error !== null && empty($_SESSION['staff_user_link']) && staff_user_account($conn, $adminId) === null;
-            break;
-        }
-        if ($error) throw new RuntimeException($error);
-        $mail = $GLOBALS['campus_mail_outbox'][count($GLOBALS['campus_mail_outbox']) - 1];
-        preg_match('/code is (\d{6})/', $mail['body'], $match);
-        $code = $match[1];
-        $challengeId = (int) $_SESSION['staff_user_link']['challenge_id'];
-        if ($scenario === 'email_link_wrong') $code = '000000';
-        if ($scenario === 'email_link_five_wrong') {
-            for ($i = 0; $i < 5; $i++) staff_user_link_verify($conn, '000000');
-        }
-        if ($scenario === 'email_link_expired') $conn->query("UPDATE admin_email_challenges SET expires_at = NOW() - INTERVAL 1 MINUTE WHERE id = {$challengeId}");
-        if ($scenario === 'email_link_owner_changed') $_SESSION['staff_user_link']['admin_id'] = $adminId + 1;
-        if ($scenario === 'email_link_email_changed') $conn->query("UPDATE users SET email = 'changed-{$email}' WHERE id = {$userId}");
-        if ($scenario === 'email_link_user_blocked') $conn->query("UPDATE users SET is_banned = 1 WHERE id = {$userId}");
-        if ($scenario === 'email_link_staff_disabled') $conn->query("UPDATE admins SET is_active = 0 WHERE id = {$adminId}");
-        if ($scenario === 'email_link_taken') {
+        putenv('CAMPUSPRESENSE_SMTP_HOST=');
+        if ($scenario === 'direct_link_user_blocked') $conn->query("UPDATE users SET is_banned = 1 WHERE id = {$userId}");
+        if ($scenario === 'direct_link_staff_disabled') $conn->query("UPDATE admins SET is_active = 0 WHERE id = {$adminId}");
+        if ($scenario === 'direct_link_no_staff_email') $conn->query("UPDATE admins SET email = NULL WHERE id = {$adminId}");
+        if ($scenario === 'direct_link_different_email') $conn->query("UPDATE users SET email = 'different-{$email}' WHERE id = {$userId}");
+        if ($scenario === 'direct_link_taken') {
             $other = $prefix . 'other';
             $stmt = $conn->prepare("INSERT INTO admins (username, password_hash, linked_user_id) VALUES (?, 'x', ?)");
             $stmt->bind_param('si', $other, $userId); $stmt->execute();
         }
-        $error = staff_user_link_verify($conn, $code);
-        if (in_array($scenario, ['email_link_success', 'email_link_replay'], true)) {
+        $error = staff_user_link_existing($conn);
+        if ($scenario === 'direct_link_success') {
             $linked = staff_user_account($conn, $adminId);
-            $right = $error === null && (int) $linked['id'] === $userId && $linked['first_name'] === 'Campus'
-                && $linked['rfid_number'] === $card && $linked['account_role'] === 'employee' && $linked['password_hash'] === $hash && $linked['email_verified_at'] !== null
+            $testCheck = static fn() => $error === null && (int) $linked['id'] === $userId && $linked['first_name'] === 'Campus'
+                && $linked['rfid_number'] === $card && $linked['account_role'] === 'employee' && $linked['password_hash'] === $hash && $linked['email_verified_at'] === null
+                && empty($GLOBALS['campus_mail_outbox'])
                 && (int) $conn->query("SELECT COUNT(*) AS n FROM users WHERE email = '{$email}'")->fetch_assoc()['n'] === 1
                 && (int) $conn->query("SELECT COUNT(*) AS n FROM rfid_scans WHERE user_id = {$userId}")->fetch_assoc()['n'] === 1;
-            if ($scenario === 'email_link_replay') $right = $right && staff_user_link_verify($conn, $code) !== null;
-            $testCheck = static fn() => $right;
         } else {
             $testCheck = static fn() => $error !== null && staff_user_account($conn, $adminId) === null;
         }

@@ -11,9 +11,14 @@ if (!staff_user_role_allowed(staff_role())) {
     exit('Personal campus profiles are available to Admin, Security and DRRM staff.');
 }
 $adminId = (int) current_admin()['id'];
+$stmt = $conn->prepare('SELECT first_name, last_name, email FROM admins WHERE id = ?');
+$stmt->bind_param('i', $adminId);
+$stmt->execute();
+$staff = $stmt->get_result()->fetch_assoc();
 $user = staff_user_account($conn, $adminId);
 $error = flash('error');
 $notice = flash('ok');
+unset($_SESSION['staff_user_link']);
 if ($user) {
     try {
         staff_user_open($conn);
@@ -23,29 +28,18 @@ if ($user) {
     }
 } elseif ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $action = (string) ($_POST['action'] ?? 'create');
-    if ($action === 'link_cancel') {
-        unset($_SESSION['staff_user_link']);
-        redirect('user_portal.php');
-    } elseif ($action === 'link_verify') {
-        $error = staff_user_link_verify($conn, (string) ($_POST['code'] ?? ''));
-    } elseif ($action === 'link_send' || ($action === 'create' && staff_user_existing_email($conn, trim((string) ($_POST['email'] ?? ''))))) {
-        $error = staff_user_link_request($conn, (string) ($_POST['email'] ?? ''));
-        if (!$error) flash('ok', 'Check your email for the linking code. Your existing profile, RFID card and history will be kept.');
-    } else {
+    if ($action === 'link_existing' || ($action === 'create' && staff_user_existing_email($conn, trim((string) ($_POST['email'] ?? ''))))) {
+        $error = $action === 'create' && strcasecmp(trim((string) ($_POST['email'] ?? '')), trim((string) $staff['email'])) !== 0
+            ? 'That email belongs to an existing campus account. Sign in to that account first to link it.'
+            : staff_user_link_existing($conn);
+    } elseif (in_array($action, ['create', 'link_current'], true)) {
         $error = staff_user_setup($conn, $_POST, $action === 'link_current');
+    } else {
+        $error = 'Reload this page to link your existing campus account.';
     }
     if (!$error) redirect('user_portal.php');
 }
-$stmt = $conn->prepare('SELECT first_name, last_name, email FROM admins WHERE id = ?');
-$stmt->bind_param('i', $adminId);
-$stmt->execute();
-$staff = $stmt->get_result()->fetch_assoc();
-$pendingLink = $_SESSION['staff_user_link'] ?? null;
-if ($pendingLink && (int) $pendingLink['admin_id'] !== $adminId) {
-    unset($_SESSION['staff_user_link']);
-    $pendingLink = null;
-}
-$linkEmail = trim((string) ($_POST['email'] ?? $staff['email'] ?? ''));
+$linkEmail = trim((string) ($staff['email'] ?? ''));
 $existingEmail = $linkEmail !== '' ? staff_user_existing_email($conn, $linkEmail) : null;
 require_once __DIR__ . '/../includes/auth_layout.php';
 auth_page_start('Your campus profile', ['base' => '../', 'portal' => 'admin']);
@@ -59,18 +53,6 @@ auth_page_start('Your campus profile', ['base' => '../', 'portal' => 'admin']);
     <p>Link your signed-in campus account, <strong>@<?php echo e(current_user()['username']); ?></strong>, to your staff login.</p>
     <button type="submit" class="auth-submit">Link my campus account</button>
 </form>
-<?php elseif ($pendingLink): ?>
-<form class="auth-form" method="post" data-native>
-    <input type="hidden" name="_csrf" value="<?php echo e(csrf_token()); ?>"><input type="hidden" name="action" value="link_verify">
-    <p>Enter the code sent to <strong><?php echo e(campus_mask_email($pendingLink['email'])); ?></strong> to link your existing campus account. Your profile, RFID card and history stay with it.</p>
-    <div class="auth-field"><label for="link-code">Verification code</label><input id="link-code" class="auth-code" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required autofocus></div>
-    <button type="submit" class="auth-submit">Verify and link my account</button>
-</form>
-<form class="auth-form" method="post" data-native>
-    <input type="hidden" name="_csrf" value="<?php echo e(csrf_token()); ?>"><input type="hidden" name="action" value="link_send"><input type="hidden" name="email" value="<?php echo e($pendingLink['email']); ?>">
-    <button type="submit" class="btn btn-outline">Request a code</button>
-</form>
-<form method="post" data-native><input type="hidden" name="_csrf" value="<?php echo e(csrf_token()); ?>"><input type="hidden" name="action" value="link_cancel"><button type="submit" class="btn btn-outline">Use another account</button></form>
 <?php else: ?>
 <?php if (!$existingEmail): ?>
 <form class="auth-form" method="post" data-native>
@@ -82,12 +64,12 @@ auth_page_start('Your campus profile', ['base' => '../', 'portal' => 'admin']);
 </form>
 <?php else: ?>
 <p>Your email already has a campus account. Link it to your staff login to keep your existing profile, RFID card and history.</p>
-<?php endif; ?>
 <form class="auth-form" method="post" data-native>
-    <input type="hidden" name="_csrf" value="<?php echo e(csrf_token()); ?>"><input type="hidden" name="action" value="link_send">
-    <div class="auth-field"><label for="link-email">Existing campus account email</label><input id="link-email" type="email" name="email" maxlength="120" value="<?php echo e($linkEmail); ?>" required></div>
-    <button type="submit" class="<?php echo $existingEmail ? 'auth-submit' : 'btn btn-outline'; ?>">Send code to link existing account</button>
+    <input type="hidden" name="_csrf" value="<?php echo e(csrf_token()); ?>"><input type="hidden" name="action" value="link_existing">
+    <p><strong><?php echo e($linkEmail); ?></strong></p>
+    <button type="submit" class="auth-submit">Link my existing account</button>
 </form>
+<?php endif; ?>
 <p class="auth-switch">You can also <a href="../login.php">sign in to your existing campus account</a>, then return here to link it.</p>
 <?php endif; ?>
 <?php endif; ?>
