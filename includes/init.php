@@ -461,7 +461,7 @@ function user_profile(mysqli $conn): ?array
         return null;
     }
 
-    $stmt = $conn->prepare('SELECT id, username, id_number, first_name, last_name, middle_name, has_middle_name, email, phone, department_course, rfid_number, rfid_supported, profile_picture, cover_picture, ui_theme, receive_email_notifications, receive_sms_notifications, receive_push_notifications, email_2fa_enabled, email_verified_at, account_role, requested_role, role_request_status, must_change_password FROM users WHERE id = ? LIMIT 1');
+    $stmt = $conn->prepare("SELECT id, username, id_number, first_name, last_name, middle_name, has_middle_name, email, phone, department_course, rfid_number, rfid_supported, profile_picture, cover_picture, ui_theme, receive_email_notifications, receive_sms_notifications, receive_push_notifications, email_2fa_enabled, email_verified_at, account_role, requested_role, role_request_status, must_change_password, (SELECT a.role FROM admins a WHERE a.linked_user_id = users.id AND a.is_active = 1 AND a.role IN ('admin', 'security', 'drrm') LIMIT 1) AS staff_role FROM users WHERE id = ? LIMIT 1");
     $stmt->bind_param('i', $user['id']);
     $stmt->execute();
     $profile = $stmt->get_result()->fetch_assoc();
@@ -469,6 +469,9 @@ function user_profile(mysqli $conn): ?array
 
     return $profile ?: null;
 }
+
+// Existing linked staff profiles also use the Employee role, including when signed in through campus credentials.
+staff_user_enforce_employee($conn);
 
 // "Remember me": no session yet, but this device was remembered at sign-in.
 if (PHP_SAPI !== 'cli') remember_restore($conn);

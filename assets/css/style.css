@@ -9442,6 +9442,11 @@ body.is-printing .geo-map-frame { flex: none !important; height: auto !important
     .occ-tb-when { order: 5; flex-basis: 100%; }
 }
 
+.staff-role-tag { margin-inline-start: 6px; font-size: 11px; letter-spacing: .04em; }
+.staff-role-tag-admin { color: var(--accent); background: var(--accent-soft); }
+.staff-role-tag-drrm { color: var(--warn); background: color-mix(in srgb, var(--warn) 13%, transparent); }
+.staff-role-tag-security { color: var(--info, #4a8bd8); background: color-mix(in srgb, var(--info, #4a8bd8) 13%, transparent); }
+
 /* ---------- Anti-flash guard: keep at the very end of the file ---------- */
 :root { --cp-icon: auto; }
 body { opacity: 1; animation: none; }

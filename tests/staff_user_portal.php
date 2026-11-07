@@ -1,6 +1,6 @@
 <?php
 if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
-$scenarios = ['create_and_switch', 'admin_switch', 'security_switch', 'personal_dashboard', 'link_existing', 'email_collision', 'cannot_choose_someone_else', 'duplicate_setup', 'disabled_staff',
+$scenarios = ['create_and_switch', 'admin_switch', 'security_switch', 'personal_dashboard', 'admin_tag', 'security_tag', 'drrm_tag', 'user_directory_tag', 'tag_changes', 'link_existing', 'email_collision', 'cannot_choose_someone_else', 'duplicate_setup', 'disabled_staff',
     'role_changed', 'banned_user', 'link_changed', 'scanner_refused', 'adviser_refused', 'lockdown', 'setup_page', 'login_target', 'two_step_target', 'verify_target'];
 if (!isset($argv[1])) {
     $failed = 0;
@@ -23,8 +23,8 @@ $password = 'Test staff password 123!';
 $hash = password_hash($password, PASSWORD_DEFAULT);
 $email = $prefix . '@example.test';
 $role = $scenario === 'scanner_refused' ? 'scanner' : ($scenario === 'adviser_refused' ? 'adviser' : 'drrm');
-if ($scenario === 'admin_switch') $role = 'admin';
-if ($scenario === 'security_switch') $role = 'security';
+if (in_array($scenario, ['admin_switch', 'admin_tag', 'user_directory_tag'], true)) $role = 'admin';
+if (in_array($scenario, ['security_switch', 'security_tag'], true)) $role = 'security';
 $stmt = $conn->prepare("INSERT INTO admins (username, password_hash, first_name, last_name, email, role, is_active, must_change_password) VALUES (?, ?, 'Staff', 'Person', ?, ?, 1, 0)");
 $stmt->bind_param('ssss', $prefix, $hash, $email, $role); $stmt->execute();
 $adminId = (int) $conn->insert_id;
@@ -71,10 +71,40 @@ switch ($scenario) {
         break;
     case 'link_existing':
         $userId = $makeUser();
+        $conn->query("UPDATE users SET year_level = 3, requested_role = 'instructor', role_request_status = 'pending' WHERE id = {$userId}");
         $_SESSION['user'] = ['id' => $userId, 'username' => $prefix];
         $error = staff_user_setup($conn, [], true);
         staff_user_open($conn);
-        $testCheck = static fn() => $error === null && current_user()['id'] === $userId && staff_user_session_valid($conn);
+        $testCheck = static function () use ($conn, $error, $userId): bool {
+            $profile = user_profile($conn);
+            return $error === null && current_user()['id'] === $userId && staff_user_session_valid($conn)
+                && $profile['account_role'] === 'employee' && staff_user_account($conn, (int) current_admin()['id'])['year_level'] === null
+                && $profile['requested_role'] === 'employee' && $profile['role_request_status'] === 'approved';
+        };
+        break;
+    case 'admin_tag':
+    case 'security_tag':
+    case 'drrm_tag':
+        $create(); staff_user_open($conn);
+        unset($_SESSION['admin'], $_SESSION['staff_user_admin_id']);
+        $_SERVER['SCRIPT_NAME'] = '/CampusPresense_2.0/user/settings.php';
+        $testCheck = static fn($html) => str_contains($html, 'staff-role-tag-' . $role) && str_contains($html, '>' . strtoupper($role) . '</span>')
+            && str_contains($html, '>Employee</span>') && !str_contains($html, 'Switch to staff console');
+        require __DIR__ . '/../user/settings.php';
+        break;
+    case 'tag_changes':
+        $create(); staff_user_open($conn);
+        $conn->query("UPDATE admins SET role = 'security' WHERE id = {$adminId}");
+        $changed = user_profile($conn)['staff_role'] === 'security';
+        $conn->query("UPDATE admins SET is_active = 0 WHERE id = {$adminId}");
+        $testCheck = static fn() => $changed && user_profile($conn)['staff_role'] === null;
+        break;
+    case 'user_directory_tag':
+        $user = $create();
+        $_GET = ['q' => $prefix, 'role' => 'employee', 'id' => $user['id']];
+        $_SERVER['SCRIPT_NAME'] = '/CampusPresense_2.0/admin/users.php';
+        $testCheck = static fn($html) => substr_count($html, 'staff-role-tag-admin') >= 2 && str_contains($html, 'Staff profiles use the Employee role');
+        require __DIR__ . '/../admin/users.php';
         break;
     case 'email_collision':
         $makeUser();
