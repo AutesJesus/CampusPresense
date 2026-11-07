@@ -14,7 +14,7 @@ const SCOPE = self.registration.scope; // …/admin/
 const SITE = new URL('../', SCOPE).href; // …/CampusPresense_2.0/
 const TIMEOUT = 20000;
 const WARM_EVERY = 15 * 60 * 1000;
-const NOT_PAGES = /\/(logout|login|scan_sync|scan_events|live_status|dashboard_live|notifications_feed|notification_panel|notification_action)\.php$/;
+const NOT_PAGES = /\/(logout|login|user_portal|scan_sync|scan_events|live_status|dashboard_live|notifications_feed|notification_panel|notification_action)\.php$/;
 const NOT_WARMED = /\/analytics\.php$/; // slow to build; saved when opened instead
 const PRECACHE = [
     'assets/css/style.css', 'assets/js/scan-queue.js', 'assets/js/scan-queue-ui.js', 'assets/js/offline-banner.js', 'assets/js/admin-offline.js',

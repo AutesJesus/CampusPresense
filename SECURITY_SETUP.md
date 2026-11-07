@@ -1,5 +1,9 @@
 # Secure administrator setup
 
+Admin, Security and DRRM staff can open their own campus profile using **My user portal** in the staff console. The campus sign-in page also offers **Use your staff login for the user portal**. Staff authentication, lockouts and two-step sign-in still apply. On the first visit, staff can create a personal employee profile or explicitly link the campus account already signed in on that browser. Existing links are reused; matching email addresses never link accounts automatically. Scanner stations and view-only Adviser accounts retain their existing restrictions.
+
+Personal sessions opened through staff sign-in are checked against the staff account and its linked campus profile on each protected request. Disabling staff access, changing to a restricted role, or removing the link ends this access. A linked campus account's existing password continues to work separately without granting staff permissions.
+
 The application no longer creates a shared `admin` / `admin` account.
 
 For a new installation, set these environment variables in the PowerShell window used to run the setup command, then clear them after setup:

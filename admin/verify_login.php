@@ -7,7 +7,8 @@ require_once __DIR__ . '/../includes/init.php';
 
 $challengeId = (int) ($_SESSION['pending_admin_challenge'] ?? 0);
 $adminId = (int) ($_SESSION['pending_admin_id'] ?? 0);
-if (!$challengeId || !$adminId || current_admin()) redirect(current_admin() ? 'dashboard.php' : 'login.php');
+$staffUserPortal = ($_SESSION['pending_admin_portal'] ?? '') === 'user';
+if (!$challengeId || !$adminId || current_admin()) redirect(current_admin() ? ($staffUserPortal ? 'user_portal.php' : 'dashboard.php') : ($staffUserPortal ? 'login.php?portal=user' : 'login.php'));
 $error = flash('error');
 
 $stmt = $conn->prepare('SELECT id, username, email, must_change_password, role, is_active FROM admins WHERE id = ? LIMIT 1');
@@ -16,7 +17,7 @@ $stmt->execute();
 $admin = $stmt->get_result()->fetch_assoc();
 $stmt->close();
 if (!$admin) {
-    unset($_SESSION['pending_admin_challenge'], $_SESSION['pending_admin_id']);
+    unset($_SESSION['pending_admin_challenge'], $_SESSION['pending_admin_id'], $_SESSION['pending_admin_portal']);
     redirect('login.php');
 }
 
@@ -30,13 +31,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
     // The account may have been turned off, or the console limited to Admins, since the password step.
     if (empty($admin['is_active']) || ($admin['role'] !== 'admin' && lockdown_on($conn, 'lockdown.staff_admins_only'))) {
-        unset($_SESSION['pending_admin_challenge'], $_SESSION['pending_admin_id']);
+        unset($_SESSION['pending_admin_challenge'], $_SESSION['pending_admin_id'], $_SESSION['pending_admin_portal']);
         flash('error', empty($admin['is_active']) ? 'This staff account has been turned off. Contact an administrator.' : 'The staff console is limited to Admins right now. Contact an administrator.');
         redirect('login.php');
     }
     record_auth_attempt($conn, 'admin', (string) $admin['username'], true);
     session_regenerate_id(true);
-    unset($_SESSION['_csrf_token'], $_SESSION['pending_admin_challenge'], $_SESSION['pending_admin_id']);
+    unset($_SESSION['_csrf_token'], $_SESSION['pending_admin_challenge'], $_SESSION['pending_admin_id'], $_SESSION['pending_admin_portal']);
     $_SESSION['admin'] = [
         'id' => (int) $admin['id'],
         'username' => $admin['username'],
@@ -45,7 +46,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     ];
     admin_audit_log($conn, 'admin_login', 'admin', (int) $admin['id'], ['two_step' => 'email code']);
     staff_remember_after_sign_in($conn, (int) $admin['id']);
-    redirect('dashboard.php');
+    redirect($staffUserPortal ? 'user_portal.php' : 'dashboard.php');
 }
 ?>
 <?php require_once __DIR__ . '/../includes/auth_layout.php'; auth_page_start('Verify sign-in', ['base' => '../', 'portal' => 'admin']); ?>
@@ -63,5 +64,5 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     </div>
     <button type="submit" class="auth-submit">Verify and sign in <?php echo auth_icon('arrow'); ?></button>
 </form>
-<p class="auth-switch">Didn't get it? Check spam, or <a href="login.php">sign in again</a> to get a new code.</p>
+<p class="auth-switch">Didn't get it? Check spam, or <a href="<?php echo $staffUserPortal ? 'login.php?portal=user' : 'login.php'; ?>">sign in again</a> to get a new code.</p>
 <?php auth_page_end(); ?>
