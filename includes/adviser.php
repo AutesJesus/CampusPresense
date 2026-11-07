@@ -85,6 +85,10 @@ function adviser_mask_pairs(): array
         $add('email', $user['email']);
         $add('id', $user['phone']);
     }
+    foreach ($conn->query('SELECT full_name, student_id FROM temporary_rfid_profiles') as $temporary) {
+        $add('name', $temporary['full_name']);
+        $add('id', $temporary['student_id']);
+    }
     // Longest first, so "Maria Clara Santos" is replaced before "Maria Santos" could match inside it.
     uksort($pairs, static fn($a, $b) => strlen($b) <=> strlen($a));
     return $pairs;

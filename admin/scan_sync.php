@@ -40,6 +40,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET' && isset($_GET['roster'])) {
     foreach ($rows as $row) {
         $people[scan_sync_card_hash($row['rfid_number'])] = ['n' => trim($row['first_name'] . ' ' . $row['last_name']), 'd' => (string) $row['department_course'], 's' => 'ok', 'l' => (string) ($row['last_direction'] ?? '')];
     }
+    $temporaryPeople = $conn->query("SELECT t.*,
+        (SELECT s.direction FROM rfid_scans s WHERE s.rfid_number = t.rfid_number AND s.result = 'recognized' ORDER BY s.scanned_at DESC, s.id DESC LIMIT 1) AS last_direction
+        FROM temporary_rfid_profiles t WHERE NOT EXISTS (SELECT 1 FROM users u WHERE u.rfid_number = t.rfid_number AND u.deleted_at IS NULL)");
+    foreach ($temporaryPeople as $row) {
+        $people[scan_sync_card_hash($row['rfid_number'])] = ['n' => $row['full_name'], 'd' => 'Temporary user · ' . $row['student_id'], 's' => 'ok', 'l' => (string) ($row['last_direction'] ?? '')];
+    }
     // Cards reported missing (and blocked) are flagged even when no account uses them any more.
     $missing = $conn->query("SELECT r.rfid_number, u.first_name, u.last_name, u.department_course FROM security_reports r LEFT JOIN users u ON u.id = r.user_id
         WHERE r.report_type = 'lost_id' AND r.card_disabled = 1 AND r.id = (SELECT MAX(r2.id) FROM security_reports r2 WHERE r2.rfid_number = r.rfid_number AND r2.report_type = 'lost_id')");

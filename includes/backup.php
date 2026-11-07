@@ -16,7 +16,7 @@ const BACKUP_MAX_BYTES = 1024 * 1024 * 1024;
 const BACKUP_MIN_PASSWORD = 12;
 /** Tables saved in a backup, parents first. */
 const BACKUP_TABLES = [
-    'admins', 'role_permissions', 'system_settings', 'users', 'rfid_scans', 'security_reports', 'support_tickets', 'support_ticket_replies', 'user_notifications', 'usage_events', 'admin_notification_dismissals',
+    'admins', 'role_permissions', 'system_settings', 'users', 'temporary_rfid_profiles', 'rfid_scans', 'security_reports', 'support_tickets', 'support_ticket_replies', 'user_notifications', 'usage_events', 'admin_notification_dismissals',
     'campus_announcements', 'campus_geofences', 'campus_map_markers', 'campus_hazard_zones', 'campus_emergency_state',
     'campus_emergency_presets', 'emergency_hotlines', 'campus_buildings', 'custom_map', 'campus_programs', 'admin_audit_logs',
 ];

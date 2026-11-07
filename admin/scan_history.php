@@ -3,6 +3,13 @@ require_once __DIR__ . '/../includes/init.php';
 require_admin();
 require_permission('scans.view');
 
+if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && ($_POST['action'] ?? '') === 'save_temporary') {
+    require_permission('users.manage');
+    $problem = temporary_card_save($conn, (int) ($_POST['scan_id'] ?? 0), (string) ($_POST['full_name'] ?? ''), (string) ($_POST['student_id'] ?? ''), !empty($_POST['remove_temporary_photo']));
+    flash($problem ? 'error' : 'ok', $problem ?? 'Temporary details saved. Future taps record entry and exit for this card.');
+    redirect('scan_history.php');
+}
+
 // ---------- assign an unknown card to a student or employee (staff who may manage users) ----------
 // Search people (JSON) for the Assign popup.
 if (isset($_GET['assign_search'])) {
@@ -31,7 +38,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && ($_POST['action'] ?? '')
     $back = 'scan_history.php' . (preg_match('/^[A-Za-z0-9_=&%.-]*$/', (string) ($_POST['return_query'] ?? '')) && ($_POST['return_query'] ?? '') !== '' ? '?' . $_POST['return_query'] : '');
     $scanId = (int) ($_POST['scan_id'] ?? 0);
     $userId = (int) ($_POST['user_id'] ?? 0);
-    $stmt = $conn->prepare("SELECT rfid_number FROM rfid_scans WHERE id = ? AND result = 'unrecognized' LIMIT 1");
+    $stmt = $conn->prepare("SELECT rfid_number FROM rfid_scans WHERE id = ? AND user_id IS NULL AND (result = 'unrecognized' OR temporary_profile_id IS NOT NULL) LIMIT 1");
     $stmt->bind_param('i', $scanId);
     $stmt->execute();
     $card = trim((string) ($stmt->get_result()->fetch_assoc()['rfid_number'] ?? ''));
@@ -104,7 +111,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && in_array($_POST['action'
 }
 
 const SCAN_HISTORY_PER_PAGE = 50;
-const SCAN_HISTORY_DEFAULTS = ['type' => 'all', 'q' => '', 'from' => '', 'to' => '', 'reader' => '', 'page' => 1];
+const SCAN_HISTORY_DEFAULTS = ['type' => 'all', 'q' => '', 'from' => '', 'to' => '', 'reader' => '', 'page' => 1, 'temporary' => 0];
 
 function scan_history_date($value): string
 {
@@ -126,6 +133,7 @@ function scan_history_params(array $source): array
         'to' => $to,
         'reader' => is_string($source['reader'] ?? null) ? substr(trim($source['reader']), 0, 120) : '',
         'page' => filter_var($source['page'] ?? 1, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) ?: 1,
+        'temporary' => filter_var($source['temporary'] ?? 0, FILTER_VALIDATE_INT, ['options' => ['min_range' => 0]]) ?: 0,
     ];
 }
 
@@ -139,12 +147,18 @@ $params = scan_history_params($_GET);
 
 // Flagged scans have no user_id, so the card owner comes from the latest missing-ID report for that card.
 $fromSql = "FROM rfid_scans s
+    LEFT JOIN temporary_rfid_profiles tp ON tp.id = s.temporary_profile_id
     LEFT JOIN users u ON u.id = s.user_id
     LEFT JOIN users mu ON s.user_id IS NULL AND mu.id = (SELECT mr.user_id FROM security_reports mr WHERE mr.rfid_number = s.rfid_number AND mr.report_type = 'lost_id' ORDER BY mr.id DESC LIMIT 1)
     LEFT JOIN admins a ON a.id = s.scanned_by_admin_id";
 $where = ['1 = 1'];
 $types = '';
 $values = [];
+if ($params['temporary']) {
+    $where[] = 's.temporary_profile_id = ?';
+    $types .= 'i';
+    $values[] = $params['temporary'];
+}
 if ($params['type'] === 'entry' || $params['type'] === 'exit') {
     $where[] = "s.result = 'recognized' AND s.direction = ?";
     $types .= 's';
@@ -156,7 +170,7 @@ if ($params['type'] === 'entry' || $params['type'] === 'exit') {
 }
 if ($params['q'] !== '') {
     $like = '%' . addcslashes($params['q'], '%_\\') . '%';
-    $where[] = "(s.rfid_number LIKE ? OR CONCAT_WS(' ', u.first_name, u.last_name, u.username, u.id_number, mu.first_name, mu.last_name, mu.id_number) LIKE ? OR s.reader_location LIKE ? OR a.username LIKE ?)";
+    $where[] = "(s.rfid_number LIKE ? OR CONCAT_WS(' ', u.first_name, u.last_name, u.username, u.id_number, mu.first_name, mu.last_name, mu.id_number, tp.full_name, tp.student_id) LIKE ? OR s.reader_location LIKE ? OR a.username LIKE ?)";
     $types .= 'ssss';
     array_push($values, $like, $like, $like, $like);
 }
@@ -165,9 +179,10 @@ if ($params['to'] !== '') { $where[] = 's.scanned_at < ? + INTERVAL 1 DAY'; $typ
 if ($params['reader'] !== '') { $where[] = "COALESCE(NULLIF(s.reader_location, ''), 'Main Gate') = ?"; $types .= 's'; $values[] = $params['reader']; }
 $whereSql = implode(' AND ', $where);
 $columns = "s.id, s.rfid_number, s.client_uuid, s.synced_at, s.result, s.direction, s.scanned_at, s.reader_location, s.processing_duration_ms,
-    COALESCE(u.id, mu.id) AS person_id, COALESCE(u.first_name, mu.first_name) AS first_name, COALESCE(u.last_name, mu.last_name) AS last_name,
-    COALESCE(u.username, mu.username) AS username, COALESCE(u.id_number, mu.id_number) AS id_number, COALESCE(u.department_course, mu.department_course) AS department_course,
-    COALESCE(u.profile_picture, mu.profile_picture) AS profile_picture, a.username AS scanned_by,
+    s.temporary_profile_id, tp.profile_picture AS temporary_photo, tp.full_name AS temporary_name, tp.student_id AS temporary_student_id,
+    COALESCE(u.id, mu.id) AS person_id, COALESCE(u.first_name, mu.first_name, tp.full_name) AS first_name, COALESCE(u.last_name, mu.last_name, '') AS last_name,
+    COALESCE(u.username, mu.username, 'Temporary user') AS username, COALESCE(u.id_number, mu.id_number, tp.student_id) AS id_number, COALESCE(u.department_course, mu.department_course, IF(tp.id IS NOT NULL, CONCAT('Temporary user ? ', tp.student_id), NULL)) AS department_course,
+    COALESCE(u.profile_picture, mu.profile_picture, tp.profile_picture) AS profile_picture, a.username AS scanned_by,
     (SELECT mr.id FROM security_reports mr WHERE s.result = 'flagged' AND mr.rfid_number = s.rfid_number AND mr.report_type = 'lost_id' ORDER BY mr.id DESC LIMIT 1) AS report_id";
 
 if (($_GET['export'] ?? '') === 'csv') {
@@ -202,8 +217,8 @@ $today = $conn->query("SELECT
 // The two most recent people through each direction: the first is featured, the second is listed under it.
 $latest = [];
 foreach (['entry', 'exit'] as $direction) {
-    $latest[$direction] = run_query($conn, "SELECT s.id, s.scanned_at, TIMESTAMPDIFF(SECOND, s.scanned_at, NOW()) AS seconds_ago, s.rfid_number, s.reader_location, u.id AS person_id, u.first_name, u.last_name, u.username, u.department_course, u.profile_picture, a.username AS scanned_by
-        FROM rfid_scans s LEFT JOIN users u ON u.id = s.user_id LEFT JOIN admins a ON a.id = s.scanned_by_admin_id
+    $latest[$direction] = run_query($conn, "SELECT s.id, s.scanned_at, TIMESTAMPDIFF(SECOND, s.scanned_at, NOW()) AS seconds_ago, s.rfid_number, s.reader_location, u.id AS person_id, COALESCE(u.first_name, tp.full_name) AS first_name, COALESCE(u.last_name, '') AS last_name, COALESCE(u.username, 'Temporary user') AS username, COALESCE(u.department_course, IF(tp.id IS NOT NULL, 'Temporary user', NULL)) AS department_course, COALESCE(u.profile_picture, tp.profile_picture) AS profile_picture, a.username AS scanned_by
+        FROM rfid_scans s LEFT JOIN users u ON u.id = s.user_id LEFT JOIN temporary_rfid_profiles tp ON tp.id = s.temporary_profile_id LEFT JOIN admins a ON a.id = s.scanned_by_admin_id
         WHERE s.result = 'recognized' AND s.direction = ? ORDER BY s.scanned_at DESC, s.id DESC LIMIT 2", 's', [$direction])->fetch_all(MYSQLI_ASSOC);
 }
 $readers = $conn->query("SELECT COALESCE(NULLIF(reader_location, ''), 'Main Gate') AS reader, COUNT(*) AS total FROM rfid_scans GROUP BY reader ORDER BY total DESC LIMIT 50")->fetch_all(MYSQLI_ASSOC);
@@ -288,7 +303,7 @@ $latestHidden = ($_COOKIE['scan_latest_hidden'] ?? '') === '1';
                 <div class="latest-gate-person">
                     <?php echo user_avatar($first, 'user-avatar latest-gate-avatar'); ?>
                     <div class="latest-gate-identity">
-                        <?php if ($first['person_id']): ?><a class="user-name-link" href="users.php?id=<?php echo (int) $first['person_id']; ?>"><?php echo e($firstName ?: '@' . $first['username']); ?></a><?php else: ?><strong>Deleted account</strong><?php endif; ?>
+                        <?php if ($first['person_id']): ?><a class="user-name-link" href="users.php?id=<?php echo (int) $first['person_id']; ?>"><?php echo e($firstName ?: '@' . $first['username']); ?></a><?php else: ?><strong><?php echo e($firstName ?: 'Deleted account'); ?></strong><?php endif; ?>
                         <span><?php echo e($first['department_course'] ?: '@' . ($first['username'] ?? '')); ?></span>
                     </div>
                     <div class="latest-gate-when"><strong><?php echo e(time_ago($first['scanned_at'], (int) $first['seconds_ago'])); ?></strong><span><?php echo e(date('g:i A', strtotime($first['scanned_at']))); ?></span></div>
@@ -304,7 +319,7 @@ $latestHidden = ($_COOKIE['scan_latest_hidden'] ?? '') === '1';
                         <?php foreach (array_slice($people, 1) as $person): $personName = trim(($person['first_name'] ?? '') . ' ' . ($person['last_name'] ?? '')); ?>
                             <li>
                                 <?php echo user_avatar($person); ?>
-                                <span class="latest-gate-list-name"><?php if ($person['person_id']): ?><a class="user-name-link" href="users.php?id=<?php echo (int) $person['person_id']; ?>"><?php echo e($personName ?: '@' . $person['username']); ?></a><?php else: ?>Deleted account<?php endif; ?></span>
+                                <span class="latest-gate-list-name"><?php if ($person['person_id']): ?><a class="user-name-link" href="users.php?id=<?php echo (int) $person['person_id']; ?>"><?php echo e($personName ?: '@' . $person['username']); ?></a><?php else: ?><?php echo e($personName ?: 'Deleted account'); ?><?php endif; ?></span>
                                 <span class="latest-gate-list-reader"><?php echo e($person['reader_location'] ?: 'Main Gate'); ?></span>
                                 <time><?php echo e(time_ago($person['scanned_at'], (int) $person['seconds_ago'])); ?></time>
                             </li>
@@ -327,6 +342,7 @@ $latestHidden = ($_COOKIE['scan_latest_hidden'] ?? '') === '1';
 
 <section class="card security-board">
     <form class="security-filters" method="get" action="scan_history.php" role="search">
+        <?php if ($params['temporary']): ?><input type="hidden" name="temporary" value="<?php echo $params['temporary']; ?>"><?php endif; ?>
         <?php if ($params['type'] !== 'all'): ?><input type="hidden" name="type" value="<?php echo e($params['type']); ?>"><?php endif; ?>
         <label class="user-filter-search"><span class="visually-hidden">Search scans</span><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 5 5"/></svg><input type="search" name="q" value="<?php echo e($params['q']); ?>" placeholder="Search name, card number, reader or operator"></label>
         <label><span class="visually-hidden">Reader</span><select name="reader" data-auto-submit><option value="">All readers</option><?php foreach ($readers as $reader): ?><option value="<?php echo e($reader['reader']); ?>" <?php echo $params['reader'] === $reader['reader'] ? 'selected' : ''; ?>><?php echo e($reader['reader']); ?></option><?php endforeach; ?></select></label>
@@ -363,11 +379,15 @@ $latestHidden = ($_COOKIE['scan_latest_hidden'] ?? '') === '1';
                 <tr id="scan-<?php echo (int) $row['id']; ?>" class="scan-row scan-row-<?php echo $isRecognized ? $direction : $row['result']; ?>"<?php echo $row['client_uuid'] ? ' data-client-uuid="' . e($row['client_uuid']) . '"' : ''; ?>>
                     <td class="cell-nowrap"><span class="sync-dot is-synced" title="Saved in the database<?php echo $row['client_uuid'] && $row['synced_at'] ? ' (synced from a device ' . e(date('M j, g:i A', strtotime($row['synced_at']))) . ')' : ''; ?>"></span><strong><?php echo e(date('g:i:s A', strtotime($row['scanned_at']))); ?></strong></td>
                     <td>
-                        <?php if ($name !== ''): ?>
+                        <?php if ($canAssignCards && !$row['person_id'] && $row['temporary_profile_id']): ?>
+<span class="scan-row-actions" style="float:right">
+<button type="button" class="scan-icon-btn" data-temporary-scan="<?php echo (int) $row['id']; ?>" data-temporary-name="<?php echo e($row['temporary_name'] ?? ''); ?>" data-temporary-photo="<?php echo e($row['temporary_photo'] ?? ''); ?>" data-temporary-student="<?php echo e($row['temporary_student_id'] ?? ''); ?>" data-tip="Temporary info" aria-label="Add or edit temporary info"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="7" r="3"/><path d="M3 21v-3a6 6 0 0 1 12 0v3M19 8v8M15 12h8"/></svg></button>
+<?php if ($row['temporary_profile_id']): ?><button type="button" class="btn-outline btn-sm" data-assign-scan="<?php echo (int) $row['id']; ?>" data-assign-card="<?php echo e(rfid_mask_text($row['rfid_number'])); ?>">Assign card</button><?php endif; ?>
+</span><?php endif; ?><?php if ($name !== ''): ?>
                             <div class="user-identity user-identity-sm"><?php echo user_avatar($row); ?><div><?php if ($row['person_id']): ?><a class="user-name-link" href="users.php?id=<?php echo (int) $row['person_id']; ?>"><?php echo e($name); ?></a><?php else: ?><strong><?php echo e($name); ?></strong><?php endif; ?><small><?php echo e($isFlagged ? 'Card owner · reported missing' : ($row['department_course'] ?: '@' . $row['username'])); ?></small></div></div>
                         <?php else: ?>
                             <div class="user-identity user-identity-sm"><span class="user-avatar user-avatar-unknown" aria-hidden="true">?</span><div><strong>Unknown card</strong><small>Not linked to any account</small></div>
-                                <span class="scan-row-actions"><?php if ($row['result'] === 'unrecognized' && $canAssignCards): ?><button type="button" class="scan-icon-btn" data-assign-scan="<?php echo (int) $row['id']; ?>" data-assign-card="<?php echo e(rfid_mask_text((string) $row['rfid_number'])); ?>" data-tip="Assign to a person" aria-label="Assign this card to a student or employee"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg></button><?php endif; ?><?php if ($canFlagCards && in_array($row['result'], ['unrecognized', 'flagged'], true)): $flagging = $row['result'] === 'unrecognized'; ?><form method="post" action="scan_history.php" data-native onsubmit="return confirm('<?php echo $flagging ? 'Flag this card? Its taps will show as flagged and Security Logs gets a report.' : 'Unflag this card? Its next tap shows as unknown again.'; ?>')"><input type="hidden" name="_csrf" value="<?php echo e(csrf_token()); ?>"><input type="hidden" name="action" value="<?php echo $flagging ? 'flag_card' : 'unflag_card'; ?>"><input type="hidden" name="scan_id" value="<?php echo (int) $row['id']; ?>"><input type="hidden" name="return_query" value="<?php echo e($scanReturnQuery); ?>"><button type="submit" class="scan-icon-btn<?php echo $flagging ? ' is-flag' : ''; ?>" data-tip="<?php echo $flagging ? 'Flag this card' : 'Unflag this card'; ?>" aria-label="<?php echo $flagging ? 'Flag this card' : 'Unflag this card'; ?>"><svg viewBox="0 0 24 24" aria-hidden="true"><?php echo $flagging ? '<path d="M5 21V4m0 0h11l-2 4 2 4H5"/>' : '<path d="M5 21V4m0 0h11l-2 4 2 4H5M3 3l18 18"/>'; ?></svg></button></form><?php endif; ?></span></div>
+                                <span class="scan-row-actions"><?php if ($row['result'] === 'unrecognized' && $canAssignCards): ?><button type="button" class="scan-icon-btn" data-assign-scan="<?php echo (int) $row['id']; ?>" data-assign-card="<?php echo e(rfid_mask_text((string) $row['rfid_number'])); ?>" data-tip="Assign to a person" aria-label="Assign this card to a student or employee"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg></button><?php endif; ?><?php if ($canFlagCards && in_array($row['result'], ['unrecognized', 'flagged'], true)): $flagging = $row['result'] === 'unrecognized'; ?><form method="post" action="scan_history.php" data-native onsubmit="return confirm('<?php echo $flagging ? 'Flag this card? Its taps will show as flagged and Security Logs gets a report.' : 'Unflag this card? Its next tap shows as unknown again.'; ?>')"><input type="hidden" name="_csrf" value="<?php echo e(csrf_token()); ?>"><input type="hidden" name="action" value="<?php echo $flagging ? 'flag_card' : 'unflag_card'; ?>"><input type="hidden" name="scan_id" value="<?php echo (int) $row['id']; ?>"><input type="hidden" name="return_query" value="<?php echo e($scanReturnQuery); ?>"><button type="submit" class="scan-icon-btn<?php echo $flagging ? ' is-flag' : ''; ?>" data-tip="<?php echo $flagging ? 'Flag this card' : 'Unflag this card'; ?>" aria-label="<?php echo $flagging ? 'Flag this card' : 'Unflag this card'; ?>"><svg viewBox="0 0 24 24" aria-hidden="true"><?php echo $flagging ? '<path d="M5 21V4m0 0h11l-2 4 2 4H5"/>' : '<path d="M5 21V4m0 0h11l-2 4 2 4H5M3 3l18 18"/>'; ?></svg></button></form><?php endif; ?><?php if ($canAssignCards && $row['result'] === 'unrecognized'): ?><button type="button" class="scan-icon-btn" data-temporary-scan="<?php echo (int) $row['id']; ?>" data-tip="Add temporary info" aria-label="Add temporary name and student ID"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="7" r="3"/><path d="M3 21v-3a6 6 0 0 1 12 0v3M19 8v8M15 12h8"/></svg></button><?php endif; ?></span></div>
                         <?php endif; ?>
                     </td>
                     <td>
@@ -524,4 +544,5 @@ $latestHidden = ($_COOKIE['scan_latest_hidden'] ?? '') === '1';
         });
     })();
 </script>
-<?php require __DIR__ . '/../includes/admin_layout_end.php'; ?>
+<?php require __DIR__ . '/../includes/temporary_user_dialog.php';
+require __DIR__ . '/../includes/admin_layout_end.php'; ?>

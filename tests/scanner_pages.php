@@ -7,7 +7,7 @@ if (PHP_SAPI !== 'cli') {
     exit;
 }
 
-$scenarios = ['flag_and_unflag_card', 'assign_unknown_card', 'assign_card_taken', 'history_latest_cards', 'history_lists_scans','history_type_filter', 'history_legacy_direction', 'history_reader_filter', 'history_date_filter', 'history_pagination', 'scanner_renders', 'scanner_records_entry', 'scanner_unknown_card'];
+$scenarios = ['flag_and_unflag_card', 'assign_unknown_card', 'assign_temporary_card', 'assign_card_taken', 'history_latest_cards', 'history_lists_scans','history_type_filter', 'history_legacy_direction', 'history_reader_filter', 'history_date_filter', 'history_pagination', 'scanner_renders', 'scanner_records_entry', 'scanner_unknown_card'];
 $scenario = $argv[1] ?? null;
 
 if ($scenario === null) {
@@ -111,9 +111,15 @@ switch ($scenario) {
                 'flagging an unknown card blocks it: the tap and later taps are flagged, with a report in Security Logs'];
         };
         break;
+    case 'assign_temporary_card':
     case 'assign_unknown_card':
         // An admin links the unknown card to the owner (who has no card); the next tap would be recognized.
         $unknownScan = (int) $conn->query("SELECT id FROM rfid_scans WHERE rfid_number = '{$unknownCard}' LIMIT 1")->fetch_assoc()['id'];
+        if ($scenario === 'assign_temporary_card') {
+            temporary_card_save($conn, $unknownScan, 'Temporary Card Holder', '2026-TEMP');
+            $temporaryTap = scan_record($conn, (int) $_SESSION['admin']['id'], $unknownCard, 'auto', 'entry', 'Main Gate');
+            $unknownScan = $temporaryTap['id'];
+        }
         $_SERVER['REQUEST_METHOD'] = 'POST';
         $_POST = ['action' => 'assign_card', 'scan_id' => $unknownScan, 'user_id' => $users['owner'], '_csrf' => csrf_token()];
         $testCheck = static function () use ($conn, $users, $unknownCard): array {
