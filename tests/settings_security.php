@@ -9,7 +9,7 @@ if (PHP_SAPI !== 'cli') {
     exit;
 }
 
-$scenarios = ['user_change_needs_current', 'user_wrong_current_refused', 'user_right_current_changes', 'user_wrong_guesses_count',
+$scenarios = ['student_number_editable', 'student_number_change', 'student_number_duplicate', 'student_number_username_conflict', 'student_number_invalid', 'student_number_failed_profile', 'employee_number_unchanged', 'user_change_needs_current', 'user_wrong_current_refused', 'user_right_current_changes', 'user_wrong_guesses_count',
     'user_forgot_sends_link', 'admin_change_needs_current', 'admin_right_current_changes'];
 $scenario = $argv[1] ?? null;
 
@@ -77,6 +77,46 @@ $adminForm = static fn(string $current) => ['_csrf' => csrf_token(), 'first_name
 $page = null; // the page to post to (loaded at the end, at the top level, where $conn is in scope)
 
 switch ($scenario) {
+    case 'student_number_editable':
+    case 'student_number_change':
+    case 'student_number_duplicate':
+    case 'student_number_username_conflict':
+    case 'student_number_invalid':
+    case 'student_number_failed_profile':
+    case 'employee_number_unchanged':
+        $id = $makeUser();
+        $oldNumber = '2026-OLD-' . strtoupper($prefix);
+        $newNumber = '2026-NEW-' . strtoupper($prefix);
+        $stmt = $conn->prepare('UPDATE users SET id_number = ? WHERE id = ?');
+        $stmt->bind_param('si', $oldNumber, $id); $stmt->execute();
+        if ($scenario === 'employee_number_unchanged') $conn->query("UPDATE users SET account_role = 'employee' WHERE id = {$id}");
+        $_SESSION['user'] = ['id' => $id, 'username' => $prefix];
+        $_POST = $userForm($oldPassword);
+        $_POST['new_password'] = $_POST['confirm_password'] = '';
+        $_POST['id_number'] = '  ' . strtolower($newNumber) . '  ';
+        if (in_array($scenario, ['student_number_duplicate', 'student_number_username_conflict'], true)) {
+            $otherName = $scenario === 'student_number_username_conflict' ? $newNumber : $prefix . '-other';
+            $otherNumber = $scenario === 'student_number_duplicate' ? $newNumber : null;
+            $otherEmail = $prefix . '-other@example.test';
+            $stmt = $conn->prepare("INSERT INTO users (username, password_hash, first_name, last_name, email, phone, department_course, id_number) VALUES (?, 'x', 'Other', 'Student', ?, '', 'BS Testing', ?)");
+            $stmt->bind_param('sss', $otherName, $otherEmail, $otherNumber); $stmt->execute();
+        }
+        if ($scenario === 'student_number_invalid') $_POST['id_number'] = 'bad!';
+        if ($scenario === 'student_number_failed_profile') {
+            $_POST['new_password'] = $_POST['confirm_password'] = $newPassword;
+            $_POST['current_password'] = 'wrong';
+        }
+        $testCheck = static function () use ($conn, $id, $scenario, $oldNumber, $newNumber): array {
+            $saved = $conn->query("SELECT id_number FROM users WHERE id = {$id}")->fetch_assoc()['id_number'];
+            if ($scenario === 'student_number_editable') {
+                return [str_contains($GLOBALS['zz_out'] ?? '', 'name="id_number"') && str_contains($GLOBALS['zz_out'] ?? '', 'value="' . $oldNumber . '"'), 'existing student numbers have an editable populated field'];
+            }
+            if ($scenario === 'student_number_change') return [$saved === $newNumber && empty($_SESSION['flash']['error']), 'a student can change and normalize their existing number'];
+            if ($scenario === 'employee_number_unchanged') return [$saved === $oldNumber, 'existing employee numbers keep their current editing policy'];
+            return [$saved === $oldNumber && !empty($_SESSION['flash']['error']), 'invalid, duplicate or failed profile changes keep the original student number'];
+        };
+        $page = 'user/settings.php';
+        break;
     case 'user_change_needs_current':
     case 'user_wrong_current_refused':
     case 'user_right_current_changes':
@@ -126,7 +166,7 @@ switch ($scenario) {
         break;
 }
 if ($page !== null) {
-    $_SERVER['REQUEST_METHOD'] = 'POST';
+    $_SERVER['REQUEST_METHOD'] = $scenario === 'student_number_editable' ? 'GET' : 'POST';
     $_SERVER['SCRIPT_NAME'] = '/CampusPresense_2.0/' . $page;
     ob_start();
     require __DIR__ . '/../' . $page;

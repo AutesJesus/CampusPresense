@@ -230,22 +230,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 
     $userId = (int) current_user()['id'];
-    // The school ID number can be added once here; after that only an administrator changes it.
-    $newIdNumber = id_number_normalize((string) ($_POST['id_number'] ?? ''));
-    if ($newIdNumber !== '' && empty($profile['id_number'])) {
+    // Students can correct their number. Employee numbers retain the existing add-once policy.
+    $newIdNumber = (string) ($profile['id_number'] ?? '');
+    $canEditIdNumber = ($profile['account_role'] ?? 'student') === 'student' || $newIdNumber === '';
+    if ($canEditIdNumber && array_key_exists('id_number', $_POST)) {
+        $newIdNumber = id_number_normalize((string) $_POST['id_number']);
         $idLabel = id_number_label(($profile['account_role'] ?? 'student') === 'student' ? 'student' : 'employee');
-        if (!id_number_valid($newIdNumber)) {
+        if (($newIdNumber === '' && !empty($profile['id_number'])) || ($newIdNumber !== '' && !id_number_valid($newIdNumber))) {
             flash('error', $idLabel . ' should be 4–30 letters, numbers or dashes, as printed on your school ID.');
             redirect('settings.php');
         }
-        if (id_number_conflict($conn, $newIdNumber, $userId)) {
+        if ($newIdNumber !== '' && id_number_conflict($conn, $newIdNumber, $userId)) {
             flash('error', 'That ' . strtolower($idLabel) . ' is already registered to another account. Ask an administrator for help.');
             redirect('settings.php');
         }
-        $setId = $conn->prepare('UPDATE users SET id_number = ? WHERE id = ? AND id_number IS NULL');
-        $setId->bind_param('si', $newIdNumber, $userId);
-        $setId->execute();
-        $setId->close();
     }
     if ($newPassword !== '' || $confirmPassword !== '') {
         if ($newPassword !== $confirmPassword) {
@@ -314,11 +312,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $savedEmail2fa = $wantsEmail2fa && !empty($profile['email_2fa_enabled']) && !$emailChanged ? 1 : 0;
     $update = $conn->prepare('
         UPDATE users
-        SET first_name = ?, last_name = ?, middle_name = ?, has_middle_name = ?, email = ?, phone = ?, department_course = ?, rfid_supported = ?, rfid_number = NULLIF(?, \'\'), profile_picture = ?, cover_picture = ?, ui_theme = ?, receive_email_notifications = ?, receive_sms_notifications = ?, receive_push_notifications = ?, email_2fa_enabled = ?
+        SET first_name = ?, last_name = ?, middle_name = ?, has_middle_name = ?, email = ?, phone = ?, department_course = ?, rfid_supported = ?, rfid_number = NULLIF(?, \'\'), profile_picture = ?, cover_picture = ?, ui_theme = ?, receive_email_notifications = ?, receive_sms_notifications = ?, receive_push_notifications = ?, email_2fa_enabled = ?, id_number = NULLIF(?, \'\')
         WHERE id = ?
     ');
     $update->bind_param(
-        'sssisssissssiiiii',
+        'sssisssissssiiiisi',
         $firstName,
         $lastName,
         $middleName,
@@ -335,6 +333,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $receiveTexts,
         $receivePushes,
         $savedEmail2fa,
+        $newIdNumber,
         $userId
     );
     $update->execute();
@@ -465,10 +464,11 @@ $icon = static fn(string $name): string => '<svg viewBox="0 0 24 24" aria-hidden
                 <div class="settings-fields">
                     <div class="settings-field-wide"><span class="settings-label">Username</span><div class="settings-readonly">@<?php echo e($profile['username']); ?><small>Usernames can't be changed</small></div></div>
                     <?php $idLabel = id_number_label(($profile['account_role'] ?? 'student') === 'student' ? 'student' : 'employee'); ?>
-                    <?php if (!empty($profile['id_number'])): ?>
-                    <div class="settings-field-wide"><span class="settings-label"><?php echo e($idLabel); ?></span><div class="settings-readonly settings-mono"><?php echo e($profile['id_number']); ?><small>You can sign in with it · ask an administrator if it needs correcting</small></div></div>
+                    <?php $studentCanEditNumber = ($profile['account_role'] ?? 'student') === 'student'; ?>
+                    <?php if ($studentCanEditNumber || empty($profile['id_number'])): ?>
+                    <div class="settings-field-wide"><label for="id_number"><?php echo e($idLabel); ?><?php if (!$studentCanEditNumber): ?> <span class="settings-optional">add once</span><?php endif; ?></label><input id="id_number" name="id_number" type="text" maxlength="30" autocomplete="off" autocapitalize="characters" spellcheck="false" class="settings-mono" value="<?php echo e($profile['id_number'] ?? ''); ?>" <?php echo $studentCanEditNumber && !empty($profile['id_number']) ? 'required' : ''; ?> placeholder="As printed on your school ID, e.g. 2023-12345"><small class="settings-hint"><?php echo $studentCanEditNumber ? 'You can update your student number here. Use the saved number to sign in.' : 'After saving it can only be changed by an administrator. You can sign in with it.'; ?></small></div>
                     <?php else: ?>
-                    <div class="settings-field-wide"><label for="id_number"><?php echo e($idLabel); ?> <span class="settings-optional">add once</span></label><input id="id_number" name="id_number" type="text" maxlength="30" autocomplete="off" autocapitalize="characters" spellcheck="false" class="settings-mono" placeholder="As printed on your school ID, e.g. 2023-12345"><small class="settings-hint">After saving it can only be changed by an administrator. You'll be able to sign in with it.</small></div>
+                    <div class="settings-field-wide"><span class="settings-label"><?php echo e($idLabel); ?></span><div class="settings-readonly settings-mono"><?php echo e($profile['id_number']); ?><small>You can sign in with it ? ask an administrator if it needs correcting</small></div></div>
                     <?php endif; ?>
                     <div><label for="first_name">First name</label><input id="first_name" name="first_name" type="text" required autocomplete="given-name" value="<?php echo e($profile['first_name']); ?>"></div>
                     <div><label for="last_name">Last name</label><input id="last_name" name="last_name" type="text" required autocomplete="family-name" value="<?php echo e($profile['last_name']); ?>"></div>
