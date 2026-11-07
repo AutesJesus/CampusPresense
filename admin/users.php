@@ -204,6 +204,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $rfidNumber = trim($_POST['rfid_number'] ?? '');
         $idNumber = id_number_normalize((string) ($_POST['id_number'] ?? ''));
         $accountRole = $_POST['account_role'] ?? (string) $userBefore['account_role'];
+        if (staff_user_linked_role($conn, $selectedId)) $accountRole = 'employee';
         $yearInput = (string) ($_POST['year_level'] ?? '');
         if (!in_array($accountRole, ['student', 'employee'], true)) {
             flash('error', 'Choose a valid account role.');
@@ -402,7 +403,7 @@ $orderSql = [
     'newest' => 'u.created_at DESC, u.id DESC',
     'last_scan' => 'last_scan_at IS NULL, last_scan_at DESC, u.id DESC',
 ][$params['sort']];
-$listColumns = "u.id, u.username, u.id_number, u.first_name, u.last_name, u.email, u.phone, u.department_course, u.year_level, u.account_role, u.rfid_number, u.profile_picture, u.is_banned, u.is_flagged, u.flag_note, u.role_request_status, u.created_at,
+$listColumns = "u.id, u.username, u.id_number, u.first_name, u.last_name, u.email, u.phone, u.department_course, u.year_level, u.account_role, u.rfid_number, u.profile_picture, u.is_banned, u.is_flagged, u.flag_note, u.role_request_status, u.created_at, (SELECT a.role FROM admins a WHERE a.linked_user_id = u.id AND a.is_active = 1 AND a.role IN ('admin', 'security', 'drrm') LIMIT 1) AS staff_role,
     (SELECT MAX(s.scanned_at) FROM rfid_scans s WHERE s.user_id = u.id AND s.source = 'card') AS last_scan_at";
 
 if (($_GET['export'] ?? '') === 'csv') {
@@ -436,7 +437,7 @@ $selectedUser = null;
 $history = null;
 $userStats = null;
 if ($selectedId) {
-    $profileQuery = $conn->prepare('SELECT id, username, id_number, first_name, middle_name, has_middle_name, last_name, email, phone, department_course, year_level, account_role, role_request_status, rfid_number, rfid_supported, profile_picture, is_banned, is_flagged, flag_note, email_verified_at, email_2fa_enabled, created_at FROM users WHERE id = ? AND deleted_at IS NULL LIMIT 1');
+    $profileQuery = $conn->prepare("SELECT id, username, id_number, first_name, middle_name, has_middle_name, last_name, email, phone, department_course, year_level, account_role, role_request_status, rfid_number, rfid_supported, profile_picture, is_banned, is_flagged, flag_note, email_verified_at, email_2fa_enabled, created_at, (SELECT a.role FROM admins a WHERE a.linked_user_id = users.id AND a.is_active = 1 AND a.role IN ('admin', 'security', 'drrm') LIMIT 1) AS staff_role FROM users WHERE id = ? AND deleted_at IS NULL LIMIT 1");
     $profileQuery->bind_param('i', $selectedId);
     $profileQuery->execute();
     $selectedUser = $profileQuery->get_result()->fetch_assoc();
@@ -671,7 +672,7 @@ $statusChips = [
                     <td class="cell-check"><input type="checkbox" class="user-select" name="user_ids[]" value="<?php echo (int) $user['id']; ?>" form="bulk-users" aria-label="Select <?php echo e($fullName); ?>"></td>
                     <td><div class="user-identity"><?php echo user_avatar($user); ?><div><a class="user-name-link" href="<?php echo e($manageUrl); ?>" data-user-open><?php echo e($fullName); ?></a><small><?php echo $user['id_number'] ? '<span class="user-id-number">' . e($user['id_number']) . '</span> · ' : ''; ?>@<?php echo e($user['username']); ?> · <?php echo e($user['email']); ?></small></div></div></td>
                     <td><span class="user-dept"><?php echo e($user['department_course']); ?></span><?php if (!empty($user['year_level']) && $user['account_role'] === 'student'): ?><small class="muted">Year <?php echo (int) $user['year_level']; ?></small><?php endif; ?></td>
-                    <td><span class="role-badge role-badge-<?php echo e($user['account_role']); ?>"><?php echo e(ucfirst((string) $user['account_role'])); ?></span><?php if ($user['role_request_status'] === 'pending'): ?><small class="role-pending">Request pending</small><?php endif; ?></td>
+                    <td><span class="role-badge role-badge-<?php echo e($user['account_role']); ?>"><?php echo e(ucfirst((string) $user['account_role'])); ?></span><?php echo staff_user_badge($user['staff_role'] ?? null); ?><?php if ($user['role_request_status'] === 'pending'): ?><small class="role-pending">Request pending</small><?php endif; ?></td>
                     <td><?php if (!empty($user['rfid_number'])): ?><?php echo rfid_masked($user['rfid_number']); ?><?php else: ?><span class="muted">Not linked</span><?php endif; ?></td>
                     <td class="cell-nowrap <?php echo $user['last_scan_at'] ? '' : 'muted'; ?>"><?php echo e(friendly_time($user['last_scan_at'])); ?></td>
                     <td><div class="user-badges"><?php if (!empty($user['is_banned'])): ?><span class="scan-badge scan-badge-error">Banned</span><?php else: ?><span class="scan-badge scan-badge-ok">Active</span><?php endif; ?><?php if (!empty($user['is_flagged'])): ?><span class="scan-badge scan-badge-warn" <?php echo !empty($user['flag_note']) ? 'title="' . e($user['flag_note']) . '"' : ''; ?>>Flagged</span><?php endif; ?></div></td>
@@ -712,7 +713,7 @@ $statusChips = [
             <div class="user-badges">
                 <?php if (!empty($selectedUser['is_banned'])): ?><span class="scan-badge scan-badge-error">Banned</span><?php else: ?><span class="scan-badge scan-badge-ok">Active</span><?php endif; ?>
                 <?php if (!empty($selectedUser['is_flagged'])): ?><span class="scan-badge scan-badge-warn">Flagged</span><?php endif; ?>
-                <span class="role-badge role-badge-<?php echo e($selectedUser['account_role']); ?>"><?php echo e(ucfirst((string) $selectedUser['account_role'])); ?></span>
+                <span class="role-badge role-badge-<?php echo e($selectedUser['account_role']); ?>"><?php echo e(ucfirst((string) $selectedUser['account_role'])); ?></span><?php echo staff_user_badge($selectedUser['staff_role'] ?? null); ?>
                 <?php if (!empty($selectedUser['email_2fa_enabled'])): ?><span class="scan-badge scan-badge-exit">2-step sign-in</span><?php endif; ?>
                 <?php if (empty($selectedUser['email_verified_at'])): ?><span class="scan-badge scan-badge-warn">Email unverified</span><?php endif; ?>
             </div>
@@ -756,7 +757,7 @@ $statusChips = [
                 <fieldset><legend>Campus &amp; card</legend>
                     <div class="user-form-grid">
                         <div class="user-form-wide"><label for="manage-department">Program / Department</label><select id="manage-department" name="department_course" required><?php echo program_options($conn, (string) $selectedUser['department_course']); ?></select></div>
-                        <div><label for="manage-role">Account role</label><select id="manage-role" name="account_role" data-role-select><option value="student" <?php echo $selectedUser['account_role'] === 'student' ? 'selected' : ''; ?>>Student</option><option value="employee" <?php echo $selectedUser['account_role'] === 'employee' ? 'selected' : ''; ?>>Employee</option></select></div>
+                        <div><label for="manage-role">Account role</label><select id="manage-role" name="account_role" data-role-select <?php echo staff_user_linked_role($conn, (int) $selectedUser['id']) ? 'disabled title="Staff profiles use the Employee role"' : ''; ?>><option value="student" <?php echo $selectedUser['account_role'] === 'student' ? 'selected' : ''; ?>>Student</option><option value="employee" <?php echo $selectedUser['account_role'] === 'employee' ? 'selected' : ''; ?>>Employee</option></select></div>
                         <div data-year-field><label for="manage-year">Year level</label><select id="manage-year" name="year_level"><option value="">Not set</option><?php for ($year = 1; $year <= 5; $year++): ?><option value="<?php echo $year; ?>" <?php echo (int) ($selectedUser['year_level'] ?? 0) === $year ? 'selected' : ''; ?>>Year <?php echo $year; ?></option><?php endfor; ?></select></div>
                         <div class="user-form-wide"><label for="manage-rfid">RFID number <span class="optional"><?php echo empty($selectedUser['rfid_supported']) ? 'User marked their ID as not RFID supported' : 'Leave blank to unlink'; ?></span></label><input id="manage-rfid" name="rfid_number" type="text" maxlength="64" autocomplete="off" value="<?php echo e($selectedUser['rfid_number'] ?? ''); ?>" placeholder="No card linked"></div>
                     </div>

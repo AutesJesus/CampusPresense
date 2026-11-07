@@ -5,6 +5,29 @@ function staff_user_role_allowed(string $role): bool
     return in_array($role, ['admin', 'security', 'drrm'], true);
 }
 
+/** Keep the personal account's campus role consistent with its assigned staff role. */
+function staff_user_enforce_employee(mysqli $conn): void
+{
+    $conn->query("UPDATE users u JOIN admins a ON a.linked_user_id = u.id
+        SET u.account_role = 'employee', u.requested_role = 'employee', u.role_request_status = 'approved', u.year_level = NULL
+        WHERE a.role IN ('admin', 'security', 'drrm') AND u.deleted_at IS NULL
+        AND (u.account_role <> 'employee' OR u.requested_role <> 'employee' OR u.role_request_status <> 'approved' OR u.year_level IS NOT NULL)");
+}
+
+function staff_user_badge(?string $role): string
+{
+    if (!$role || !staff_user_role_allowed($role)) return '';
+    return '<span class="role-badge staff-role-tag staff-role-tag-' . $role . '" title="Campus staff role">' . strtoupper($role) . '</span>';
+}
+
+function staff_user_linked_role(mysqli $conn, int $userId): ?string
+{
+    $stmt = $conn->prepare("SELECT role FROM admins WHERE linked_user_id = ? AND role IN ('admin', 'security', 'drrm') LIMIT 1");
+    $stmt->bind_param('i', $userId);
+    $stmt->execute();
+    return $stmt->get_result()->fetch_assoc()['role'] ?? null;
+}
+
 function staff_user_account(mysqli $conn, int $adminId): ?array
 {
     $stmt = $conn->prepare('SELECT u.* FROM admins a JOIN users u ON u.id = a.linked_user_id WHERE a.id = ? LIMIT 1');
@@ -28,6 +51,7 @@ function staff_user_session_valid(mysqli $conn): bool
 
 function staff_user_open(mysqli $conn): void
 {
+    staff_user_enforce_employee($conn);
     $adminId = (int) (current_admin()['id'] ?? 0);
     $user = staff_user_account($conn, $adminId);
     if (!$user || $user['deleted_at'] || $user['is_banned'] || lockdown_on($conn, 'lockdown.user_signin')) {
@@ -97,6 +121,7 @@ function staff_user_setup(mysqli $conn, array $fields, bool $linkCurrent = false
         $stmt->bind_param('ii', $userId, $adminId);
         $stmt->execute();
         admin_audit_log($conn, 'staff_user_profile_linked', 'user', $userId, ['existing_account' => $linkCurrent]);
+        staff_user_enforce_employee($conn);
         db_commit($conn);
         return null;
     } catch (Throwable $error) {

@@ -445,7 +445,7 @@ $icon = static fn(string $name): string => '<svg viewBox="0 0 24 24" aria-hidden
             </div>
             <div class="settings-identity">
                 <h2 id="profile-settings-heading"><?php echo e($fullName !== '' ? $fullName : $profile['username']); ?></h2>
-                <p><span class="settings-role"><?php echo e(ucfirst($profile['account_role'] ?? 'student')); ?></span><span>@<?php echo e($profile['username']); ?></span><?php if (!empty($profile['department_course'])): ?><span><?php echo e($profile['department_course']); ?></span><?php endif; ?></p>
+                <p><span class="settings-role"><?php echo e(ucfirst($profile['account_role'] ?? 'student')); ?></span><?php echo staff_user_badge($profile['staff_role'] ?? null); ?><span>@<?php echo e($profile['username']); ?></span><?php if (!empty($profile['department_course'])): ?><span><?php echo e($profile['department_course']); ?></span><?php endif; ?></p>
             </div>
             <div class="settings-hero-chips">
                 <a class="settings-status-chip <?php echo $cardChip[0]; ?>" href="#campus-id"><i aria-hidden="true"></i><?php echo e($cardChip[1]); ?></a>

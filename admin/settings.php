@@ -215,7 +215,7 @@ $icon = static fn(string $name): string => '<svg viewBox="0 0 24 24" aria-hidden
             </div>
             <div class="settings-identity">
                 <h2 id="profile-settings-heading"><?php echo e($fullName !== '' ? $fullName : $profile['username']); ?></h2>
-                <p><span class="settings-role"><?php echo e(staff_role() === 'admin' ? 'Administrator' : RBAC_STAFF_ROLES[staff_role()]['label'] . ' staff'); ?></span><span>@<?php echo e($profile['username']); ?></span><?php if (!empty($profile['email'])): ?><span><?php echo e($profile['email']); ?></span><?php endif; ?></p>
+                <p><?php if (staff_user_role_allowed(staff_role())): ?><span class="settings-role">Employee</span><?php echo staff_user_badge(staff_role()); ?><?php else: ?><span class="settings-role"><?php echo e(staff_role() === 'admin' ? 'Administrator' : RBAC_STAFF_ROLES[staff_role()]['label'] . ' staff'); ?></span><?php endif; ?><span>@<?php echo e($profile['username']); ?></span><?php if (!empty($profile['email'])): ?><span><?php echo e($profile['email']); ?></span><?php endif; ?></p>
             </div>
             <span class="settings-status-chip <?php echo $mustChange ? 'tone-danger' : 'tone-ok'; ?>"><i aria-hidden="true"></i><?php echo $mustChange ? 'Password change required' : 'Account secured'; ?></span>
         </div>

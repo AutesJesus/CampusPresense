@@ -125,6 +125,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $newId = (int) $conn->insert_id;
         $stmt->close();
         admin_audit_log($conn, 'staff_account_created', 'admin', $newId, ['username' => $username, 'role' => $role] + ($linkedUser ? ['from_user' => '@' . $linkedUser['username']] : []));
+        staff_user_enforce_employee($conn);
         flash('ok', "Created @{$username} as " . RBAC_STAFF_ROLES[$role]['label'] . ($linkedUser ? ' for ' . trim($linkedUser['first_name'] . ' ' . $linkedUser['last_name']) : '') . '. Share the temporary password with them privately; they must change it when they first sign in.');
         $back('staff');
     }
@@ -147,6 +148,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $stmt->execute();
         $stmt->close();
         admin_audit_log($conn, 'staff_role_changed', 'admin', (int) $staff['id'], ['username' => $staff['username'], 'from' => $staff['role'], 'to' => $role]);
+        staff_user_enforce_employee($conn);
         flash('ok', "@{$staff['username']} is now " . RBAC_STAFF_ROLES[$role]['label'] . '.');
     } elseif ($action === 'toggle_active') {
         $turnOn = !(int) $staff['is_active'];
