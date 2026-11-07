@@ -3,6 +3,7 @@ require_once __DIR__ . '/../includes/init.php';
 require_user();
 
 $profile = user_profile($conn);
+$employeeIdOptional = ($profile['account_role'] ?? 'student') === 'employee';
 $usingStaffLogin = !empty($_SESSION['staff_user_admin_id']);
 $error = flash('error');
 $ok = flash('ok');
@@ -235,7 +236,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (array_key_exists('id_number', $_POST)) {
         $newIdNumber = id_number_normalize((string) $_POST['id_number']);
         $idLabel = 'School / Employee ID';
-        if (($newIdNumber === '' && !empty($profile['id_number'])) || ($newIdNumber !== '' && !id_number_valid($newIdNumber))) {
+        if (($newIdNumber === '' && !empty($profile['id_number']) && !$employeeIdOptional) || ($newIdNumber !== '' && !id_number_valid($newIdNumber))) {
             flash('error', $idLabel . ' should be 4–30 letters, numbers or dashes, as printed on your school or employee ID.');
             redirect('settings.php');
         }
@@ -462,7 +463,7 @@ $icon = static fn(string $name): string => '<svg viewBox="0 0 24 24" aria-hidden
                 <header class="settings-card-head"><span class="settings-card-icon"><?php echo $icon('person'); ?></span><div><h3 id="personal-title">Personal information</h3><p>Your name and contact details, as administrators see them.</p></div></header>
                 <div class="settings-fields">
                     <div class="settings-field-wide"><span class="settings-label">Username</span><div class="settings-readonly">@<?php echo e($profile['username']); ?><small>Usernames can't be changed</small></div></div>
-                    <div class="settings-field-wide"><label for="id_number">School / Employee ID</label><input id="id_number" name="id_number" type="text" maxlength="30" autocomplete="off" autocapitalize="characters" spellcheck="false" class="settings-mono" value="<?php echo e($profile['id_number'] ?? ''); ?>" <?php echo !empty($profile['id_number']) ? 'required' : ''; ?> placeholder="As printed on your school or employee ID"><small class="settings-hint">You can update your school / employee ID here. Use the saved ID number to sign in.</small></div>
+                    <div class="settings-field-wide"><label for="id_number">School / Employee ID<?php if ($employeeIdOptional): ?> <span class="settings-optional">optional</span><?php endif; ?></label><input id="id_number" name="id_number" type="text" maxlength="30" autocomplete="off" autocapitalize="characters" spellcheck="false" class="settings-mono" value="<?php echo e($profile['id_number'] ?? ''); ?>" <?php echo !$employeeIdOptional && !empty($profile['id_number']) ? 'required' : ''; ?> placeholder="As printed on your school or employee ID"><small class="settings-hint"><?php echo $employeeIdOptional ? 'Optional for employees. You can leave this blank or update it later.' : 'You can update your school / employee ID here. Use the saved ID number to sign in.'; ?></small></div>
                     <div><label for="first_name">First name</label><input id="first_name" name="first_name" type="text" required autocomplete="given-name" value="<?php echo e($profile['first_name']); ?>"></div>
                     <div><label for="last_name">Last name</label><input id="last_name" name="last_name" type="text" required autocomplete="family-name" value="<?php echo e($profile['last_name']); ?>"></div>
                     <div class="settings-field-wide">
