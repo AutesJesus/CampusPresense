@@ -28,19 +28,13 @@ if ($user) {
     }
 } elseif ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $action = (string) ($_POST['action'] ?? 'create');
-    if ($action === 'link_existing' || ($action === 'create' && staff_user_existing_email($conn, trim((string) ($_POST['email'] ?? ''))))) {
-        $error = $action === 'create' && strcasecmp(trim((string) ($_POST['email'] ?? '')), trim((string) $staff['email'])) !== 0
-            ? 'That email belongs to an existing campus account. Sign in to that account first to link it.'
-            : staff_user_link_existing($conn);
-    } elseif (in_array($action, ['create', 'link_current'], true)) {
+    if (in_array($action, ['create', 'link_current'], true)) {
         $error = staff_user_setup($conn, $_POST, $action === 'link_current');
     } else {
-        $error = 'Reload this page to link your existing campus account.';
+        $error = 'Reload this page to create your separate campus profile.';
     }
     if (!$error) redirect('user_portal.php');
 }
-$linkEmail = trim((string) ($staff['email'] ?? ''));
-$existingEmail = $linkEmail !== '' ? staff_user_existing_email($conn, $linkEmail) : null;
 require_once __DIR__ . '/../includes/auth_layout.php';
 auth_page_start('Your campus profile', ['base' => '../', 'portal' => 'admin']);
 ?>
@@ -53,8 +47,8 @@ auth_page_start('Your campus profile', ['base' => '../', 'portal' => 'admin']);
     <p>Link your signed-in campus account, <strong>@<?php echo e(current_user()['username']); ?></strong>, to your staff login.</p>
     <button type="submit" class="auth-submit">Link my campus account</button>
 </form>
-<?php else: ?>
-<?php if (!$existingEmail): ?>
+<?php endif; ?>
+
 <form class="auth-form" method="post" data-native>
     <input type="hidden" name="_csrf" value="<?php echo e(csrf_token()); ?>"><input type="hidden" name="action" value="create">
     <?php foreach (['first_name' => 'First name', 'last_name' => 'Last name', 'email' => 'Email', 'department' => 'Department', 'phone' => 'Phone (optional)'] as $key => $label): ?>
@@ -62,16 +56,7 @@ auth_page_start('Your campus profile', ['base' => '../', 'portal' => 'admin']);
     <?php endforeach; ?>
     <button type="submit" class="auth-submit">Create my campus profile</button>
 </form>
-<?php else: ?>
-<p>Your email already has a campus account. Link it to your staff login to keep your existing profile, RFID card and history.</p>
-<form class="auth-form" method="post" data-native>
-    <input type="hidden" name="_csrf" value="<?php echo e(csrf_token()); ?>"><input type="hidden" name="action" value="link_existing">
-    <p><strong><?php echo e($linkEmail); ?></strong></p>
-    <button type="submit" class="auth-submit">Link my existing account</button>
-</form>
-<?php endif; ?>
-<p class="auth-switch">You can also <a href="../login.php">sign in to your existing campus account</a>, then return here to link it.</p>
-<?php endif; ?>
+<p class="auth-switch">A shared email keeps accounts separate. To intentionally link your own existing account, <a href="../login.php">sign in to it</a> and return here.</p>
 <?php endif; ?>
 <p class="auth-switch"><a href="dashboard.php">Back to staff console</a></p>
 <?php auth_page_end('../'); ?>

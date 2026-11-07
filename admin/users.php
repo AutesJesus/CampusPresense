@@ -147,12 +147,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if (!program_value_ok($conn, $fields['department_course'], $fields['account_role'])) $back('Choose a program or department from the list.');
         if ($fields['id_number'] !== '' && !id_number_valid($fields['id_number'])) $back('The student / employee number should be 4–30 letters, numbers or dashes.');
         if ($fields['id_number'] !== '' && id_number_conflict($conn, $fields['id_number'], 0)) $back("That student / employee number is already used by another account (or is someone's username).");
-        $taken = $conn->prepare('SELECT id FROM users WHERE username = ? OR email = ? OR id_number = ? LIMIT 1');
-        $taken->bind_param('sss', $fields['username'], $fields['email'], $fields['username']);
+        $taken = $conn->prepare('SELECT id FROM users WHERE username = ? OR id_number = ? LIMIT 1');
+        $taken->bind_param('ss', $fields['username'], $fields['username']);
         $taken->execute();
         $isTaken = (bool) $taken->get_result()->fetch_assoc();
         $taken->close();
-        if ($isTaken) $back('That username or email is already used by another account.');
+        if ($isTaken) $back('That username is already used by another account or as an ID number.');
         if ($fields['rfid_number'] !== '') {
             $card = $conn->prepare("SELECT (SELECT COUNT(*) FROM users WHERE rfid_number = ?) AS used,
                 (SELECT card_disabled FROM security_reports WHERE rfid_number = ? AND report_type = 'lost_id' ORDER BY created_at DESC, id DESC LIMIT 1) AS blocked");

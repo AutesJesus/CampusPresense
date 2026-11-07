@@ -2,7 +2,7 @@
 if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
 $scenarios = ['create_and_switch', 'admin_switch', 'security_switch', 'personal_dashboard', 'admin_tag', 'security_tag', 'drrm_tag', 'user_directory_tag', 'tag_changes', 'link_existing', 'email_collision', 'cannot_choose_someone_else', 'duplicate_setup', 'disabled_staff',
     'role_changed', 'banned_user', 'link_changed', 'scanner_refused', 'adviser_refused', 'lockdown', 'setup_page', 'login_target', 'two_step_target', 'verify_target',
-    'existing_email_page', 'create_collision_links', 'direct_link_success', 'direct_link_user_blocked', 'direct_link_staff_disabled', 'direct_link_taken', 'direct_link_no_staff_email', 'direct_link_different_email', 'direct_link_ignores_posted_target', 'stale_link_code'];
+    'shared_email_page', 'shared_email_create', 'reject_email_link', 'shared_email_reset_ambiguous', 'shared_email_reset_username', 'shared_email_reset_wrong_username', 'shared_email_login', 'shared_email_verify_isolated', 'separate_existing_link'];
 if (!isset($argv[1])) {
     $failed = 0;
     foreach ($scenarios as $scenario) {
@@ -55,56 +55,74 @@ $makeUser = static function () use ($conn, $prefix, $email, $hash): int {
 };
 ob_start();
 switch ($scenario) {
-    case 'existing_email_page':
-    case 'stale_link_code':
+    case 'shared_email_page':
         $makeUser();
-        $_SESSION['staff_user_link'] = ['admin_id' => $adminId, 'challenge_id' => 123];
-        $testCheck = static fn($html) => str_contains($html, 'Link my existing account') && !str_contains($html, 'Create my campus profile')
-            && !str_contains($html, 'name="code"') && empty($_SESSION['staff_user_link']);
+        $testCheck = static fn($html) => str_contains($html, 'Create my campus profile') && !str_contains($html, 'Link my existing account');
         require __DIR__ . '/../admin/user_portal.php';
         break;
-    case 'create_collision_links':
-    case 'direct_link_ignores_posted_target':
-        $userId = $makeUser();
+    case 'shared_email_create':
+        $otherId = $makeUser();
         $_SERVER['REQUEST_METHOD'] = 'POST';
         $_POST = $fields + ['action' => 'create', '_csrf' => csrf_token()];
-        if ($scenario === 'direct_link_ignores_posted_target') $_POST = ['action' => 'link_existing', 'email' => 'someone-else@example.test', 'user_id' => $userId + 1];
-        $testCheck = static fn() => (int) staff_user_account($conn, $adminId)['id'] === $userId
-            && empty($GLOBALS['campus_mail_outbox']) && empty($_SESSION['staff_user_link']);
+        $testCheck = static fn() => (int) staff_user_account($conn, $adminId)['id'] !== $otherId
+            && (int) $conn->query("SELECT COUNT(*) AS n FROM users WHERE email = '{$email}'")->fetch_assoc()['n'] === 2
+            && $conn->query("SELECT account_role FROM users WHERE id = {$otherId}")->fetch_assoc()['account_role'] === 'student';
         require __DIR__ . '/../admin/user_portal.php';
         break;
-    case 'direct_link_success':
-    case 'direct_link_user_blocked':
-    case 'direct_link_staff_disabled':
-    case 'direct_link_taken':
-    case 'direct_link_no_staff_email':
-    case 'direct_link_different_email':
-        $userId = $makeUser();
-        $card = $prefix . 'card';
-        $stmt = $conn->prepare('UPDATE users SET rfid_number = ? WHERE id = ?');
-        $stmt->bind_param('si', $card, $userId); $stmt->execute();
-        scan_record($conn, $adminId, $card, 'auto', 'entry', 'Test Gate');
-        putenv('CAMPUSPRESENSE_SMTP_HOST=');
-        if ($scenario === 'direct_link_user_blocked') $conn->query("UPDATE users SET is_banned = 1 WHERE id = {$userId}");
-        if ($scenario === 'direct_link_staff_disabled') $conn->query("UPDATE admins SET is_active = 0 WHERE id = {$adminId}");
-        if ($scenario === 'direct_link_no_staff_email') $conn->query("UPDATE admins SET email = NULL WHERE id = {$adminId}");
-        if ($scenario === 'direct_link_different_email') $conn->query("UPDATE users SET email = 'different-{$email}' WHERE id = {$userId}");
-        if ($scenario === 'direct_link_taken') {
-            $other = $prefix . 'other';
-            $stmt = $conn->prepare("INSERT INTO admins (username, password_hash, linked_user_id) VALUES (?, 'x', ?)");
-            $stmt->bind_param('si', $other, $userId); $stmt->execute();
-        }
-        $error = staff_user_link_existing($conn);
-        if ($scenario === 'direct_link_success') {
-            $linked = staff_user_account($conn, $adminId);
-            $testCheck = static fn() => $error === null && (int) $linked['id'] === $userId && $linked['first_name'] === 'Campus'
-                && $linked['rfid_number'] === $card && $linked['account_role'] === 'employee' && $linked['password_hash'] === $hash && $linked['email_verified_at'] === null
-                && empty($GLOBALS['campus_mail_outbox'])
-                && (int) $conn->query("SELECT COUNT(*) AS n FROM users WHERE email = '{$email}'")->fetch_assoc()['n'] === 1
-                && (int) $conn->query("SELECT COUNT(*) AS n FROM rfid_scans WHERE user_id = {$userId}")->fetch_assoc()['n'] === 1;
+    case 'reject_email_link':
+        $makeUser();
+        $_SERVER['REQUEST_METHOD'] = 'POST';
+        $_POST = ['action' => 'link_existing', 'email' => $email];
+        $testCheck = static fn() => staff_user_account($conn, $adminId) === null;
+        require __DIR__ . '/../admin/user_portal.php';
+        break;
+    case 'shared_email_login':
+    case 'shared_email_verify_isolated':
+        $otherId = $makeUser();
+        $personal = $create();
+        $_SERVER['REQUEST_METHOD'] = 'POST';
+        if ($scenario === 'shared_email_login') {
+            $_POST = ['username' => $prefix, 'password' => $password, 'cf-turnstile-response' => CAPTCHA_TEST_TOKEN];
+            $testCheck = static fn() => current_user()['id'] === $otherId && staff_user_account($conn, $adminId)['id'] === $personal['id']
+                && user_profile($conn)['staff_role'] === null;
+            require __DIR__ . '/../login.php';
         } else {
-            $testCheck = static fn() => $error !== null && staff_user_account($conn, $adminId) === null;
+            $_SESSION['user'] = ['id' => $otherId, 'username' => $prefix, 'first_name' => 'Campus', 'last_name' => 'Person'];
+            campus_email_code($conn, $otherId, $email, 'verify_email', 'Test', 'Test');
+            $mail = $GLOBALS['campus_mail_outbox'][count($GLOBALS['campus_mail_outbox']) - 1];
+            preg_match('/code is (\d{6})/', $mail['body'], $match);
+            $_GET = ['purpose' => 'verify'];
+            $_POST = ['code' => $match[1]];
+            $_SERVER['SCRIPT_NAME'] = '/CampusPresense_2.0/user/verify_email.php';
+            $testCheck = static fn() => $conn->query("SELECT email_verified_at FROM users WHERE id = {$otherId}")->fetch_assoc()['email_verified_at'] !== null
+                && staff_user_account($conn, $adminId)['email_verified_at'] === null && user_profile($conn)['staff_role'] === null;
+            require __DIR__ . '/../user/verify_email.php';
         }
+        break;
+    case 'shared_email_reset_ambiguous':
+    case 'shared_email_reset_username':
+    case 'shared_email_reset_wrong_username':
+        $otherId = $makeUser();
+        $personal = $create();
+        $_SERVER['REQUEST_METHOD'] = 'POST';
+        $_SERVER['SCRIPT_NAME'] = '/CampusPresense_2.0/forgot_password.php';
+        $_POST = ['email' => $email, 'cf-turnstile-response' => CAPTCHA_TEST_TOKEN];
+        if ($scenario === 'shared_email_reset_username') $_POST['username'] = $personal['username'];
+        if ($scenario === 'shared_email_reset_wrong_username') $_POST['username'] = 'wrong-' . $prefix;
+        $testCheck = static function () use ($conn, $scenario, $otherId, $personal): bool {
+            $tokens = $conn->query('SELECT user_id FROM password_reset_tokens WHERE user_id IN (' . $otherId . ',' . (int) $personal['id'] . ')')->fetch_all(MYSQLI_ASSOC);
+            return $scenario === 'shared_email_reset_username'
+                ? count($tokens) === 1 && (int) $tokens[0]['user_id'] === (int) $personal['id']
+                : $tokens === [] && empty($GLOBALS['campus_mail_outbox']);
+        };
+        require __DIR__ . '/../forgot_password.php';
+        break;
+    case 'separate_existing_link':
+        $old = $create(); staff_user_open($conn);
+        $error = staff_user_detach($conn);
+        $personal = $create();
+        $testCheck = static fn() => $error === null && (int) $personal['id'] !== (int) $old['id'] && current_user() === null
+            && (int) $conn->query('SELECT COUNT(*) AS n FROM users WHERE id = ' . (int) $old['id'])->fetch_assoc()['n'] === 1;
         break;
     case 'create_and_switch':
     case 'admin_switch':
@@ -159,9 +177,9 @@ switch ($scenario) {
         require __DIR__ . '/../admin/users.php';
         break;
     case 'email_collision':
-        $makeUser();
+        $otherId = $makeUser();
         $error = staff_user_setup($conn, $fields);
-        $testCheck = static fn() => $error !== null && staff_user_account($conn, $adminId) === null;
+        $testCheck = static fn() => $error === null && (int) staff_user_account($conn, $adminId)['id'] !== $otherId;
         break;
     case 'cannot_choose_someone_else':
         $userId = $makeUser();
