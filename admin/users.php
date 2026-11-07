@@ -3,6 +3,7 @@ require_once __DIR__ . '/../includes/init.php';
 require_once __DIR__ . '/../includes/admin_ui.php';
 require_admin();
 require_permission('users.view');
+if (($_GET['status'] ?? '') === 'temporary') { require __DIR__ . '/../includes/temporary_user_directory.php'; exit; }
 
 const USERS_PER_PAGE = 25;
 const USER_LIST_DEFAULTS = ['q' => '', 'status' => 'all', 'role' => 'all', 'dept' => '', 'sort' => 'name', 'page' => 1];
@@ -625,7 +626,7 @@ $statusChips = [
 <?php if ($ok): ?><div class="alert alert-ok"><?php echo e($ok); ?></div><?php endif; ?>
 <?php endif; ?>
 
-<nav class="user-status-chips" data-ajax-tabs aria-label="Filter by account status">
+<nav class="user-status-chips" data-ajax-tabs aria-label="Filter by account status"><a class="user-status-chip" href="users.php?status=temporary"><span>Temporary Users</span></a>
     <?php foreach ($statusChips as $key => [$label, $count, $tone]): ?>
         <a data-ajax-link class="user-status-chip <?php echo $tone ? 'user-status-chip-' . $tone : ''; ?> <?php echo $params['status'] === $key ? 'is-active' : ''; ?>" href="<?php echo e(users_url($params, ['status' => $key, 'page' => null])); ?>" <?php echo $params['status'] === $key ? 'aria-current="true"' : ''; ?>><span><?php echo e($label); ?></span><strong><?php echo number_format($count); ?></strong></a>
     <?php endforeach; ?>

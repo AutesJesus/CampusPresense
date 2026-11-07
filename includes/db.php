@@ -188,6 +188,18 @@ try {
             CONSTRAINT fk_rfid_scans_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL
         ) ENGINE=InnoDB
     ");
+    $conn->query("CREATE TABLE IF NOT EXISTS temporary_rfid_profiles (
+        id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+        rfid_number VARCHAR(64) NOT NULL UNIQUE,
+        full_name VARCHAR(200) NOT NULL,
+        student_id VARCHAR(30) NOT NULL,
+        created_by INT UNSIGNED NULL,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+    ) ENGINE=InnoDB");
+    if (!$conn->query("SHOW COLUMNS FROM temporary_rfid_profiles LIKE 'profile_picture'")->num_rows) {
+        $conn->query('ALTER TABLE temporary_rfid_profiles ADD COLUMN profile_picture VARCHAR(255) NULL');
+    }
     $scanColumnsResult = $conn->query('SHOW COLUMNS FROM rfid_scans');
     $scanColumns = [];
     while ($column = $scanColumnsResult->fetch_assoc()) {
@@ -195,6 +207,9 @@ try {
     }
     if (!isset($scanColumns['reader_location'])) {
         $conn->query("ALTER TABLE rfid_scans ADD COLUMN reader_location VARCHAR(120) NULL DEFAULT 'Main Gate'");
+    }
+    if (!isset($scanColumns['temporary_profile_id'])) {
+        $conn->query('ALTER TABLE rfid_scans ADD COLUMN temporary_profile_id INT UNSIGNED NULL, ADD INDEX idx_scan_temporary (temporary_profile_id, scanned_at)');
     }
     if (!isset($scanColumns['direction'])) {
         $conn->query("ALTER TABLE rfid_scans ADD COLUMN direction VARCHAR(8) NULL AFTER result");

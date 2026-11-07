@@ -76,12 +76,12 @@ $isExitMode = !$isAutoMode && $selectedDirection === 'exit';
 // Scanner accounts (gate stations, IoT devices) see the station and the card just tapped: no recent scans, no totals.
 $scannerOnly = staff_scanner_only();
 $recentScans = $scannerOnly ? null : $conn->query("SELECT s.rfid_number, s.client_uuid, s.result, s.direction, s.scanned_at, s.reader_location, s.processing_duration_ms,
-    COALESCE(u.first_name, (SELECT mu.first_name FROM security_reports mr JOIN users mu ON mu.id = mr.user_id WHERE mr.rfid_number = s.rfid_number AND mr.report_type = 'lost_id' ORDER BY mr.id DESC LIMIT 1)) AS first_name,
-    COALESCE(u.last_name, (SELECT mu.last_name FROM security_reports mr JOIN users mu ON mu.id = mr.user_id WHERE mr.rfid_number = s.rfid_number AND mr.report_type = 'lost_id' ORDER BY mr.id DESC LIMIT 1)) AS last_name,
-    COALESCE(u.department_course, (SELECT mu.department_course FROM security_reports mr JOIN users mu ON mu.id = mr.user_id WHERE mr.rfid_number = s.rfid_number AND mr.report_type = 'lost_id' ORDER BY mr.id DESC LIMIT 1)) AS department_course,
-    COALESCE(u.profile_picture, (SELECT mu.profile_picture FROM security_reports mr JOIN users mu ON mu.id = mr.user_id WHERE mr.rfid_number = s.rfid_number AND mr.report_type = 'lost_id' ORDER BY mr.id DESC LIMIT 1)) AS profile_picture,
+    COALESCE(u.first_name, tp.full_name, (SELECT mu.first_name FROM security_reports mr JOIN users mu ON mu.id = mr.user_id WHERE mr.rfid_number = s.rfid_number AND mr.report_type = 'lost_id' ORDER BY mr.id DESC LIMIT 1)) AS first_name,
+    COALESCE(u.last_name, IF(tp.id IS NOT NULL, '', NULL), (SELECT mu.last_name FROM security_reports mr JOIN users mu ON mu.id = mr.user_id WHERE mr.rfid_number = s.rfid_number AND mr.report_type = 'lost_id' ORDER BY mr.id DESC LIMIT 1)) AS last_name,
+    COALESCE(u.department_course, IF(tp.id IS NOT NULL, 'Temporary user', NULL), (SELECT mu.department_course FROM security_reports mr JOIN users mu ON mu.id = mr.user_id WHERE mr.rfid_number = s.rfid_number AND mr.report_type = 'lost_id' ORDER BY mr.id DESC LIMIT 1)) AS department_course,
+    COALESCE(u.profile_picture, tp.profile_picture, (SELECT mu.profile_picture FROM security_reports mr JOIN users mu ON mu.id = mr.user_id WHERE mr.rfid_number = s.rfid_number AND mr.report_type = 'lost_id' ORDER BY mr.id DESC LIMIT 1)) AS profile_picture,
     a.username AS scanned_by
-    FROM rfid_scans s LEFT JOIN users u ON u.id = s.user_id LEFT JOIN admins a ON a.id = s.scanned_by_admin_id
+    FROM rfid_scans s LEFT JOIN users u ON u.id = s.user_id LEFT JOIN temporary_rfid_profiles tp ON tp.id = s.temporary_profile_id LEFT JOIN admins a ON a.id = s.scanned_by_admin_id
     WHERE s.source = 'card'
     ORDER BY s.scanned_at DESC, s.id DESC LIMIT 6");
 require_once __DIR__ . '/../includes/campus_alerts.php';

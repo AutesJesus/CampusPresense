@@ -22,7 +22,7 @@ const DATA_RESET_GROUPS = [
     'tickets' => ['label' => 'Concerns (tickets)', 'hint' => 'Concerns sent to Admin, DRRM and Security, with every reply.', 'tables' => ['support_ticket_replies', 'support_tickets']],
     'alerts' => ['label' => 'Campus alerts & notifications', 'hint' => 'Sent alerts and every in-app notification.', 'tables' => ['user_notifications', 'campus_announcements']],
     'usage' => ['label' => 'Analytics feature use', 'hint' => 'Portal page opens and button use counted for Analytics.', 'tables' => ['usage_events']],
-    'accounts' => ['label' => 'Student & employee accounts', 'hint' => 'Every user account with its photos, codes and requests. Their scans and reports go too.', 'tables' => ['user_email_challenges', 'password_reset_tokens', 'users'], 'requires' => ['scans', 'reports', 'usage']],
+    'accounts' => ['label' => 'Student & employee accounts', 'hint' => 'Every user account and temporary RFID identity, with photos, codes and requests. Their scans and reports go too.', 'tables' => ['user_email_challenges', 'password_reset_tokens', 'users', 'temporary_rfid_profiles'], 'requires' => ['scans', 'reports', 'usage']],
     'signins' => ['label' => 'Sign-in records', 'hint' => 'Failed and successful sign-in attempts. Also lifts every sign-in pause.', 'tables' => ['authentication_attempts']],
     'audit' => ['label' => 'Admin audit log', 'hint' => 'The history of staff actions. The reset itself is still recorded afterwards.', 'tables' => ['admin_audit_logs']],
     'map' => ['label' => 'Campus map & emergency setup', 'hint' => 'Campus fence, walkways, safety places, danger areas, saved emergency setups and the Map Studio map. Ends emergency mode.', 'tables' => ['campus_hazard_zones', 'campus_map_markers', 'campus_emergency_presets', 'campus_emergency_state', 'campus_geofences', 'custom_map']],
@@ -32,7 +32,7 @@ const DATA_RESET_GROUPS = [
 ];
 /** Delete order: rows that point at other rows go first. */
 const DATA_RESET_ORDER = ['usage_events', 'user_notifications', 'admin_notification_dismissals', 'security_reports', 'support_ticket_replies', 'support_tickets', 'rfid_scans', 'user_geo_events', 'occupancy_history', 'campus_announcements',
-    'user_email_challenges', 'password_reset_tokens', 'users', 'authentication_attempts', 'admin_audit_logs', 'campus_hazard_zones', 'campus_map_markers',
+    'user_email_challenges', 'password_reset_tokens', 'users', 'temporary_rfid_profiles', 'authentication_attempts', 'admin_audit_logs', 'campus_hazard_zones', 'campus_map_markers',
     'campus_emergency_presets', 'campus_emergency_state', 'campus_geofences', 'custom_map', 'campus_buildings', 'emergency_hotlines', 'role_permissions'];
 
 /** Rows in each group right now. */
@@ -71,6 +71,9 @@ function data_reset_run(mysqli $conn, array $groups): array
         foreach ($conn->query('SELECT profile_picture, cover_picture FROM users')->fetch_all(MYSQLI_ASSOC) as $row) {
             foreach ($row as $path) if ($path) $photos[$path] = true;
         }
+        foreach ($conn->query('SELECT profile_picture FROM temporary_rfid_profiles')->fetch_all(MYSQLI_ASSOC) as $row) {
+            if ($row['profile_picture']) $photos[$row['profile_picture']] = true;
+        }
         foreach ($conn->query('SELECT profile_picture, cover_picture FROM admins')->fetch_all(MYSQLI_ASSOC) as $row) {
             foreach ($row as $path) unset($photos[$path]);
         }
@@ -97,6 +100,9 @@ function data_reset_run(mysqli $conn, array $groups): array
             foreach ($conn->query("SELECT profile_picture, cover_picture FROM {$table}")->fetch_all(MYSQLI_ASSOC) as $row) {
                 foreach ($row as $path) unset($photos[$path]);
             }
+        }
+        foreach ($conn->query('SELECT profile_picture FROM temporary_rfid_profiles')->fetch_all(MYSQLI_ASSOC) as $row) {
+            unset($photos[$row['profile_picture'] ?? '']);
         }
         foreach (array_keys($photos) as $path) {
             if (preg_match('#^uploads/profile/[a-f0-9]{32}\.(jpg|png|webp)$#', $path)) @unlink(dirname(__DIR__) . '/' . $path);

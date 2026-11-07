@@ -24,14 +24,15 @@ function scan_record(mysqli $conn, int $adminId, string $rfidNumber, string $dir
     $scannedAt = $options['scanned_at'] ?? date('Y-m-d H:i:s');
     $started = $options['started'] ?? null;
     if ($clientUuid !== null) {
-        $existing = $conn->prepare('SELECT id, result, direction, user_id FROM rfid_scans WHERE client_uuid = ? LIMIT 1');
+        $existing = $conn->prepare('SELECT id, result, direction, user_id, temporary_profile_id, rfid_number FROM rfid_scans WHERE client_uuid = ? LIMIT 1');
         $existing->bind_param('s', $clientUuid);
         $existing->execute();
         $row = $existing->get_result()->fetch_assoc();
         $existing->close();
         if ($row) {
+            $temporaryRow = $row['temporary_profile_id'] ? temporary_card_profile($conn, $row['rfid_number']) : null;
             return ['id' => (int) $row['id'], 'result' => $row['result'], 'direction' => $row['direction'] ?: $direction,
-                'user' => $row['user_id'] ? scan_user_row($conn, (int) $row['user_id']) : null, 'missing' => null, 'duration_ms' => null, 'duplicate' => true];
+                'user' => $row['user_id'] ? scan_user_row($conn, (int) $row['user_id']) : ($temporaryRow ? temporary_scan_identity($temporaryRow) : null), 'missing' => null, 'duration_ms' => null, 'duplicate' => true];
         }
     }
 
@@ -41,10 +42,10 @@ function scan_record(mysqli $conn, int $adminId, string $rfidNumber, string $dir
     $missing = $missingLookup->get_result()->fetch_assoc() ?: null;
     $missingLookup->close();
 
-    $nextDirection = static function (?int $userId) use ($conn, $scannedAt): string {
+    $nextDirection = static function (?int $userId) use ($conn, $scannedAt, $rfidNumber): string {
         if (!$userId) return 'entry';
-        $last = $conn->prepare("SELECT direction FROM rfid_scans WHERE user_id = ? AND result = 'recognized' AND direction IN ('entry', 'exit') AND scanned_at <= ? ORDER BY scanned_at DESC, id DESC LIMIT 1");
-        $last->bind_param('is', $userId, $scannedAt);
+        $last = $conn->prepare("SELECT direction FROM rfid_scans WHERE (user_id = ? OR (rfid_number = ? AND temporary_profile_id IS NOT NULL)) AND result = 'recognized' AND direction IN ('entry', 'exit') AND scanned_at <= ? ORDER BY scanned_at DESC, id DESC LIMIT 1");
+        $last->bind_param('iss', $userId, $rfidNumber, $scannedAt);
         $last->execute();
         $lastDirection = $last->get_result()->fetch_assoc()['direction'] ?? '';
         $last->close();
@@ -52,8 +53,13 @@ function scan_record(mysqli $conn, int $adminId, string $rfidNumber, string $dir
     };
 
     $user = null;
+    $temporary = null;
     if ($missing && !empty($missing['card_disabled'])) {
         $result = 'flagged';
+        if (empty($missing['user_id'])) {
+            $temporary = temporary_card_profile($conn, $rfidNumber);
+            if ($temporary) $missing = array_merge($missing, array_diff_key(temporary_scan_identity($temporary), ['id' => true]));
+        }
         if ($directionMode === 'auto') $direction = $nextDirection(isset($missing['user_id']) ? (int) $missing['user_id'] : null);
     } else {
         $missing = null;
@@ -64,6 +70,22 @@ function scan_record(mysqli $conn, int $adminId, string $rfidNumber, string $dir
         $lookup->close();
         $result = $user ? 'recognized' : 'unrecognized';
         if ($user && $directionMode === 'auto') $direction = $nextDirection((int) $user['id']);
+        if (!$user) {
+            // A banned account must never regain recognized access via a temporary identity.
+            $reserved = $conn->prepare('SELECT id FROM users WHERE rfid_number = ? AND deleted_at IS NULL LIMIT 1');
+            $reserved->bind_param('s', $rfidNumber);
+            $reserved->execute();
+            if (!$reserved->get_result()->fetch_assoc()) $temporary = temporary_card_profile($conn, $rfidNumber);
+            if ($temporary) {
+                $result = 'recognized';
+                if ($directionMode === 'auto') {
+                    $last = $conn->prepare("SELECT direction FROM rfid_scans WHERE rfid_number = ? AND result = 'recognized' AND scanned_at <= ? ORDER BY scanned_at DESC, id DESC LIMIT 1");
+                    $last->bind_param('ss', $rfidNumber, $scannedAt);
+                    $last->execute();
+                    $direction = ($last->get_result()->fetch_assoc()['direction'] ?? '') === 'entry' ? 'exit' : 'entry';
+                }
+            }
+        }
     }
 
     // Only recognized taps keep a direction (as before); the others are recorded for review.
@@ -77,6 +99,12 @@ function scan_record(mysqli $conn, int $adminId, string $rfidNumber, string $dir
     $insert->execute();
     $scanId = (int) $conn->insert_id;
     $insert->close();
+    if ($temporary) {
+        $attach = $conn->prepare('UPDATE rfid_scans SET temporary_profile_id = ? WHERE id = ?');
+        $attach->bind_param('ii', $temporary['id'], $scanId);
+        $attach->execute();
+        if ($result === 'recognized') $user = temporary_scan_identity($temporary);
+    }
 
     $durationMs = null;
     if ($started !== null) {
