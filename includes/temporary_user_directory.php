@@ -1,11 +1,5 @@
 <?php
-// Included by users.php after its normal authentication and directory permission checks.
-if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
-    require_permission('users.manage');
-    $problem = temporary_card_save($conn, (int) ($_POST['scan_id'] ?? 0), (string) ($_POST['full_name'] ?? ''), (string) ($_POST['student_id'] ?? ''), !empty($_POST['remove_temporary_photo']));
-    flash($problem ? 'error' : 'ok', $problem ?? 'Temporary details updated.');
-    redirect('users.php?status=temporary');
-}
+// Temporary directory content inside the shared User Management page.
 $q = substr(trim((string) ($_GET['q'] ?? '')), 0, 100);
 $page = max(1, (int) ($_GET['page'] ?? 1));
 $like = '%' . addcslashes($q, '%_\\') . '%';
@@ -27,15 +21,8 @@ $stmt = $conn->prepare("SELECT t.*,
 $stmt->bind_param('sssi', $like, $like, $like, $offset);
 $stmt->execute();
 $people = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
-$activeNav = 'users';
-$pageTitle = 'Temporary Users | Campus Presence';
-$pageHeading = 'User Management';
-require __DIR__ . '/admin_layout_start.php';
 ?>
-<div class="dashboard-head"><div><h2>Temporary Users</h2><p class="page-subtitle">RFID identities awaiting registration. These profiles cannot sign in.</p></div></div>
-<nav class="user-status-chips" aria-label="User directory"><a class="user-status-chip" href="users.php">Registered users</a><a class="user-status-chip is-active" href="users.php?status=temporary" aria-current="page">Temporary Users <strong><?php echo $count; ?></strong></a></nav>
-<?php foreach (['ok', 'error'] as $kind): if ($message = flash($kind)): ?><div class="alert alert-<?php echo $kind; ?>" role="status"><?php echo e($message); ?></div><?php endif; endforeach; ?>
-<section class="card user-directory">
+<section class="card user-directory" data-ajax-region>
     <form class="user-filter-bar" method="get" action="users.php"><input type="hidden" name="status" value="temporary"><label class="user-filter-search"><span class="visually-hidden">Search temporary users</span><input type="search" name="q" value="<?php echo e($q); ?>" placeholder="Search full name, student ID or RFID"></label><button type="submit">Search</button></form>
     <div class="table-wrap"><table class="users-table"><thead><tr><th>Full name</th><th>Student ID</th><th>RFID</th><th>Last scan</th><th>Last direction</th><th>Actions</th></tr></thead><tbody>
     <?php foreach ($people as $person): ?>
@@ -46,9 +33,5 @@ require __DIR__ . '/admin_layout_start.php';
     <?php endforeach; ?>
     <?php if (!$people): ?><tr><td colspan="6">No temporary users found. Add temporary details beside an unknown card in Scan History.</td></tr><?php endif; ?>
     </tbody></table></div>
-    <?php if ($pages > 1): ?><nav class="pagination" aria-label="Temporary users pages"><?php if ($page > 1): ?><a href="users.php?<?php echo e(http_build_query(['status' => 'temporary', 'q' => $q, 'page' => $page - 1])); ?>">Previous</a><?php endif; ?><span>Page <?php echo $page; ?> of <?php echo $pages; ?></span><?php if ($page < $pages): ?><a href="users.php?<?php echo e(http_build_query(['status' => 'temporary', 'q' => $q, 'page' => $page + 1])); ?>">Next</a><?php endif; ?></nav><?php endif; ?>
+    <?php if ($pages > 1): ?><nav class="pagination" aria-label="Temporary users pages"><?php if ($page > 1): ?><a data-ajax-link href="users.php?<?php echo e(http_build_query(['status' => 'temporary', 'q' => $q, 'page' => $page - 1])); ?>">Previous</a><?php endif; ?><span>Page <?php echo $page; ?> of <?php echo $pages; ?></span><?php if ($page < $pages): ?><a data-ajax-link href="users.php?<?php echo e(http_build_query(['status' => 'temporary', 'q' => $q, 'page' => $page + 1])); ?>">Next</a><?php endif; ?></nav><?php endif; ?>
 </section>
-<?php
-$temporaryFormAction = 'users.php?status=temporary';
-require __DIR__ . '/temporary_user_dialog.php';
-require __DIR__ . '/admin_layout_end.php';

@@ -3,7 +3,6 @@ require_once __DIR__ . '/../includes/init.php';
 require_once __DIR__ . '/../includes/admin_ui.php';
 require_admin();
 require_permission('users.view');
-if (($_GET['status'] ?? '') === 'temporary') { require __DIR__ . '/../includes/temporary_user_directory.php'; exit; }
 
 const USERS_PER_PAGE = 25;
 const USER_LIST_DEFAULTS = ['q' => '', 'status' => 'all', 'role' => 'all', 'dept' => '', 'sort' => 'name', 'page' => 1];
@@ -16,7 +15,7 @@ function user_list_params(array $source): array
     $sort = $source['sort'] ?? 'name';
     return [
         'q' => substr(trim((string) ($source['q'] ?? '')), 0, 100),
-        'status' => in_array($status, ['all', 'active', 'flagged', 'banned', 'no_rfid'], true) ? $status : 'all',
+        'status' => in_array($status, ['all', 'active', 'flagged', 'banned', 'no_rfid', 'temporary'], true) ? $status : 'all',
         'role' => in_array($role, ['all', 'student', 'employee'], true) ? $role : 'all',
         'dept' => substr(trim((string) ($source['dept'] ?? '')), 0, 150),
         'sort' => in_array($sort, ['name', 'newest', 'last_scan'], true) ? $sort : 'name',
@@ -77,6 +76,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $action = $_POST['action'] ?? '';
     require_permission(in_array($action, ['update_scan', 'delete_scan'], true) ? 'scans.edit' : 'users.manage');
 
+    if ($action === 'save_temporary') {
+        $problem = temporary_card_save($conn, (int) ($_POST['scan_id'] ?? 0), (string) ($_POST['full_name'] ?? ''), (string) ($_POST['student_id'] ?? ''), !empty($_POST['remove_temporary_photo']));
+        flash($problem ? 'error' : 'ok', $problem ?? 'Temporary details updated.');
+        redirect('users.php?status=temporary');
+    }
     if ($action === 'bulk_status') {
         $operations = ['flag' => ['is_flagged', 1, 'flagged'], 'unflag' => ['is_flagged', 0, 'unflagged'], 'ban' => ['is_banned', 1, 'banned'], 'unban' => ['is_banned', 0, 'unbanned']];
         $operation = $_POST['bulk_op'] ?? '';
@@ -457,6 +461,7 @@ $statusChips = [
     'flagged' => ['Flagged', (int) $summary['flagged'], 'warn'],
     'banned' => ['Banned', (int) $summary['banned'], 'danger'],
     'no_rfid' => ['No RFID linked', (int) $summary['no_rfid'], 'muted'],
+    'temporary' => ['Temporary Users', (int) $conn->query("SELECT COUNT(*) AS n FROM temporary_rfid_profiles t WHERE NOT EXISTS (SELECT 1 FROM users u WHERE u.rfid_number = t.rfid_number AND u.deleted_at IS NULL)")->fetch_assoc()['n'], ''],
 ];
 ?>
 <div class="dashboard-head">
@@ -464,7 +469,7 @@ $statusChips = [
     <div class="dashboard-head-actions">
         <?php if ((int) $summary['pending'] > 0): ?><a class="btn btn-outline" href="role_requests.php"><svg class="nav-icon" aria-hidden="true"><use href="#icon-user-check"/></svg>Role requests <span class="nav-count"><?php echo (int) $summary['pending']; ?></span></a><?php endif; ?>
         <?php if (admin_can('users.manage')): ?><button type="button" class="btn btn-outline" data-programs-open><svg class="nav-icon" aria-hidden="true"><use href="#icon-building"/></svg>Programs</button><?php endif; ?>
-        <a class="btn btn-outline" href="<?php echo e(users_url($params, ['export' => 'csv', 'page' => null])); ?>"><svg class="nav-icon" aria-hidden="true"><use href="#icon-clipboard"/></svg>Export CSV</a>
+        <a class="btn btn-outline" href="<?php echo e(users_url($params, ['export' => 'csv', 'page' => null, 'status' => $params['status'] === 'temporary' ? 'all' : $params['status']])); ?>"><svg class="nav-icon" aria-hidden="true"><use href="#icon-clipboard"/></svg><?php echo $params['status'] === 'temporary' ? 'Export registered CSV' : 'Export CSV'; ?></a>
         <?php if (admin_can('users.manage')): ?><button type="button" class="btn" data-add-user-open><svg class="nav-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Add user</button><?php endif; ?>
     </div>
 </div>
@@ -626,12 +631,15 @@ $statusChips = [
 <?php if ($ok): ?><div class="alert alert-ok"><?php echo e($ok); ?></div><?php endif; ?>
 <?php endif; ?>
 
-<nav class="user-status-chips" data-ajax-tabs aria-label="Filter by account status"><a class="user-status-chip" href="users.php?status=temporary"><span>Temporary Users</span></a>
+<nav class="user-status-chips" data-ajax-tabs aria-label="Filter by account status">
     <?php foreach ($statusChips as $key => [$label, $count, $tone]): ?>
         <a data-ajax-link class="user-status-chip <?php echo $tone ? 'user-status-chip-' . $tone : ''; ?> <?php echo $params['status'] === $key ? 'is-active' : ''; ?>" href="<?php echo e(users_url($params, ['status' => $key, 'page' => null])); ?>" <?php echo $params['status'] === $key ? 'aria-current="true"' : ''; ?>><span><?php echo e($label); ?></span><strong><?php echo number_format($count); ?></strong></a>
     <?php endforeach; ?>
 </nav>
 
+<?php if ($params['status'] === 'temporary'): ?>
+<?php require __DIR__ . '/../includes/temporary_user_directory.php'; ?>
+<?php else: ?>
 <section class="card user-directory" data-ajax-region>
     <form class="user-filter-bar" method="get" action="users.php" role="search">
         <?php if ($params['status'] !== 'all'): ?><input type="hidden" name="status" value="<?php echo e($params['status']); ?>"><?php endif; ?>
@@ -682,6 +690,8 @@ $statusChips = [
     <?php endif; ?>
     <?php endif; ?>
 </section>
+
+<?php endif; ?>
 
 <form class="bulk-bar" id="bulk-users" method="post" action="<?php echo e(users_url($params)); ?>" hidden>
     <input type="hidden" name="action" value="bulk_status"><input type="hidden" name="return_query" value="<?php echo e($returnQuery); ?>">
@@ -982,4 +992,7 @@ $statusChips = [
     setupManageDialog();
 })();
 </script>
-<?php require __DIR__ . '/../includes/admin_layout_end.php'; ?>
+<?php
+$temporaryFormAction = 'users.php?status=temporary';
+require __DIR__ . '/../includes/temporary_user_dialog.php';
+require __DIR__ . '/../includes/admin_layout_end.php'; ?>

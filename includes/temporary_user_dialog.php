@@ -21,6 +21,9 @@
 </dialog>
 <script>
 (() => {
+    window.campusTemporaryDialogController?.abort();
+    const controller = new AbortController();
+    window.campusTemporaryDialogController = controller;
     const dialog = document.getElementById('temporary-user-dialog');
     const photo = dialog.querySelector('[data-temporary-photo]');
     const preview = dialog.querySelector('[data-temporary-photo-preview]');
@@ -45,7 +48,7 @@
         showPhoto(currentPhoto);
         dialog.showModal();
         dialog.querySelector('[data-temporary-full-name]').focus();
-    });
+    }, { signal: controller.signal });
     dialog.querySelector('[data-temporary-close]').addEventListener('click', () => dialog.close());
     photo.addEventListener('change', () => {
         clearObjectUrl();
@@ -60,6 +63,7 @@
         showPhoto(remove.checked ? '' : currentPhoto);
     });
     dialog.addEventListener('close', clearObjectUrl);
+    controller.signal.addEventListener('abort', clearObjectUrl, { once: true });
 })();
 </script>
 <?php endif; ?>

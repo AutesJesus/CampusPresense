@@ -7,7 +7,7 @@ if (PHP_SAPI !== 'cli') {
     exit;
 }
 
-$scenarios = ['list_search', 'filter_role', 'filter_no_rfid', 'filter_banned', 'sort_last_scan', 'sort_newest', 'dialog', 'update_profile', 'bulk_flag', 'set_status', 'delete_guard', 'create_user', 'create_user_duplicate'];
+$scenarios = ['filter_temporary', 'update_temporary', 'list_search', 'filter_role', 'filter_no_rfid', 'filter_banned', 'sort_last_scan', 'sort_newest', 'dialog', 'update_profile', 'bulk_flag', 'set_status', 'delete_guard', 'create_user', 'create_user_duplicate'];
 $scenario = $argv[1] ?? null;
 
 if ($scenario === null) {
@@ -99,6 +99,30 @@ $testPost = static function (array $fields) use ($testPrefix): void {
 };
 
 switch ($scenario) {
+    case 'filter_temporary':
+    case 'update_temporary':
+        $temporaryCard = $testPrefix . 'TEMP';
+        $temporaryScan = scan_record($conn, (int) current_admin()['id'], $temporaryCard, 'auto', 'entry', 'Main Gate');
+        temporary_card_save($conn, $temporaryScan['id'], 'Temporary Directory Person', '2026-TEMP');
+        $_GET['status'] = 'temporary';
+        if ($scenario === 'update_temporary') {
+            $testPost(['action' => 'save_temporary', 'scan_id' => $temporaryScan['id'], 'full_name' => 'Edited Temporary Person', 'student_id' => '2026-EDIT']);
+            $_GET['status'] = 'temporary';
+            $testCheck = static fn() => [temporary_card_profile($conn, $temporaryCard)['full_name'] === 'Edited Temporary Person'
+                && str_contains($_SESSION['flash']['ok'] ?? '', 'updated'), 'temporary edits use the shared User Management handler'];
+        } else {
+            $testCheck = static function () use ($shows, $alphaName): array {
+                $html = $GLOBALS['testHtml'];
+                preg_match('~<nav class="user-status-chips".*?</nav>~s', $html, $nav);
+                return [$shows('Temporary Directory Person') && !$shows($alphaName)
+                    && $shows('data-add-user-open') && $shows('data-programs-open')
+                    && substr_count($html, 'class="user-status-chips"') === 1
+                    && substr_count($nav[0] ?? '', 'data-ajax-link') === 6
+                    && str_contains($nav[0] ?? '', 'is-active') && $shows('data-temporary-photo'),
+                    'temporary users share the header, all six AJAX tabs and photo editor'];
+            };
+        }
+        break;
     case 'list_search':
         $testCheck = static fn() => [$shows($alphaName) && $shows($bravoName) && $shows('Showing 1–2 of 2') && !$shows('id="user-manage-dialog"'), 'search lists both synthetic users'];
         break;
