@@ -3,10 +3,15 @@ require_once __DIR__ . '/../includes/init.php';
 require_user();
 
 $profile = user_profile($conn);
+$usingStaffLogin = !empty($_SESSION['staff_user_admin_id']);
 $error = flash('error');
 $ok = flash('ok');
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    if ($usingStaffLogin && (in_array($_POST['action'] ?? '', ['send_reset_link', 'set_email_2fa'], true) || !empty($_POST['new_password']) || !empty($_POST['confirm_password']))) {
+        flash('ok', 'Your staff password works in both portals. Manage your password and two-step sign-in in your staff Profile.');
+        redirect('../admin/settings.php#security');
+    }
     if (($_POST['action'] ?? '') === 'save_theme') {
         $theme = $_POST['ui_theme'] ?? 'light';
         if (!in_array($theme, ['light', 'dark'], true)) {
@@ -193,7 +198,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $receiveNotifications = isset($_POST['receive_email_notifications']) ? 1 : 0;
     $receiveTexts = isset($_POST['receive_sms_notifications']) ? 1 : 0;
     $receivePushes = isset($_POST['receive_push_notifications']) ? 1 : 0;
-    $wantsEmail2fa = isset($_POST['enable_email_2fa']);
+    $wantsEmail2fa = $usingStaffLogin ? !empty($profile['email_2fa_enabled']) : isset($_POST['enable_email_2fa']);
 
     if (!in_array($theme, ['light', 'dark'], true)) {
         flash('error', 'Choose a valid appearance.');
@@ -305,6 +310,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     $hasMiddle = $noMiddleName ? 0 : 1;
     $emailChanged = $email !== (string) $profile['email'];
+    if ($usingStaffLogin && $emailChanged) $wantsEmail2fa = false;
     $savedEmail2fa = $wantsEmail2fa && !empty($profile['email_2fa_enabled']) && !$emailChanged ? 1 : 0;
     $update = $conn->prepare('
         UPDATE users
@@ -498,6 +504,10 @@ $icon = static fn(string $name): string => '<svg viewBox="0 0 24 24" aria-hidden
 
             <section class="settings-card" id="security" aria-labelledby="security-title">
                 <header class="settings-card-head"><span class="settings-card-icon"><?php echo $icon('lock'); ?></span><div><h3 id="security-title">Security</h3><p>Your password and how you sign in.</p></div></header>
+                <?php if ($usingStaffLogin): ?>
+                <p>Your staff username and password work in both the user portal and staff console.</p>
+                <a class="btn btn-outline" href="../admin/settings.php#security">Manage staff password and sign-in</a>
+                <?php else: ?>
                 <?php if (!empty($profile['must_change_password'])): ?><div class="alert alert-error" role="alert">An administrator made this account with a temporary password. Choose your own password here to start using the portal.</div><?php endif; ?>
                 <h4 class="settings-subhead">Change password</h4>
                 <div class="settings-fields">
@@ -517,6 +527,7 @@ $icon = static fn(string $name): string => '<svg viewBox="0 0 24 24" aria-hidden
                     <span><strong>Two-step sign-in by email</strong><small><?php echo !empty($profile['email_2fa_enabled']) ? 'On. A one-time code is emailed each time you sign in.' : 'Off. Turning it on sends a verification code when you save.'; ?></small></span>
                     <input id="enable_email_2fa" name="enable_email_2fa" type="checkbox" role="switch" value="1" <?php echo !empty($profile['email_2fa_enabled']) ? 'checked' : ''; ?>>
                 </label>
+                <?php endif; ?>
             </section>
 
             <section class="settings-card" id="notification-settings" aria-labelledby="preferences-title">

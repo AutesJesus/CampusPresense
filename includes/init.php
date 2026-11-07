@@ -306,7 +306,7 @@ function require_user(): void
         redirect('/CampusPresense_2.0/login.php');
     }
     // An account added by an admin: the temporary password is changed in Profile before anything else.
-    if (!empty($account['must_change_password']) && basename($_SERVER['SCRIPT_NAME'] ?? '') !== 'settings.php') {
+    if (!empty($account['must_change_password']) && empty($_SESSION['staff_user_admin_id']) && basename($_SERVER['SCRIPT_NAME'] ?? '') !== 'settings.php') {
         redirect('/CampusPresense_2.0/user/settings.php#security');
     }
 }

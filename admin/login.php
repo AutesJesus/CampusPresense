@@ -1,10 +1,13 @@
 <?php
 require_once __DIR__ . '/../includes/init.php';
-$staffUserPortal = ($_GET['portal'] ?? '') === 'user';
-$loginPath = $staffUserPortal ? 'login.php?portal=user' : 'login.php';
+$campusStaffLogin = defined('CAMPUS_STAFF_USER_LOGIN');
+$staffUserPortal = $campusStaffLogin || ($_GET['portal'] ?? '') === 'user';
+$loginPath = $campusStaffLogin ? '/CampusPresense_2.0/login.php' : ($staffUserPortal ? 'login.php?portal=user' : 'login.php');
+$loginUiPortal = $campusStaffLogin ? 'user' : 'admin';
+$staffLanding = $staffUserPortal ? '/CampusPresense_2.0/admin/user_portal.php' : 'dashboard.php';
 
-if (current_admin()) {
-    redirect($staffUserPortal ? 'user_portal.php' : 'dashboard.php');
+if (current_admin() && !$campusStaffLogin) {
+    redirect($staffLanding);
 }
 
 $error = flash('error');
@@ -23,17 +26,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         redirect($loginPath);
     }
 
-    $_SESSION['auth_last_username']['admin'] = $username;
+    $_SESSION['auth_last_username'][$loginUiPortal] = $username;
     $guard = auth_guard_status($conn, 'admin', $username);
     if ($guard['locked']) {
-        flash('error', auth_lock_message($guard, 'admin'));
+        flash('error', auth_lock_message($guard, $loginUiPortal));
         redirect($loginPath);
     }
     // After 2 wrong passwords the robot check is required. If Cloudflare is unreachable, sign-in still
     // works: the attempt limits above keep protecting the account.
-    [$humanOk, $humanMessage] = captcha_verify('login_admin', captcha_needed_for_login($guard), true, 0);
+    [$humanOk, $humanMessage] = $campusStaffLogin && defined('CAMPUS_LOGIN_CAPTCHA_VERIFIED') ? [true, ''] : captcha_verify($campusStaffLogin ? 'login_user' : 'login_admin', captcha_needed_for_login($guard), true, 0);
     if (!$humanOk) {
-        $_SESSION['captcha_login']['admin'] = true;
+        $_SESSION['captcha_login'][$loginUiPortal] = true;
         flash('error', $humanMessage);
         redirect($loginPath);
     }
@@ -46,8 +49,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     if (!$admin || !password_verify($password, $admin['password_hash'])) {
         record_auth_attempt($conn, 'admin', $username, false);
-        if (captcha_needed_for_login(auth_guard_status($conn, 'admin', $username))) $_SESSION['captcha_login']['admin'] = true;
+        if (captcha_needed_for_login(auth_guard_status($conn, 'admin', $username))) $_SESSION['captcha_login'][$loginUiPortal] = true;
         $message = auth_failure_message($conn, 'admin', $username, 'Invalid username or password.');
+        if ($campusStaffLogin) {
+            $lockedStaff = auth_guard_status($conn, 'admin', $username);
+            if ($lockedStaff['locked']) $_SESSION['auth_lock_until']['user'] = time() + (int) $lockedStaff['retryAfter'];
+        }
         // A staff sign-in pause is worth knowing about: record when one starts.
         if (auth_guard_status($conn, 'admin', $username)['locked']) {
             admin_audit_log($conn, 'admin_login_locked', 'admin', $admin ? (int) $admin['id'] : null, ['username' => $username, 'known_account' => (bool) $admin]);
@@ -55,7 +62,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         flash('error', $message);
         redirect($loginPath);
     }
-    unset($_SESSION['auth_last_username']['admin'], $_SESSION['auth_lock_until']['admin'], $_SESSION['captcha_login']['admin']);
+    unset($_SESSION['auth_last_username'][$loginUiPortal], $_SESSION['auth_lock_until'][$loginUiPortal], $_SESSION['captcha_login'][$loginUiPortal]);
     $_SESSION['staff_remember_wanted'] = !empty($_POST['remember_me']);
 
     if (empty($admin['is_active'])) {
@@ -81,7 +88,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $_SESSION['pending_admin_id'] = (int) $admin['id'];
         $_SESSION['pending_admin_portal'] = $staffUserPortal ? 'user' : 'console';
         admin_audit_log($conn, 'admin_login_code_sent', 'admin', (int) $admin['id'], ['to' => campus_mask_email((string) $admin['email'])]);
-        redirect('verify_login.php');
+        redirect('/CampusPresense_2.0/admin/verify_login.php');
     }
 
     record_auth_attempt($conn, 'admin', $username, true);
@@ -96,7 +103,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     admin_audit_log($conn, 'admin_login', 'admin', (int) $admin['id'], []);
     staff_remember_after_sign_in($conn, (int) $admin['id']);
 
-    redirect($staffUserPortal ? 'user_portal.php' : 'dashboard.php');
+    redirect($staffLanding);
 }
 ?>
 <?php require_once __DIR__ . '/../includes/auth_layout.php'; auth_page_start('Admin sign in', ['base' => '../', 'portal' => 'admin']); ?>
