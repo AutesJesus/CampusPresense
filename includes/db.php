@@ -39,7 +39,7 @@ try {
             last_name VARCHAR(80) NOT NULL,
             middle_name VARCHAR(80) NULL,
             has_middle_name TINYINT(1) NOT NULL DEFAULT 1,
-            email VARCHAR(120) NOT NULL UNIQUE,
+            email VARCHAR(120) NOT NULL,
             phone VARCHAR(30) NOT NULL,
             department_course VARCHAR(150) NOT NULL,
             year_level TINYINT UNSIGNED NULL,
@@ -78,9 +78,22 @@ try {
     if ($mustChangePasswordColumnWasAdded) {
         $conn->query('ALTER TABLE admins ADD COLUMN must_change_password TINYINT(1) NOT NULL DEFAULT 0');
     }
-    $adminEmailIndex = $conn->query("SHOW INDEX FROM admins WHERE Key_name = 'admins_email_unique'");
-    if ($adminEmailIndex->num_rows === 0) {
-        $conn->query('CREATE UNIQUE INDEX admins_email_unique ON admins (email)');
+    // Email is contact information, not an account identity. Preserve lookups while allowing shared addresses.
+    foreach (['users', 'admins'] as $emailTable) {
+        $emailIndexes = [];
+        foreach ($conn->query("SHOW INDEX FROM `{$emailTable}`")->fetch_all(MYSQLI_ASSOC) as $index) {
+            $emailIndexes[$index['Key_name']]['columns'][(int) $index['Seq_in_index']] = $index['Column_name'];
+            $emailIndexes[$index['Key_name']]['unique'] = (int) $index['Non_unique'] === 0;
+        }
+        $emailIndexName = 'idx_' . $emailTable . '_email';
+        $hasSharedEmailIndex = isset($emailIndexes[$emailIndexName]) && !$emailIndexes[$emailIndexName]['unique'];
+        foreach ($emailIndexes as $indexName => $index) {
+            if ($index['unique'] && array_values($index['columns']) === ['email']) {
+                $safeIndexName = str_replace('`', '``', $indexName);
+                $conn->query("ALTER TABLE `{$emailTable}` DROP INDEX `{$safeIndexName}`");
+            }
+        }
+        if (!$hasSharedEmailIndex) $conn->query("CREATE INDEX `{$emailIndexName}` ON `{$emailTable}` (email)");
     }
 
     // Add these fields to existing installations as well as new databases.

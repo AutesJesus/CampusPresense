@@ -242,17 +242,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $setId->execute();
         $setId->close();
     }
-    $check = $conn->prepare('SELECT id FROM users WHERE email = ? AND id != ? LIMIT 1');
-    $check->bind_param('si', $email, $userId);
-    $check->execute();
-    $check->store_result();
-    if ($check->num_rows > 0) {
-        $check->close();
-        flash('error', 'That email is already in use.');
-        redirect('settings.php');
-    }
-    $check->close();
-
     if ($newPassword !== '' || $confirmPassword !== '') {
         if ($newPassword !== $confirmPassword) {
             flash('error', 'New password and confirmation do not match.');

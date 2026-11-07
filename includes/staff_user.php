@@ -1,5 +1,5 @@
 <?php
-/** Staff use only their own campus account, linked through an authenticated campus session or their staff account email. */
+/** Staff use only their own campus account, identified by account IDs; a shared email never links accounts. */
 function staff_user_role_allowed(string $role): bool
 {
     return in_array($role, ['admin', 'security', 'drrm'], true);
@@ -28,55 +28,42 @@ function staff_user_linked_role(mysqli $conn, int $userId): ?string
     return $stmt->get_result()->fetch_assoc()['role'] ?? null;
 }
 
-function staff_user_existing_email(mysqli $conn, string $email): ?array
-{
-    $stmt = $conn->prepare('SELECT id, email FROM users WHERE email = ? LIMIT 1');
-    $stmt->bind_param('s', $email);
-    $stmt->execute();
-    return $stmt->get_result()->fetch_assoc() ?: null;
-}
-
-/** Link only the campus account matching the authenticated staff account's saved email. */
-function staff_user_link_existing(mysqli $conn): ?string
-{
-    $adminId = (int) (current_admin()['id'] ?? 0);
-    if (lockdown_on($conn, 'lockdown.user_signin')) return 'Campus sign-in is paused. Try again when it reopens.';
-    db_begin($conn);
-    try {
-        $stmt = $conn->prepare('SELECT * FROM admins WHERE id = ? FOR UPDATE');
-        $stmt->bind_param('i', $adminId); $stmt->execute();
-        $staff = $stmt->get_result()->fetch_assoc();
-        if (!$staff || !$staff['is_active'] || $staff['must_change_password'] || !staff_user_role_allowed($staff['role']) || $staff['linked_user_id']) {
-            throw new RuntimeException('This staff account cannot link a campus profile.');
-        }
-        $email = trim((string) $staff['email']);
-        if ($email === '') throw new RuntimeException('Add your email in your staff Profile before linking an existing campus account.');
-        $stmt = $conn->prepare('SELECT id, is_banned, deleted_at FROM users WHERE email = ? FOR UPDATE');
-        $stmt->bind_param('s', $email); $stmt->execute();
-        $user = $stmt->get_result()->fetch_assoc();
-        if (!$user || $user['is_banned'] || $user['deleted_at']) throw new RuntimeException('No available campus account matches your staff email. Sign in to your campus account first to link it.');
-        $userId = (int) $user['id'];
-        if (current_user() && (int) current_user()['id'] !== $userId) throw new RuntimeException('Another campus account is signed in. Sign out of it before linking.');
-        $stmt = $conn->prepare('UPDATE admins SET linked_user_id = ? WHERE id = ?');
-        $stmt->bind_param('ii', $userId, $adminId); $stmt->execute();
-        staff_user_enforce_employee($conn);
-        admin_audit_log($conn, 'staff_user_profile_linked', 'user', $userId, ['method' => 'staff account email']);
-        db_commit($conn);
-        unset($_SESSION['staff_user_link']);
-        return null;
-    } catch (Throwable $error) {
-        db_rollback($conn);
-        if ($error instanceof mysqli_sql_exception && $error->getCode() === 1062) return 'That campus account is already linked to another staff account.';
-        if ($error instanceof RuntimeException && !($error instanceof mysqli_sql_exception)) return $error->getMessage();
-        throw $error;
-    }
-}
 function staff_user_account(mysqli $conn, int $adminId): ?array
 {
     $stmt = $conn->prepare('SELECT u.* FROM admins a JOIN users u ON u.id = a.linked_user_id WHERE a.id = ? LIMIT 1');
     $stmt->bind_param('i', $adminId);
     $stmt->execute();
     return $stmt->get_result()->fetch_assoc() ?: null;
+}
+
+/** Detach the current staff member's profile without changing or deleting the campus account. */
+function staff_user_detach(mysqli $conn): ?string
+{
+    $adminId = (int) (current_admin()['id'] ?? 0);
+    db_begin($conn);
+    try {
+        $stmt = $conn->prepare('SELECT role, is_active, must_change_password, linked_user_id FROM admins WHERE id = ? FOR UPDATE');
+        $stmt->bind_param('i', $adminId); $stmt->execute();
+        $staff = $stmt->get_result()->fetch_assoc();
+        if (!$staff || !$staff['is_active'] || $staff['must_change_password'] || !staff_user_role_allowed($staff['role'])) throw new RuntimeException('This staff account cannot change its campus profile.');
+        $oldId = (int) $staff['linked_user_id'];
+        if (!$oldId) throw new RuntimeException('No campus profile is linked.');
+        $stmt = $conn->prepare('UPDATE admins SET linked_user_id = NULL WHERE id = ?');
+        $stmt->bind_param('i', $adminId); $stmt->execute();
+        admin_audit_log($conn, 'staff_user_profile_detached', 'user', $oldId);
+        db_commit($conn);
+        if ((int) (current_user()['id'] ?? 0) === $oldId) {
+            remember_forget_current($conn);
+            unset($_SESSION['user'], $_SESSION['staff_user_admin_id']);
+            session_regenerate_id(true);
+            unset($_SESSION['_csrf_token']);
+        }
+        return null;
+    } catch (Throwable $error) {
+        db_rollback($conn);
+        if ($error instanceof RuntimeException && !($error instanceof mysqli_sql_exception)) return $error->getMessage();
+        throw $error;
+    }
 }
 
 function staff_user_session_valid(mysqli $conn): bool
@@ -166,11 +153,15 @@ function staff_user_setup(mysqli $conn, array $fields, bool $linkCurrent = false
         admin_audit_log($conn, 'staff_user_profile_linked', 'user', $userId, ['existing_account' => $linkCurrent]);
         staff_user_enforce_employee($conn);
         db_commit($conn);
+        if (!$linkCurrent && current_user()) {
+            remember_forget_current($conn);
+            unset($_SESSION['user'], $_SESSION['staff_user_admin_id'], $_SESSION['push_token']);
+        }
         return null;
     } catch (Throwable $error) {
         db_rollback($conn);
         if ($error instanceof mysqli_sql_exception && $error->getCode() === 1062) {
-            return 'That email or campus account is already in use. Sign in to your existing campus account to link it, or contact an administrator.';
+            return 'That username or campus account is already in use. Contact an administrator.';
         }
         if ($error instanceof RuntimeException && !($error instanceof mysqli_sql_exception)) return $error->getMessage();
         throw $error;

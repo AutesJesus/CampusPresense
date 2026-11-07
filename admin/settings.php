@@ -13,6 +13,11 @@ $error = flash('error');
 $ok = flash('ok');
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    if (($_POST['action'] ?? '') === 'separate_user_profile') {
+        $problem = staff_user_detach($conn);
+        if ($problem) { flash('error', $problem); redirect('settings.php'); }
+        redirect('user_portal.php');
+    }
     // ---------- Two-step sign-in (emailed codes): its own small form, separate from the profile ----------
     $twoStep = (string) ($_POST['action'] ?? '');
     if (in_array($twoStep, ['twofa_start', 'twofa_confirm', 'twofa_cancel', 'twofa_off', 'twofa_require'], true)) {
@@ -105,17 +110,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         flash('error', 'Enter a valid email address.');
         redirect('settings.php');
     }
-
-    $emailCheck = $conn->prepare('SELECT id FROM admins WHERE email = ? AND id != ? LIMIT 1');
-    $emailCheck->bind_param('si', $email, $adminId);
-    $emailCheck->execute();
-    $emailCheck->store_result();
-    if ($emailCheck->num_rows > 0) {
-        $emailCheck->close();
-        flash('error', 'That email address is already used by another admin.');
-        redirect('settings.php');
-    }
-    $emailCheck->close();
 
     if ($newPassword !== '' || $confirmPassword !== '') {
         if ($newPassword !== $confirmPassword) {
@@ -313,6 +307,10 @@ $icon = static fn(string $name): string => '<svg viewBox="0 0 24 24" aria-hidden
 </form>
 </div>
 <!-- Two-step sign-in buttons in the card above submit through this form (separate from the profile form). -->
+<?php if (staff_user_role_allowed(staff_role()) && staff_user_account($conn, $adminId)): ?>
+<section class="card"><h3>Personal campus profile</h3><p>If this staff login was linked to a different person's campus account, create a separate profile. Their account, RFID card and history will be kept.</p>
+<form method="post" data-native><input type="hidden" name="_csrf" value="<?php echo e(csrf_token()); ?>"><input type="hidden" name="action" value="separate_user_profile"><button type="submit" class="btn btn-outline">Create separate campus profile</button></form></section>
+<?php endif; ?>
 <form id="admin-2fa-form" method="post" action="settings.php" data-native hidden><input type="hidden" name="_csrf" value="<?php echo e(csrf_token()); ?>"></form>
 <dialog class="logout-dialog" id="staff-forgot-dialog" aria-labelledby="staff-forgot-title">
     <div class="logout-dialog-body">

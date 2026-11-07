@@ -102,10 +102,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         elseif (!isset(RBAC_STAFF_ROLES[$role])) $error = 'Choose a role.';
         elseif (strlen($password) < 8 || strlen($password) > 72) $error = 'The temporary password must be 8 to 72 characters.';
         if (!$error) {
-            $stmt = $conn->prepare('SELECT COUNT(*) AS c FROM admins WHERE username = ? OR (? <> \'\' AND email = ?)');
-            $stmt->bind_param('sss', $username, $email, $email);
+            $stmt = $conn->prepare('SELECT COUNT(*) AS c FROM admins WHERE username = ?');
+            $stmt->bind_param('s', $username);
             $stmt->execute();
-            if ((int) $stmt->get_result()->fetch_assoc()['c'] > 0) $error = 'That username or email is already used by another staff account.';
+            if ((int) $stmt->get_result()->fetch_assoc()['c'] > 0) $error = 'That username is already used by another staff account.';
             $stmt->close();
         }
         if ($error) {

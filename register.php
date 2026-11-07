@@ -125,13 +125,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         redirect('register.php');
     }
 
-    $check = $conn->prepare('SELECT id FROM users WHERE username = ? OR email = ? OR id_number = ? LIMIT 1');
-    $check->bind_param('sss', $username, $email, $username);
+    $check = $conn->prepare('SELECT id FROM users WHERE username = ? OR id_number = ? LIMIT 1');
+    $check->bind_param('ss', $username, $username);
     $check->execute();
     $check->store_result();
     if ($check->num_rows > 0) {
         $check->close();
-        flash('error', 'Username or email is already registered.');
+        flash('error', 'That username is already registered or used as an ID number.');
         redirect('register.php');
     }
     $check->close();
