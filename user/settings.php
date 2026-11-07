@@ -427,6 +427,9 @@ $icon = static fn(string $name): string => '<svg viewBox="0 0 24 24" aria-hidden
     <div class="role-request-notice role-request-rejected" role="status"><strong>Role request not approved</strong><p>Your request for the <?php echo e(ucfirst($profile['requested_role'])); ?> role was rejected. Your account is set to Student. Contact an administrator if you have questions.</p></div>
 <?php endif; ?>
 
+<?php if (current_admin() && staff_user_role_allowed(staff_role())): ?>
+<p><a class="btn btn-outline" href="../admin/dashboard.php">Switch to staff console</a><?php if (empty($_SESSION['staff_user_admin_id'])): ?> <a class="btn btn-outline" href="../admin/user_portal.php">Link my staff login</a><?php endif; ?></p>
+<?php endif; ?>
 <form id="profile-settings-form" class="settings-form" method="post" action="settings.php" enctype="multipart/form-data" data-settings-form>
     <input type="hidden" name="action" value="save_profile">
 

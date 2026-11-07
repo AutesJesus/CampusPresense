@@ -1,0 +1,151 @@
+<?php
+if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
+$scenarios = ['create_and_switch', 'admin_switch', 'security_switch', 'personal_dashboard', 'link_existing', 'email_collision', 'cannot_choose_someone_else', 'duplicate_setup', 'disabled_staff',
+    'role_changed', 'banned_user', 'link_changed', 'scanner_refused', 'adviser_refused', 'lockdown', 'setup_page', 'login_target', 'two_step_target', 'verify_target'];
+if (!isset($argv[1])) {
+    $failed = 0;
+    foreach ($scenarios as $scenario) {
+        $output = [];
+        exec(escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg(__FILE__) . ' ' . escapeshellarg($scenario) . ' 2>&1', $output, $code);
+        $passed = $code === 0 && str_starts_with(implode(' ', $output), 'PASS');
+        if (!$passed) $failed++;
+        echo ($passed ? '  ok   ' : '  FAIL ') . $scenario . ($passed ? '' : ' ' . substr(implode(' ', $output), 0, 500)) . "\n";
+    }
+    exit($failed ? 1 : 0);
+}
+$scenario = $argv[1];
+if (!in_array($scenario, $scenarios, true)) exit(2);
+require_once __DIR__ . '/../includes/init.php';
+$conn->begin_transaction();
+$GLOBALS['campus_db_outer_transaction'] = true;
+$prefix = 'zzstaffuser' . bin2hex(random_bytes(4));
+$password = 'Test staff password 123!';
+$hash = password_hash($password, PASSWORD_DEFAULT);
+$email = $prefix . '@example.test';
+$role = $scenario === 'scanner_refused' ? 'scanner' : ($scenario === 'adviser_refused' ? 'adviser' : 'drrm');
+if ($scenario === 'admin_switch') $role = 'admin';
+if ($scenario === 'security_switch') $role = 'security';
+$stmt = $conn->prepare("INSERT INTO admins (username, password_hash, first_name, last_name, email, role, is_active, must_change_password) VALUES (?, ?, 'Staff', 'Person', ?, ?, 1, 0)");
+$stmt->bind_param('ssss', $prefix, $hash, $email, $role); $stmt->execute();
+$adminId = (int) $conn->insert_id;
+$_SESSION['admin'] = ['id' => $adminId, 'username' => $prefix, 'role' => $role, 'must_change_password' => 0];
+$fields = ['first_name' => 'Staff', 'last_name' => 'Person', 'email' => $email, 'department' => 'Campus Office'];
+$_SERVER['REQUEST_METHOD'] = 'GET';
+$_SERVER['SCRIPT_NAME'] = '/CampusPresense_2.0/admin/user_portal.php';
+$_GET = $_POST = [];
+$testCheck = static fn(string $html): bool => false;
+register_shutdown_function(static function () use ($conn, &$testCheck, $scenario): void {
+    $html = '';
+    while (ob_get_level()) $html = ob_get_clean() . $html;
+    try { $passed = $testCheck($html); } catch (Throwable $error) { $passed = false; $html = $error->getMessage(); }
+    $conn->rollback();
+    fwrite($passed ? STDOUT : STDERR, ($passed ? 'PASS ' : 'FAIL ') . $scenario . ($passed ? '' : ' ' . substr(strip_tags($html), 0, 400)) . "\n");
+    exit($passed ? 0 : 1);
+});
+$create = static function () use ($conn, $fields): array {
+    $error = staff_user_setup($conn, $fields);
+    if ($error) throw new RuntimeException($error);
+    return staff_user_account($conn, (int) current_admin()['id']);
+};
+$makeUser = static function () use ($conn, $prefix, $email, $hash): int {
+    $stmt = $conn->prepare("INSERT INTO users (username, password_hash, first_name, last_name, email, phone, department_course) VALUES (?, ?, 'Campus', 'Person', ?, '', 'Test')");
+    $stmt->bind_param('sss', $prefix, $hash, $email); $stmt->execute();
+    return (int) $conn->insert_id;
+};
+ob_start();
+switch ($scenario) {
+    case 'create_and_switch':
+    case 'admin_switch':
+    case 'security_switch':
+        $user = $create();
+        staff_user_open($conn);
+        $testCheck = static fn() => $user['account_role'] === 'employee' && !password_verify($password, $user['password_hash'])
+            && (int) current_user()['id'] === (int) $user['id'] && current_admin()['id'] === $adminId && staff_user_session_valid($conn);
+        break;
+    case 'personal_dashboard':
+        $user = $create();
+        staff_user_open($conn);
+        $_SERVER['SCRIPT_NAME'] = '/CampusPresense_2.0/user/dashboard.php';
+        $testCheck = static fn($html) => str_contains($html, 'Staff console') && (int) current_user()['id'] === (int) $user['id'];
+        require __DIR__ . '/../user/dashboard.php';
+        break;
+    case 'link_existing':
+        $userId = $makeUser();
+        $_SESSION['user'] = ['id' => $userId, 'username' => $prefix];
+        $error = staff_user_setup($conn, [], true);
+        staff_user_open($conn);
+        $testCheck = static fn() => $error === null && current_user()['id'] === $userId && staff_user_session_valid($conn);
+        break;
+    case 'email_collision':
+        $makeUser();
+        $error = staff_user_setup($conn, $fields);
+        $testCheck = static fn() => $error !== null && staff_user_account($conn, $adminId) === null;
+        break;
+    case 'cannot_choose_someone_else':
+        $userId = $makeUser();
+        $error = staff_user_setup($conn, ['user_id' => $userId], true);
+        $testCheck = static fn() => $error !== null && staff_user_account($conn, $adminId) === null;
+        break;
+    case 'duplicate_setup':
+        $user = $create();
+        $error = staff_user_setup($conn, $fields);
+        $testCheck = static fn() => $error !== null && (int) staff_user_account($conn, $adminId)['id'] === (int) $user['id'];
+        break;
+    case 'disabled_staff':
+    case 'role_changed':
+    case 'link_changed':
+        $create(); staff_user_open($conn);
+        $change = ['disabled_staff' => 'is_active = 0', 'role_changed' => "role = 'scanner'", 'link_changed' => 'linked_user_id = NULL'][$scenario];
+        $conn->query("UPDATE admins SET {$change} WHERE id = {$adminId}");
+        $testCheck = static fn() => current_user() === null && empty($_SESSION['staff_user_admin_id']);
+        require_user();
+        break;
+    case 'banned_user':
+        $user = $create();
+        $conn->query('UPDATE users SET is_banned = 1 WHERE id = ' . (int) $user['id']);
+        try { staff_user_open($conn); } catch (RuntimeException $error) { $testCheck = static fn() => current_user() === null; }
+        break;
+    case 'scanner_refused':
+    case 'adviser_refused':
+        $error = staff_user_setup($conn, $fields);
+        $testCheck = static fn() => $error !== null && staff_user_account($conn, $adminId) === null;
+        break;
+    case 'lockdown':
+        $create();
+        system_settings_save($conn, ['lockdown.user_signin' => '1'], $adminId);
+        try { staff_user_open($conn); } catch (RuntimeException $error) { $testCheck = static fn() => current_user() === null; }
+        break;
+    case 'setup_page':
+        $testCheck = static fn($html) => str_contains($html, 'Create my campus profile') && !str_contains($html, 'name="password"');
+        require __DIR__ . '/../admin/user_portal.php';
+        break;
+    case 'login_target':
+    case 'two_step_target':
+    case 'verify_target':
+        unset($_SESSION['admin']);
+        $_GET = ['portal' => 'user'];
+        $_SERVER['REQUEST_METHOD'] = 'POST';
+        $_SERVER['SCRIPT_NAME'] = '/CampusPresense_2.0/admin/login.php';
+        $_POST = ['username' => $prefix, 'password' => $password, '_csrf' => csrf_token()];
+        if ($scenario !== 'login_target') {
+            if (!campus_mail_ready()) throw new RuntimeException('Configure test SMTP settings to test staff email codes.');
+            $conn->query("UPDATE admins SET email_2fa_enabled = 1 WHERE id = {$adminId}");
+        }
+        if ($scenario === 'verify_target') {
+            $challenge = campus_admin_email_code($conn, $adminId, $email, 'login', 'Test', 'Test');
+            $mail = $GLOBALS['campus_mail_outbox'][count($GLOBALS['campus_mail_outbox']) - 1];
+            preg_match('/code is (\d{6})/', $mail['body'], $match);
+            $_SESSION['pending_admin_id'] = $adminId;
+            $_SESSION['pending_admin_challenge'] = $challenge;
+            $_SESSION['pending_admin_portal'] = 'user';
+            $_POST = ['code' => $match[1], '_csrf' => csrf_token()];
+            $testCheck = static fn() => current_admin()['id'] === $adminId && empty($_SESSION['pending_admin_portal']) && current_user() === null;
+            require __DIR__ . '/../admin/verify_login.php';
+        } else {
+            $testCheck = $scenario === 'login_target'
+                ? static fn() => current_admin()['id'] === $adminId && current_user() === null
+                : static fn() => current_admin() === null && current_user() === null && ($_SESSION['pending_admin_portal'] ?? '') === 'user';
+            require __DIR__ . '/../admin/login.php';
+        }
+        break;
+}

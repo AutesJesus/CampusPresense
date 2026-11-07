@@ -13,7 +13,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
     $clear = $conn->prepare('DELETE FROM user_email_challenges WHERE user_id = ? AND purpose = \'login\''); $clear->bind_param('i', $uid); $clear->execute(); $clear->close();
     record_auth_attempt($conn, 'user', $record['username'], true); session_regenerate_id(true); unset($_SESSION['_csrf_token'], $_SESSION['pending_login_challenge'], $_SESSION['pending_login_user']);
-    $_SESSION['user'] = ['id'=>(int)$record['id'], 'username'=>$record['username'], 'first_name'=>$record['first_name'], 'last_name'=>$record['last_name']]; remember_after_sign_in($conn, (int) $record['id']); redirect('user/dashboard.php');
+    $_SESSION['user'] = ['id'=>(int)$record['id'], 'username'=>$record['username'], 'first_name'=>$record['first_name'], 'last_name'=>$record['last_name']]; unset($_SESSION['staff_user_admin_id']); remember_after_sign_in($conn, (int) $record['id']); redirect('user/dashboard.php');
 }
 ?>
 <?php require_once __DIR__ . '/includes/auth_layout.php'; auth_page_start('Verify sign-in'); ?>

@@ -47,6 +47,7 @@ require_once __DIR__ . '/scans.php';
 require_once __DIR__ . '/temporary_users.php';
 require_once __DIR__ . '/presence.php';
 require_once __DIR__ . '/remember.php';
+require_once __DIR__ . '/staff_user.php';
 
 function redirect(string $path): void
 {
@@ -281,6 +282,10 @@ function record_auth_attempt(mysqli $conn, string $accountType, string $username
 function require_user(): void
 {
     global $conn;
+    if (!empty($_SESSION['staff_user_admin_id']) && !staff_user_session_valid($conn)) {
+        unset($_SESSION['user'], $_SESSION['staff_user_admin_id']);
+        redirect('/CampusPresense_2.0/admin/login.php?portal=user');
+    }
     if (!current_user()) {
         redirect('/CampusPresense_2.0/login.php');
     }
@@ -291,13 +296,13 @@ function require_user(): void
     $account = $stmt->get_result()->fetch_assoc();
     $stmt->close();
     if (!$account || !empty($account['is_banned'])) {
-        unset($_SESSION['user']);
+        unset($_SESSION['user'], $_SESSION['staff_user_admin_id']);
         flash('error', 'This account cannot access the user portal. Contact an administrator.');
         redirect('/CampusPresense_2.0/login.php');
     }
     // Lockdown (Advanced settings): signing everyone out of the user portal.
     if (lockdown_on($conn, 'lockdown.user_signin')) {
-        unset($_SESSION['user']);
+        unset($_SESSION['user'], $_SESSION['staff_user_admin_id']);
         redirect('/CampusPresense_2.0/login.php');
     }
     // An account added by an admin: the temporary password is changed in Profile before anything else.

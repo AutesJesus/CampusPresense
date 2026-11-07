@@ -1,8 +1,10 @@
 <?php
 require_once __DIR__ . '/../includes/init.php';
+$staffUserPortal = ($_GET['portal'] ?? '') === 'user';
+$loginPath = $staffUserPortal ? 'login.php?portal=user' : 'login.php';
 
 if (current_admin()) {
-    redirect('dashboard.php');
+    redirect($staffUserPortal ? 'user_portal.php' : 'dashboard.php');
 }
 
 $error = flash('error');
@@ -18,14 +20,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     if ($username === '' || $password === '') {
         flash('error', 'Enter both username and password.');
-        redirect('login.php');
+        redirect($loginPath);
     }
 
     $_SESSION['auth_last_username']['admin'] = $username;
     $guard = auth_guard_status($conn, 'admin', $username);
     if ($guard['locked']) {
         flash('error', auth_lock_message($guard, 'admin'));
-        redirect('login.php');
+        redirect($loginPath);
     }
     // After 2 wrong passwords the robot check is required. If Cloudflare is unreachable, sign-in still
     // works: the attempt limits above keep protecting the account.
@@ -33,7 +35,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!$humanOk) {
         $_SESSION['captcha_login']['admin'] = true;
         flash('error', $humanMessage);
-        redirect('login.php');
+        redirect($loginPath);
     }
 
     $stmt = $conn->prepare('SELECT id, username, password_hash, must_change_password, role, is_active, email, email_2fa_enabled FROM admins WHERE username = ? LIMIT 1');
@@ -51,19 +53,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             admin_audit_log($conn, 'admin_login_locked', 'admin', $admin ? (int) $admin['id'] : null, ['username' => $username, 'known_account' => (bool) $admin]);
         }
         flash('error', $message);
-        redirect('login.php');
+        redirect($loginPath);
     }
     unset($_SESSION['auth_last_username']['admin'], $_SESSION['auth_lock_until']['admin'], $_SESSION['captcha_login']['admin']);
     $_SESSION['staff_remember_wanted'] = !empty($_POST['remember_me']);
 
     if (empty($admin['is_active'])) {
         flash('error', 'This staff account has been turned off. Contact an administrator.');
-        redirect('login.php');
+        redirect($loginPath);
     }
     // Lockdown (Advanced settings): only Admins may use the staff console.
     if ($admin['role'] !== 'admin' && lockdown_on($conn, 'lockdown.staff_admins_only')) {
         flash('error', 'The staff console is limited to Admins right now. Contact an administrator.');
-        redirect('login.php');
+        redirect($loginPath);
     }
 
     // Two-step sign-in: the password was right; a code sent to the account's email finishes it (verify_login.php).
@@ -72,11 +74,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             'Someone (hopefully you) entered the right password for your Campus Presence staff account.');
         if (!$challengeId) {
             flash('error', 'We could not email your sign-in code. Wait a minute and try again, or ask another administrator to check the mail settings.');
-            redirect('login.php');
+            redirect($loginPath);
         }
         session_regenerate_id(true);
         $_SESSION['pending_admin_challenge'] = $challengeId;
         $_SESSION['pending_admin_id'] = (int) $admin['id'];
+        $_SESSION['pending_admin_portal'] = $staffUserPortal ? 'user' : 'console';
         admin_audit_log($conn, 'admin_login_code_sent', 'admin', (int) $admin['id'], ['to' => campus_mask_email((string) $admin['email'])]);
         redirect('verify_login.php');
     }
@@ -93,21 +96,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     admin_audit_log($conn, 'admin_login', 'admin', (int) $admin['id'], []);
     staff_remember_after_sign_in($conn, (int) $admin['id']);
 
-    redirect('dashboard.php');
+    redirect($staffUserPortal ? 'user_portal.php' : 'dashboard.php');
 }
 ?>
 <?php require_once __DIR__ . '/../includes/auth_layout.php'; auth_page_start('Admin sign in', ['base' => '../', 'portal' => 'admin']); ?>
 <header class="auth-head">
-    <span class="auth-badge"><?php echo auth_icon('shield'); ?>Admin console</span>
+    <span class="auth-badge"><?php echo auth_icon('shield'); ?><?php echo $staffUserPortal ? 'User portal' : 'Admin console'; ?></span>
     <h2>Staff sign in</h2>
-    <p>For administrators, security and DRRM staff.</p>
+    <p><?php echo $staffUserPortal ? 'Use your staff account to open your personal campus profile.' : 'For administrators, security and DRRM staff.'; ?></p>
 </header>
 <?php auth_alerts($error); auth_lock_notice($lockSeconds); ?>
-<form class="auth-form" method="post" action="login.php" data-login-loader="Opening the console">
+<form class="auth-form" method="post" action="<?php echo e($loginPath); ?>" data-login-loader="<?php echo $staffUserPortal ? 'Opening your campus profile' : 'Opening the console'; ?>">
     <input type="hidden" name="_csrf" value="<?php echo e(csrf_token()); ?>">
     <div class="auth-field">
-        <label for="username">Admin username</label>
-        <div class="auth-input"><?php echo auth_icon('user'); ?><input id="username" name="username" type="text" maxlength="50" autocomplete="username" autocapitalize="none" spellcheck="false" required <?php echo $lastUsername === '' ? 'autofocus' : ''; ?> value="<?php echo e($lastUsername); ?>" placeholder="Admin username"></div>
+        <label for="username">Staff username</label>
+        <div class="auth-input"><?php echo auth_icon('user'); ?><input id="username" name="username" type="text" maxlength="50" autocomplete="username" autocapitalize="none" spellcheck="false" required <?php echo $lastUsername === '' ? 'autofocus' : ''; ?> value="<?php echo e($lastUsername); ?>" placeholder="Staff username"></div>
     </div>
     <div class="auth-field">
         <label for="password">Password</label>
@@ -115,7 +118,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     </div>
     <?php echo captcha_fields('login_admin', $showCaptcha); ?>
 <label class="auth-remember" for="remember_me"><input id="remember_me" name="remember_me" type="checkbox" value="1"<?php echo is_staff_app() ? ' checked' : ''; ?>><span>Remember me on this device <small>Stay signed in for <?php echo STAFF_REMEMBER_DAYS; ?> days. Only on your own computer or the gate PC, never a shared one.</small></span></label>
-<button type="submit" class="auth-submit">Sign in to console <?php echo auth_icon('arrow'); ?></button>
+<button type="submit" class="auth-submit"><?php echo $staffUserPortal ? 'Sign in to user portal' : 'Sign in to console'; ?> <?php echo auth_icon('arrow'); ?></button>
 </form>
 <p class="auth-note"><?php echo auth_icon('shield'); ?>Sign-ins are recorded in the admin audit log. Too many failed attempts lock the account for 15 minutes.</p>
 <?php if (!is_staff_app()): ?><p class="auth-switch">Not staff? <a href="../login.php">Go to the campus sign in</a></p><?php endif; ?>

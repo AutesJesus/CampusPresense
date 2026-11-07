@@ -51,6 +51,7 @@ $layoutWebApp = !is_user_app(); ?>
             </div>
         </a>
         <nav class="side-nav" aria-label="User navigation">
+            <?php if (current_admin() && staff_user_role_allowed(staff_role())): ?><a class="side-link" href="../admin/dashboard.php"><svg class="nav-icon" aria-hidden="true"><use href="#icon-user"/></svg><span>Staff console</span></a><a class="side-link" href="../admin/user_portal.php"><span><?php echo empty($_SESSION['staff_user_admin_id']) ? 'Link my staff login' : 'My user portal'; ?></span></a><?php endif; ?>
             <div class="side-nav-group-label">My attendance</div>
             <a class="side-link <?php echo $activeNav === 'home' ? 'is-active' : ''; ?>" href="dashboard.php"><svg class="nav-icon" aria-hidden="true"><use href="#icon-home"/></svg><span>Home</span></a>
             <?php if (user_can('user.history')): ?><a class="side-link <?php echo $activeNav === 'history' ? 'is-active' : ''; ?>" href="history.php"><svg class="nav-icon" aria-hidden="true"><use href="#icon-history"/></svg><span>Attendance History</span></a><?php endif; ?>

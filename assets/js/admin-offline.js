@@ -17,7 +17,7 @@
 
     const warm = () => {
         if (!navigator.onLine || !navigator.serviceWorker.controller) return;
-        const urls = [...document.querySelectorAll('.side-nav a[href], .sidebar-account-link[href]')]
+        const urls = [...document.querySelectorAll('.side-nav a[href]:not([data-no-offline]), .sidebar-account-link[href]')]
             .map((link) => new URL(link.getAttribute('href'), location.href))
             .filter((url) => url.origin === location.origin && url.pathname.endsWith('.php'))
             .map((url) => url.href);

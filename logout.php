@@ -7,7 +7,7 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
 if (current_admin()) {
     admin_audit_log($conn, 'admin_logout', 'admin', (int) current_admin()['id'], []);
 }
-if (current_user() && !current_admin()) {
+if (current_user()) {
     // Removes the offline copy of the Campus Map (and its service worker) from this device.
     header('Clear-Site-Data: "cache", "storage"');
 }

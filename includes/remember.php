@@ -74,6 +74,7 @@ function remember_restore(mysqli $conn): void
     session_regenerate_id(true);
     unset($_SESSION['_csrf_token']);
     $_SESSION['user'] = ['id' => (int) $row['user_id'], 'username' => $row['username'], 'first_name' => $row['first_name'], 'last_name' => $row['last_name']];
+    unset($_SESSION['staff_user_admin_id']);
     $id = (int) $row['id'];
     $conn->query("UPDATE user_remember_tokens SET last_used_at = NOW() WHERE id = {$id}");
 }
