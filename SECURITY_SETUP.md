@@ -4,6 +4,8 @@ Admin, Security and DRRM staff can open their own campus profile using **My user
 
 Email is contact information, not an identity key. Separate user and staff accounts may share an address, including unverified addresses. Staff setup creates a separate Employee profile even when another account uses its email; only an explicit link to an authenticated campus session joins accounts. Password reset requests with a shared email must include the intended username or student/employee number. Staff Profile also offers **Create separate campus profile** to detach an incorrect previous link without deleting the other account or its history.
 
+Links recorded by the earlier email-only matcher are automatically detached on application startup, removing their staff badge. The repair uses the link's audit record; intentionally assigned staff profiles and later authenticated links are preserved. No campus accounts or scan records are deleted.
+
 Personal sessions opened through staff sign-in are checked against the staff account and its linked campus profile on each protected request. Disabling staff access, changing to a restricted role, or removing the link ends this access. A linked campus account's existing password continues to work separately without granting staff permissions.
 
 The application no longer creates a shared `admin` / `admin` account.

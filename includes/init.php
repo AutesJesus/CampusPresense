@@ -471,6 +471,7 @@ function user_profile(mysqli $conn): ?array
 }
 
 // Existing linked staff profiles also use the Employee role, including when signed in through campus credentials.
+staff_user_repair_legacy_email_links($conn);
 staff_user_enforce_employee($conn);
 
 // "Remember me": no session yet, but this device was remembered at sign-in.

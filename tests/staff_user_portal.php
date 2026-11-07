@@ -2,7 +2,8 @@
 if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
 $scenarios = ['create_and_switch', 'admin_switch', 'security_switch', 'personal_dashboard', 'admin_tag', 'security_tag', 'drrm_tag', 'user_directory_tag', 'tag_changes', 'link_existing', 'email_collision', 'cannot_choose_someone_else', 'duplicate_setup', 'disabled_staff',
     'role_changed', 'banned_user', 'link_changed', 'scanner_refused', 'adviser_refused', 'lockdown', 'setup_page', 'login_target', 'two_step_target', 'verify_target',
-    'shared_email_page', 'shared_email_create', 'reject_email_link', 'shared_email_reset_ambiguous', 'shared_email_reset_username', 'shared_email_reset_wrong_username', 'shared_email_login', 'shared_email_verify_isolated', 'separate_existing_link'];
+    'shared_email_page', 'shared_email_create', 'reject_email_link', 'shared_email_reset_ambiguous', 'shared_email_reset_username', 'shared_email_reset_wrong_username', 'shared_email_login', 'shared_email_verify_isolated', 'separate_existing_link',
+    'legacy_email_badge', 'legacy_email_bridge', 'legacy_keep_explicit', 'legacy_other_account'];
 if (!isset($argv[1])) {
     $failed = 0;
     foreach ($scenarios as $scenario) {
@@ -24,7 +25,7 @@ $password = 'Test staff password 123!';
 $hash = password_hash($password, PASSWORD_DEFAULT);
 $email = $prefix . '@example.test';
 $role = $scenario === 'scanner_refused' ? 'scanner' : ($scenario === 'adviser_refused' ? 'adviser' : 'drrm');
-if (in_array($scenario, ['admin_switch', 'admin_tag', 'user_directory_tag'], true)) $role = 'admin';
+if (in_array($scenario, ['admin_switch', 'admin_tag', 'user_directory_tag', 'legacy_email_badge', 'legacy_email_bridge', 'legacy_keep_explicit', 'legacy_other_account'], true)) $role = 'admin';
 if (in_array($scenario, ['security_switch', 'security_tag'], true)) $role = 'security';
 $stmt = $conn->prepare("INSERT INTO admins (username, password_hash, first_name, last_name, email, role, is_active, must_change_password) VALUES (?, ?, 'Staff', 'Person', ?, ?, 1, 0)");
 $stmt->bind_param('ssss', $prefix, $hash, $email, $role); $stmt->execute();
@@ -55,6 +56,42 @@ $makeUser = static function () use ($conn, $prefix, $email, $hash): int {
 };
 ob_start();
 switch ($scenario) {
+    case 'legacy_email_badge':
+    case 'legacy_email_bridge':
+        $userId = $makeUser();
+        $card = $prefix . 'card';
+        $stmt = $conn->prepare('UPDATE users SET rfid_number = ? WHERE id = ?');
+        $stmt->bind_param('si', $card, $userId); $stmt->execute();
+        scan_record($conn, $adminId, $card, 'auto', 'entry', 'Test Gate');
+        $conn->query("UPDATE admins SET linked_user_id = {$userId} WHERE id = {$adminId}");
+        admin_audit_log($conn, 'staff_user_profile_linked', 'user', $userId, ['method' => 'staff account email']);
+        $_SESSION['user'] = ['id' => $userId, 'username' => $prefix, 'first_name' => 'Campus', 'last_name' => 'Person'];
+        if ($scenario === 'legacy_email_bridge') $_SESSION['staff_user_admin_id'] = $adminId;
+        staff_user_repair_legacy_email_links($conn);
+        staff_user_repair_legacy_email_links($conn);
+        staff_user_enforce_employee($conn);
+        if ($scenario === 'legacy_email_bridge') {
+            $testCheck = static fn() => current_user() === null && empty($_SESSION['staff_user_admin_id']);
+            require_user();
+        } else {
+            $testCheck = static fn($html) => !str_contains($html, 'staff-role-tag-admin') && staff_user_account($conn, $adminId) === null
+                && user_profile($conn)['staff_role'] === null && user_profile($conn)['account_role'] === 'student'
+                && (int) $conn->query("SELECT COUNT(*) AS n FROM rfid_scans WHERE user_id = {$userId}")->fetch_assoc()['n'] === 1
+                && (int) $conn->query("SELECT COUNT(*) AS n FROM admin_audit_logs WHERE action = 'staff_user_email_link_removed' AND entity_id = {$adminId}")->fetch_assoc()['n'] === 1;
+            $_SERVER['SCRIPT_NAME'] = '/CampusPresense_2.0/user/settings.php';
+            require __DIR__ . '/../user/settings.php';
+        }
+        break;
+    case 'legacy_keep_explicit':
+    case 'legacy_other_account':
+        $otherId = $makeUser();
+        $personal = $create();
+        admin_audit_log($conn, 'staff_user_profile_linked', 'user', $scenario === 'legacy_other_account' ? $otherId : (int) $personal['id'], ['method' => 'staff account email']);
+        if ($scenario === 'legacy_keep_explicit') admin_audit_log($conn, 'staff_user_profile_linked', 'user', (int) $personal['id'], ['existing_account' => true]);
+        staff_user_repair_legacy_email_links($conn);
+        $testCheck = static fn() => (int) staff_user_account($conn, $adminId)['id'] === (int) $personal['id']
+            && staff_user_linked_role($conn, $otherId) === null;
+        break;
     case 'shared_email_page':
         $makeUser();
         $testCheck = static fn($html) => str_contains($html, 'Create my campus profile') && !str_contains($html, 'Link my existing account');
