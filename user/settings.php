@@ -10,7 +10,7 @@ $ok = flash('ok');
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($usingStaffLogin && (in_array($_POST['action'] ?? '', ['send_reset_link', 'set_email_2fa'], true) || !empty($_POST['new_password']) || !empty($_POST['confirm_password']))) {
         flash('ok', 'Your staff password works in both portals. Manage your password and two-step sign-in in your staff Profile.');
-        redirect('../admin/settings.php#security');
+        redirect(staff_user_route('password'));
     }
     if (($_POST['action'] ?? '') === 'save_theme') {
         $theme = $_POST['ui_theme'] ?? 'light';
@@ -421,7 +421,7 @@ $icon = static fn(string $name): string => '<svg viewBox="0 0 24 24" aria-hidden
 <?php endif; ?>
 
 <?php if (current_admin() && staff_user_role_allowed(staff_role())): ?>
-<p><a class="btn btn-outline" href="../admin/dashboard.php">Switch to staff console</a><?php if (empty($_SESSION['staff_user_admin_id'])): ?> <a class="btn btn-outline" href="../admin/user_portal.php">Link my staff login</a><?php endif; ?></p>
+<p><?php if (!is_user_app()): ?><a class="btn btn-outline" href="../admin/dashboard.php">Switch to staff console</a><?php endif; ?><?php if (empty($_SESSION['staff_user_admin_id'])): ?> <a class="btn btn-outline" href="<?php echo e(staff_user_route('profile')); ?>">Link my staff login</a><?php endif; ?></p>
 <?php endif; ?>
 <form id="profile-settings-form" class="settings-form" method="post" action="settings.php" enctype="multipart/form-data" data-settings-form>
     <input type="hidden" name="action" value="save_profile">
@@ -499,7 +499,7 @@ $icon = static fn(string $name): string => '<svg viewBox="0 0 24 24" aria-hidden
                 <header class="settings-card-head"><span class="settings-card-icon"><?php echo $icon('lock'); ?></span><div><h3 id="security-title">Security</h3><p>Your password and how you sign in.</p></div></header>
                 <?php if ($usingStaffLogin): ?>
                 <p>Your staff username and password work in both the user portal and staff console.</p>
-                <a class="btn btn-outline" href="../admin/settings.php#security">Manage staff password and sign-in</a>
+                <a class="btn btn-outline" href="<?php echo e(staff_user_route('password')); ?>"><?php echo is_user_app() ? 'Change staff password' : 'Manage staff password and sign-in'; ?></a>
                 <?php else: ?>
                 <?php if (!empty($profile['must_change_password'])): ?><div class="alert alert-error" role="alert">An administrator made this account with a temporary password. Choose your own password here to start using the portal.</div><?php endif; ?>
                 <h4 class="settings-subhead">Change password</h4>

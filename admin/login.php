@@ -4,7 +4,7 @@ $campusStaffLogin = defined('CAMPUS_STAFF_USER_LOGIN');
 $staffUserPortal = $campusStaffLogin || ($_GET['portal'] ?? '') === 'user';
 $loginPath = $campusStaffLogin ? '/CampusPresense_2.0/login.php' : ($staffUserPortal ? 'login.php?portal=user' : 'login.php');
 $loginUiPortal = $campusStaffLogin ? 'user' : 'admin';
-$staffLanding = $staffUserPortal ? '/CampusPresense_2.0/admin/user_portal.php' : 'dashboard.php';
+$staffLanding = $staffUserPortal ? staff_user_route('profile') : 'dashboard.php';
 
 if (current_admin() && !$campusStaffLogin) {
     redirect($staffLanding);
@@ -88,7 +88,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $_SESSION['pending_admin_id'] = (int) $admin['id'];
         $_SESSION['pending_admin_portal'] = $staffUserPortal ? 'user' : 'console';
         admin_audit_log($conn, 'admin_login_code_sent', 'admin', (int) $admin['id'], ['to' => campus_mask_email((string) $admin['email'])]);
-        redirect('/CampusPresense_2.0/admin/verify_login.php');
+        redirect(staff_user_route('verify'));
     }
 
     record_auth_attempt($conn, 'admin', $username, true);

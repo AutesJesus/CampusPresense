@@ -33,10 +33,10 @@ if ($user) {
     } else {
         $error = 'Reload this page to create your separate campus profile.';
     }
-    if (!$error) redirect('user_portal.php');
+    if (!$error) redirect(staff_user_route('profile'));
 }
 require_once __DIR__ . '/../includes/auth_layout.php';
-auth_page_start('Your campus profile', ['base' => '../', 'portal' => 'admin']);
+auth_page_start('Your campus profile', ['base' => '../', 'portal' => is_user_app() ? 'user' : 'admin']);
 ?>
 <header class="auth-head"><h2>Your campus profile</h2><p>Use your staff login for your own attendance, RFID card, notifications and campus map.</p></header>
 <?php auth_alerts($error, $notice); ?>
@@ -58,5 +58,5 @@ auth_page_start('Your campus profile', ['base' => '../', 'portal' => 'admin']);
 </form>
 <p class="auth-switch">A shared email keeps accounts separate. To intentionally link your own existing account, <a href="../login.php">sign in to it</a> and return here.</p>
 <?php endif; ?>
-<p class="auth-switch"><a href="dashboard.php">Back to staff console</a></p>
+<p class="auth-switch"><a href="<?php echo is_user_app() ? '../login.php' : 'dashboard.php'; ?>"><?php echo is_user_app() ? 'Back to sign in' : 'Back to staff console'; ?></a></p>
 <?php auth_page_end('../'); ?>

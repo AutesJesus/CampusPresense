@@ -4,6 +4,9 @@ require_once __DIR__ . '/includes/init.php';
 if (current_user()) {
     redirect('user/dashboard.php');
 }
+if (is_user_app() && current_admin() && staff_user_role_allowed(staff_role()) && ($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'GET') {
+    redirect(staff_user_route('profile'));
+}
 
 $error = flash('error');
 $ok = flash('ok');

@@ -5,6 +5,18 @@ function staff_user_role_allowed(string $role): bool
     return in_array($role, ['admin', 'security', 'drrm'], true);
 }
 
+/** Installed user apps deliberately block /admin/. Keep their staff sign-in screens inside /user/. */
+function staff_user_route(string $screen): string
+{
+    $app = is_user_app();
+    return '/CampusPresense_2.0/' . match ($screen) {
+        'profile' => $app ? 'user/staff_profile.php' : 'admin/user_portal.php',
+        'verify' => $app ? 'user/staff_verify.php' : 'admin/verify_login.php',
+        'password' => $app ? 'user/staff_password.php' : 'admin/settings.php#security',
+        'login' => $app ? 'login.php' : 'admin/login.php?portal=user',
+    };
+}
+
 /** Route staff credentials from the campus form through the same staff authentication and lockouts. */
 function staff_user_login_candidate(mysqli $conn, string $typedLogin, string $password): ?array
 {
