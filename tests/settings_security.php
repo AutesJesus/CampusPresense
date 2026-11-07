@@ -9,7 +9,7 @@ if (PHP_SAPI !== 'cli') {
     exit;
 }
 
-$scenarios = ['student_number_editable', 'student_number_change', 'student_number_duplicate', 'student_number_username_conflict', 'student_number_invalid', 'student_number_failed_profile', 'employee_number_change', 'employee_number_editable', 'employee_number_duplicate', 'user_change_needs_current', 'user_wrong_current_refused', 'user_right_current_changes', 'user_wrong_guesses_count',
+$scenarios = ['student_number_editable', 'student_number_change', 'student_number_duplicate', 'student_number_username_conflict', 'student_number_invalid', 'student_number_failed_profile', 'employee_number_change', 'employee_number_editable', 'employee_number_duplicate', 'employee_number_optional', 'employee_number_clear', 'employee_number_omitted', 'student_number_required', 'user_change_needs_current', 'user_wrong_current_refused', 'user_right_current_changes', 'user_wrong_guesses_count',
     'user_forgot_sends_link', 'admin_change_needs_current', 'admin_right_current_changes'];
 $scenario = $argv[1] ?? null;
 
@@ -86,6 +86,10 @@ switch ($scenario) {
     case 'employee_number_change':
     case 'employee_number_editable':
     case 'employee_number_duplicate':
+    case 'employee_number_optional':
+    case 'employee_number_clear':
+    case 'employee_number_omitted':
+    case 'student_number_required':
         $id = $makeUser();
         $oldNumber = '2026-OLD-' . strtoupper($prefix);
         $newNumber = '2026-NEW-' . strtoupper($prefix);
@@ -96,6 +100,8 @@ switch ($scenario) {
         $_POST = $userForm($oldPassword);
         $_POST['new_password'] = $_POST['confirm_password'] = '';
         $_POST['id_number'] = '  ' . strtolower($newNumber) . '  ';
+        if (in_array($scenario, ['employee_number_clear', 'student_number_required'], true)) $_POST['id_number'] = '';
+        if ($scenario === 'employee_number_omitted') unset($_POST['id_number']);
         if (in_array($scenario, ['student_number_duplicate', 'student_number_username_conflict', 'employee_number_duplicate'], true)) {
             $otherName = $scenario === 'student_number_username_conflict' ? $newNumber : $prefix . '-other';
             $otherNumber = in_array($scenario, ['student_number_duplicate', 'employee_number_duplicate'], true) ? $newNumber : null;
@@ -110,6 +116,13 @@ switch ($scenario) {
         }
         $testCheck = static function () use ($conn, $id, $scenario, $oldNumber, $newNumber): array {
             $saved = $conn->query("SELECT id_number FROM users WHERE id = {$id}")->fetch_assoc()['id_number'];
+            if ($scenario === 'employee_number_optional') {
+                $html = $GLOBALS['zz_out'] ?? '';
+                preg_match('~<input[^>]*name="id_number"[^>]*>~', $html, $input);
+                return [!empty($input[0]) && !preg_match('/\srequired(?:\s|>|=)/', $input[0]) && str_contains($html, 'Optional for employees'), 'employee ID is clearly optional in the profile form'];
+            }
+            if ($scenario === 'employee_number_clear') return [$saved === null && empty($_SESSION['flash']['error']), 'an employee can clear a previously saved ID'];
+            if ($scenario === 'employee_number_omitted') return [$saved === $oldNumber && empty($_SESSION['flash']['error']), 'omitting the employee ID field preserves its existing value'];
             if (in_array($scenario, ['student_number_editable', 'employee_number_editable'], true)) {
                 return [str_contains($GLOBALS['zz_out'] ?? '', 'name="id_number"') && str_contains($GLOBALS['zz_out'] ?? '', 'value="' . $oldNumber . '"') && str_contains($GLOBALS['zz_out'] ?? '', 'School / Employee ID'), 'school / employee IDs have an editable populated field'];
             }
@@ -168,7 +181,7 @@ switch ($scenario) {
         break;
 }
 if ($page !== null) {
-    $_SERVER['REQUEST_METHOD'] = in_array($scenario, ['student_number_editable', 'employee_number_editable'], true) ? 'GET' : 'POST';
+    $_SERVER['REQUEST_METHOD'] = in_array($scenario, ['student_number_editable', 'employee_number_editable', 'employee_number_optional'], true) ? 'GET' : 'POST';
     $_SERVER['SCRIPT_NAME'] = '/CampusPresense_2.0/' . $page;
     ob_start();
     require __DIR__ . '/../' . $page;
