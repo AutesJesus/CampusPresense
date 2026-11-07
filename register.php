@@ -125,6 +125,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         redirect('register.php');
     }
 
+    // A registered contact address is reserved even before verification. Never infer account identity from it.
+    $emailCheck = $conn->prepare('SELECT 1 FROM users WHERE email = ? UNION ALL SELECT 1 FROM admins WHERE email = ? LIMIT 1');
+    $emailCheck->bind_param('ss', $email, $email);
+    $emailCheck->execute();
+    $emailTaken = (bool) $emailCheck->get_result()->fetch_row();
+    $emailCheck->close();
+    if ($emailTaken) {
+        flash('error', 'That email is already registered. Sign in or use a different email address.');
+        redirect('register.php');
+    }
+
     $check = $conn->prepare('SELECT id FROM users WHERE username = ? OR id_number = ? LIMIT 1');
     $check->bind_param('ss', $username, $username);
     $check->execute();
