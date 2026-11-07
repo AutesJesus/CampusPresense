@@ -1,5 +1,12 @@
 # Android app 1.11: what changed
 
+## Staff sign-in compatibility (website update; existing APKs supported)
+
+The Android WebView intentionally blocks `/admin/` navigation. Staff entering their normal staff credentials on the
+user sign-in form now continue through `/user/staff_profile.php`, `/user/staff_verify.php` and, when a temporary password
+must be changed, `/user/staff_password.php`. These reuse the existing staff authentication and personal-profile mapping.
+Remembered staff sign-ins also return to the user portal. No APK rebuild is required for this fix; deploy the website changes.
+
 The user app's source is in `C:\xampp\campus-user-app` (build with `build.ps1`; keep `signing\` safe, every update must be
 signed with that key). Version 1.11 (versionCode 12) adds three things to the background check
 (`PresenceService.java`) and the app's settings (`MainActivity.java`):

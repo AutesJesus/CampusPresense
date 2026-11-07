@@ -284,7 +284,7 @@ function require_user(): void
     global $conn;
     if (!empty($_SESSION['staff_user_admin_id']) && !staff_user_session_valid($conn)) {
         unset($_SESSION['user'], $_SESSION['staff_user_admin_id']);
-        redirect('/CampusPresense_2.0/admin/login.php?portal=user');
+        redirect(staff_user_route('login'));
     }
     if (!current_user()) {
         redirect('/CampusPresense_2.0/login.php');
@@ -314,8 +314,9 @@ function require_user(): void
 function require_admin(): void
 {
     global $conn;
+    $staffSignIn = is_user_app() ? staff_user_route('login') : '/CampusPresense_2.0/admin/login.php';
     if (!current_admin()) {
-        redirect('/CampusPresense_2.0/admin/login.php');
+        redirect($staffSignIn);
     }
     $adminId = (int) current_admin()['id'];
     $stmt = $conn->prepare('SELECT must_change_password, role, is_active FROM admins WHERE id = ? LIMIT 1');
@@ -327,14 +328,14 @@ function require_admin(): void
         unset($_SESSION['admin']);
         staff_remember_forget_current($conn);
         if ($adminAccount) flash('error', 'This staff account has been turned off. Contact an administrator.');
-        redirect('/CampusPresense_2.0/admin/login.php');
+        redirect($staffSignIn);
     }
     // Lockdown (Advanced settings): Security and DRRM staff are signed out while it's on.
     if ($adminAccount['role'] !== 'admin' && lockdown_on($conn, 'lockdown.staff_admins_only')) {
         unset($_SESSION['admin']);
         staff_remember_forget_current($conn);
         flash('error', 'The staff console is limited to Admins right now. Contact an administrator.');
-        redirect('/CampusPresense_2.0/admin/login.php');
+        redirect($staffSignIn);
     }
     $_SESSION['admin']['must_change_password'] = (int) $adminAccount['must_change_password'];
     // The role is read on every request, so a change made on the Roles & access page applies right away.
@@ -352,8 +353,8 @@ function require_admin(): void
         }
         redirect('/CampusPresense_2.0/admin/scanner.php');
     }
-    if (!empty($adminAccount['must_change_password']) && basename($_SERVER['SCRIPT_NAME'] ?? '') !== 'settings.php') {
-        redirect('/CampusPresense_2.0/admin/settings.php');
+    if (!empty($adminAccount['must_change_password']) && !in_array($page, ['settings.php', 'staff_password.php'], true)) {
+        redirect(staff_user_route('password'));
     }
     // Adviser (view only): no changes or downloads, and people's details masked on every page.
     if ($adminAccount['role'] === 'adviser') adviser_view_only_guard();

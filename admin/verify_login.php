@@ -8,7 +8,11 @@ require_once __DIR__ . '/../includes/init.php';
 $challengeId = (int) ($_SESSION['pending_admin_challenge'] ?? 0);
 $adminId = (int) ($_SESSION['pending_admin_id'] ?? 0);
 $staffUserPortal = ($_SESSION['pending_admin_portal'] ?? '') === 'user';
-if (!$challengeId || !$adminId || current_admin()) redirect(current_admin() ? ($staffUserPortal ? 'user_portal.php' : 'dashboard.php') : ($staffUserPortal ? 'login.php?portal=user' : 'login.php'));
+$staffUserPortal = $staffUserPortal || is_user_app();
+$verifyPath = staff_user_route('verify');
+$loginPath = $staffUserPortal ? staff_user_route('login') : 'login.php';
+$landingPath = $staffUserPortal ? staff_user_route('profile') : 'dashboard.php';
+if (!$challengeId || !$adminId || current_admin()) redirect(current_admin() ? $landingPath : $loginPath);
 $error = flash('error');
 
 $stmt = $conn->prepare('SELECT id, username, email, must_change_password, role, is_active FROM admins WHERE id = ? LIMIT 1');
@@ -18,7 +22,7 @@ $admin = $stmt->get_result()->fetch_assoc();
 $stmt->close();
 if (!$admin) {
     unset($_SESSION['pending_admin_challenge'], $_SESSION['pending_admin_id'], $_SESSION['pending_admin_portal']);
-    redirect('login.php');
+    redirect($loginPath);
 }
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -27,13 +31,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         record_auth_attempt($conn, 'admin', (string) $admin['username'], false);
         admin_audit_log($conn, 'admin_login_code_wrong', 'admin', $adminId, []);
         flash('error', 'That code is wrong or has expired. Check the newest email, or sign in again to get a new code.');
-        redirect('verify_login.php');
+        redirect($verifyPath);
     }
     // The account may have been turned off, or the console limited to Admins, since the password step.
     if (empty($admin['is_active']) || ($admin['role'] !== 'admin' && lockdown_on($conn, 'lockdown.staff_admins_only'))) {
         unset($_SESSION['pending_admin_challenge'], $_SESSION['pending_admin_id'], $_SESSION['pending_admin_portal']);
         flash('error', empty($admin['is_active']) ? 'This staff account has been turned off. Contact an administrator.' : 'The staff console is limited to Admins right now. Contact an administrator.');
-        redirect('login.php');
+        redirect($loginPath);
     }
     record_auth_attempt($conn, 'admin', (string) $admin['username'], true);
     session_regenerate_id(true);
@@ -46,17 +50,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     ];
     admin_audit_log($conn, 'admin_login', 'admin', (int) $admin['id'], ['two_step' => 'email code']);
     staff_remember_after_sign_in($conn, (int) $admin['id']);
-    redirect($staffUserPortal ? 'user_portal.php' : 'dashboard.php');
+    redirect($landingPath);
 }
 ?>
-<?php require_once __DIR__ . '/../includes/auth_layout.php'; auth_page_start('Verify sign-in', ['base' => '../', 'portal' => 'admin']); ?>
+<?php require_once __DIR__ . '/../includes/auth_layout.php'; auth_page_start('Verify sign-in', ['base' => '../', 'portal' => is_user_app() ? 'user' : 'admin']); ?>
 <header class="auth-head">
     <span class="auth-icon-badge"><?php echo auth_icon('mail'); ?></span>
     <h2>Check your email</h2>
     <p>We sent a 6-digit sign-in code to <strong><?php echo e(campus_mask_email((string) $admin['email'])); ?></strong>. It expires in 10 minutes.</p>
 </header>
 <?php auth_alerts($error); ?>
-<form class="auth-form" method="post" action="verify_login.php">
+<form class="auth-form" method="post" action="<?php echo e($verifyPath); ?>">
     <input type="hidden" name="_csrf" value="<?php echo e(csrf_token()); ?>">
     <div class="auth-field">
         <label for="code">Sign-in code</label>
@@ -64,5 +68,5 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     </div>
     <button type="submit" class="auth-submit">Verify and sign in <?php echo auth_icon('arrow'); ?></button>
 </form>
-<p class="auth-switch">Didn't get it? Check spam, or <a href="<?php echo $staffUserPortal ? 'login.php?portal=user' : 'login.php'; ?>">sign in again</a> to get a new code.</p>
-<?php auth_page_end(); ?>
+<p class="auth-switch">Didn't get it? Check spam, or <a href="<?php echo e($loginPath); ?>">sign in again</a> to get a new code.</p>
+<?php auth_page_end('../'); ?>
