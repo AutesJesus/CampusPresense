@@ -3,7 +3,8 @@ if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
 $scenarios = ['create_and_switch', 'admin_switch', 'security_switch', 'personal_dashboard', 'admin_tag', 'security_tag', 'drrm_tag', 'user_directory_tag', 'tag_changes', 'link_existing', 'email_collision', 'cannot_choose_someone_else', 'duplicate_setup', 'disabled_staff',
     'role_changed', 'banned_user', 'link_changed', 'scanner_refused', 'adviser_refused', 'lockdown', 'setup_page', 'login_target', 'two_step_target', 'verify_target',
     'shared_email_page', 'shared_email_create', 'reject_email_link', 'shared_email_reset_ambiguous', 'shared_email_reset_username', 'shared_email_reset_wrong_username', 'shared_email_login', 'shared_email_verify_isolated', 'separate_existing_link',
-    'legacy_email_badge', 'legacy_email_bridge', 'legacy_keep_explicit', 'legacy_other_account'];
+    'legacy_email_badge', 'legacy_email_bridge', 'legacy_keep_explicit', 'legacy_other_account',
+    'campus_admin_credentials', 'campus_drrm_credentials', 'campus_security_credentials', 'campus_staff_wrong_password', 'campus_staff_disabled', 'campus_staff_locked', 'campus_staff_password_change', 'campus_staff_old_password', 'campus_staff_mfa', 'campus_staff_username_collision', 'campus_staff_profile_security', 'campus_staff_temp_profile'];
 if (!isset($argv[1])) {
     $failed = 0;
     foreach ($scenarios as $scenario) {
@@ -27,6 +28,8 @@ $email = $prefix . '@example.test';
 $role = $scenario === 'scanner_refused' ? 'scanner' : ($scenario === 'adviser_refused' ? 'adviser' : 'drrm');
 if (in_array($scenario, ['admin_switch', 'admin_tag', 'user_directory_tag', 'legacy_email_badge', 'legacy_email_bridge', 'legacy_keep_explicit', 'legacy_other_account'], true)) $role = 'admin';
 if (in_array($scenario, ['security_switch', 'security_tag'], true)) $role = 'security';
+if (in_array($scenario, ['campus_admin_credentials', 'campus_staff_username_collision'], true)) $role = 'admin';
+if ($scenario === 'campus_security_credentials') $role = 'security';
 $stmt = $conn->prepare("INSERT INTO admins (username, password_hash, first_name, last_name, email, role, is_active, must_change_password) VALUES (?, ?, 'Staff', 'Person', ?, ?, 1, 0)");
 $stmt->bind_param('ssss', $prefix, $hash, $email, $role); $stmt->execute();
 $adminId = (int) $conn->insert_id;
@@ -56,6 +59,55 @@ $makeUser = static function () use ($conn, $prefix, $email, $hash): int {
 };
 ob_start();
 switch ($scenario) {
+    case 'campus_admin_credentials':
+    case 'campus_drrm_credentials':
+    case 'campus_security_credentials':
+    case 'campus_staff_wrong_password':
+    case 'campus_staff_disabled':
+    case 'campus_staff_locked':
+    case 'campus_staff_password_change':
+    case 'campus_staff_old_password':
+    case 'campus_staff_mfa':
+    case 'campus_staff_username_collision':
+    case 'campus_staff_temp_profile':
+        $otherId = $scenario === 'campus_staff_username_collision' ? $makeUser() : null;
+        $personal = $create();
+        if ($scenario === 'campus_staff_temp_profile') $conn->query('UPDATE users SET must_change_password = 1 WHERE id = ' . (int) $personal['id']);
+        unset($_SESSION['admin']);
+        $typedPassword = $password;
+        if ($scenario === 'campus_staff_wrong_password') $typedPassword = 'wrong-password';
+        if ($scenario === 'campus_staff_disabled') $conn->query("UPDATE admins SET is_active = 0 WHERE id = {$adminId}");
+        if ($scenario === 'campus_staff_locked') for ($i = 0; $i < 5; $i++) record_auth_attempt($conn, 'admin', $prefix, false);
+        if (in_array($scenario, ['campus_staff_password_change', 'campus_staff_old_password'], true)) {
+            $changedHash = password_hash('Changed staff password 456!', PASSWORD_DEFAULT);
+            $stmt = $conn->prepare('UPDATE admins SET password_hash = ? WHERE id = ?');
+            $stmt->bind_param('si', $changedHash, $adminId); $stmt->execute();
+            if ($scenario === 'campus_staff_password_change') $typedPassword = 'Changed staff password 456!';
+        }
+        if ($scenario === 'campus_staff_mfa') $conn->query("UPDATE admins SET email_2fa_enabled = 1 WHERE id = {$adminId}");
+        $_SERVER['REQUEST_METHOD'] = 'POST';
+        $_SERVER['SCRIPT_NAME'] = '/CampusPresense_2.0/login.php';
+        $_POST = ['username' => $prefix, 'password' => $typedPassword, 'cf-turnstile-response' => CAPTCHA_TEST_TOKEN];
+        $testCheck = static function () use ($conn, $scenario, $adminId, $personal, $role, $otherId): bool {
+            if (in_array($scenario, ['campus_staff_wrong_password', 'campus_staff_disabled', 'campus_staff_locked', 'campus_staff_old_password'], true)) return current_admin() === null && current_user() === null && !empty($_SESSION['flash']['error']);
+            if ($scenario === 'campus_staff_mfa') return current_admin() === null && current_user() === null && ($_SESSION['pending_admin_portal'] ?? '') === 'user' && !empty($_SESSION['pending_admin_challenge']);
+            if ((int) (current_admin()['id'] ?? 0) !== $adminId) return false;
+            staff_user_open($conn);
+            if ($scenario === 'campus_staff_temp_profile') {
+                $_SERVER['SCRIPT_NAME'] = '/CampusPresense_2.0/user/dashboard.php';
+                require_user();
+            }
+            return (int) current_user()['id'] === (int) $personal['id'] && user_profile($conn)['staff_role'] === $role
+                && (!$otherId || (int) current_user()['id'] !== $otherId);
+        };
+        require __DIR__ . '/../login.php';
+        break;
+    case 'campus_staff_profile_security':
+        $create(); staff_user_open($conn);
+        $_SERVER['SCRIPT_NAME'] = '/CampusPresense_2.0/user/settings.php';
+        $testCheck = static fn($html) => str_contains($html, 'Manage staff password and sign-in') && !str_contains($html, 'name="current_password"');
+        require __DIR__ . '/../user/settings.php';
+        break;
     case 'legacy_email_badge':
     case 'legacy_email_bridge':
         $userId = $makeUser();
@@ -119,7 +171,11 @@ switch ($scenario) {
         $personal = $create();
         $_SERVER['REQUEST_METHOD'] = 'POST';
         if ($scenario === 'shared_email_login') {
-            $_POST = ['username' => $prefix, 'password' => $password, 'cf-turnstile-response' => CAPTCHA_TEST_TOKEN];
+            $campusPassword = $password . '-campus';
+            $campusHash = password_hash($campusPassword, PASSWORD_DEFAULT);
+            $stmt = $conn->prepare('UPDATE users SET password_hash = ? WHERE id = ?');
+            $stmt->bind_param('si', $campusHash, $otherId); $stmt->execute();
+            $_POST = ['username' => $prefix, 'password' => $campusPassword, 'cf-turnstile-response' => CAPTCHA_TEST_TOKEN];
             $testCheck = static fn() => current_user()['id'] === $otherId && staff_user_account($conn, $adminId)['id'] === $personal['id']
                 && user_profile($conn)['staff_role'] === null;
             require __DIR__ . '/../login.php';

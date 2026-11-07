@@ -5,6 +5,44 @@ function staff_user_role_allowed(string $role): bool
     return in_array($role, ['admin', 'security', 'drrm'], true);
 }
 
+/** Route staff credentials from the campus form through the same staff authentication and lockouts. */
+function staff_user_login_candidate(mysqli $conn, string $typedLogin, string $password): ?array
+{
+    $stmt = $conn->prepare("SELECT id, username, password_hash, linked_user_id FROM admins WHERE username = ? AND role IN ('admin', 'security', 'drrm') LIMIT 1");
+    $stmt->bind_param('s', $typedLogin); $stmt->execute();
+    $staff = $stmt->get_result()->fetch_assoc();
+    if (!$staff) return null;
+    // Separate accounts can also share a username across the two portals. A valid campus password
+    // still selects that campus account; failed guesses must count for both accounts.
+    $number = id_number_normalize($typedLogin);
+    $stmt = $conn->prepare('SELECT id, username, password_hash FROM users WHERE (username = ? OR id_number = ?) AND deleted_at IS NULL ORDER BY username = ? DESC LIMIT 1');
+    $stmt->bind_param('sss', $typedLogin, $number, $typedLogin); $stmt->execute();
+    $user = $stmt->get_result()->fetch_assoc();
+    $staffGuard = auth_guard_status($conn, 'admin', $staff['username']);
+    $userGuard = $user ? auth_guard_status($conn, 'user', $user['username']) : null;
+    $isOwnProfile = $user && (int) $user['id'] === (int) $staff['linked_user_id'];
+    if ($staffGuard['locked'] && (!$user || $isOwnProfile || $userGuard['locked'])) return $staff;
+    // Check the robot challenge before testing either password. A Turnstile token is single-use,
+    // so the selected sign-in flow reuses this validation for this request only.
+    [$humanOk, $humanMessage] = captcha_verify('login_user', captcha_needed_for_login($staffGuard) || ($userGuard && captcha_needed_for_login($userGuard)), true, 0);
+    if (!$humanOk) {
+        $_SESSION['captcha_login']['user'] = true;
+        $_SESSION['auth_last_username']['user'] = $typedLogin;
+        flash('error', $humanMessage);
+        redirect('/CampusPresense_2.0/login.php');
+    }
+    if (!defined('CAMPUS_LOGIN_CAPTCHA_VERIFIED')) define('CAMPUS_LOGIN_CAPTCHA_VERIFIED', true);
+    if (!$staffGuard['locked'] && password_verify($password, $staff['password_hash'])) return $staff;
+    if ($user) {
+        if ($isOwnProfile) return $staff;
+        if (!$userGuard['locked']) {
+            if (password_verify($password, $user['password_hash'])) return null;
+            record_auth_attempt($conn, 'user', $user['username'], false);
+        }
+    }
+    return $staff;
+}
+
 /** Retire links created by the old email-only matcher; an email match never establishes staff identity. */
 function staff_user_repair_legacy_email_links(mysqli $conn): void
 {

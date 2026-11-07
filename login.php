@@ -30,6 +30,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         redirect('login.php');
     }
     $typedLogin = $username;
+    if (staff_user_login_candidate($conn, $typedLogin, $password)) {
+        // Reuse staff authentication, including its existing password, cooldowns, two-step check and remember-me.
+        define('CAMPUS_STAFF_USER_LOGIN', true);
+        require __DIR__ . '/admin/login.php';
+        exit;
+    }
     // Sign in with a username or a student/employee number. Attempt limits are counted against the
     // account's username, so switching between the two gives no extra guesses.
     $lookup = $conn->prepare('SELECT username FROM users WHERE (username = ? OR id_number = ?) AND deleted_at IS NULL ORDER BY username = ? DESC LIMIT 1');
@@ -48,7 +54,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
     // After 2 wrong passwords the robot check is required. If Cloudflare is unreachable, sign-in still
     // works: the attempt limits above keep protecting the account.
-    [$humanOk, $humanMessage] = captcha_verify('login_user', captcha_needed_for_login($guard), true, 0);
+    [$humanOk, $humanMessage] = defined('CAMPUS_LOGIN_CAPTCHA_VERIFIED') ? [true, ''] : captcha_verify('login_user', captcha_needed_for_login($guard), true, 0);
     if (!$humanOk) {
         $_SESSION['captcha_login']['user'] = true;
         flash('error', $humanMessage);
@@ -107,7 +113,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 <?php require_once __DIR__ . '/includes/auth_layout.php'; auth_page_start('Sign in'); ?>
 <header class="auth-head">
     <h2>Welcome back</h2>
-    <p>Sign in with your campus account.</p>
+    <p>Sign in with your campus or staff username and password.</p>
 </header>
 <?php auth_alerts($error, $ok); auth_lock_notice($lockSeconds); ?>
 <form class="auth-form" method="post" action="login.php" data-login-loader>
@@ -121,10 +127,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         <div class="auth-input"><?php echo auth_icon('lock'); ?><input id="password" name="password" type="password" maxlength="72" autocomplete="current-password" required <?php echo $lastUsername !== '' ? 'autofocus' : ''; ?> placeholder="Your password"></div>
     </div>
     <?php echo captcha_fields('login_user', $showCaptcha); ?>
-<label class="auth-remember" for="remember_me"><input id="remember_me" name="remember_me" type="checkbox" value="1"<?php echo is_user_app() ? ' checked' : ''; ?>><span>Remember me on this device <small>Stay signed in for <?php echo REMEMBER_DAYS; ?> days. Don't use on shared computers.</small></span></label>
+<label class="auth-remember" for="remember_me"><input id="remember_me" name="remember_me" type="checkbox" value="1"<?php echo is_user_app() ? ' checked' : ''; ?>><span>Remember me on this device <small>Campus accounts: <?php echo REMEMBER_DAYS; ?> days. Staff accounts: <?php echo STAFF_REMEMBER_DAYS; ?> days. Don't use on shared computers.</small></span></label>
 <button type="submit" class="auth-submit">Sign in <?php echo auth_icon('arrow'); ?></button>
 </form>
-<p class="auth-switch">Admin, Security or DRRM? <a href="admin/login.php?portal=user">Use your staff login for the user portal</a></p>
 <div class="auth-divider"><span>New to Campus Presence?</span></div>
 <a class="btn btn-outline auth-secondary" href="register.php">Create an account</a>
 <?php if (!is_user_app()): ?><p class="auth-switch">Administrator? <a href="admin/login.php">Sign in to the admin console</a></p><?php endif; ?>
