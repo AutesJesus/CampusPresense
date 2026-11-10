@@ -107,12 +107,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $rfidInUse = (bool) $duplicate->get_result()->fetch_assoc();
             $duplicate->close();
             if ($rfidInUse) {
-                throw new RuntimeException('That RFID number is already assigned to another account.');
+                throw new RuntimeException(RFID_CLAIMED_MESSAGE);
             }
 
             $updateUser = $conn->prepare('UPDATE users SET rfid_number = ? WHERE id = ?');
             $updateUser->bind_param('si', $rfidToUse, $userId);
-            $updateUser->execute();
+            if (!rfid_claim_execute($updateUser)) {
+                throw new RuntimeException(RFID_CLAIMED_MESSAGE);
+            }
             $updateUser->close();
             $updateReport = $conn->prepare("UPDATE security_reports SET status = 'resolved', resolved_at = CURRENT_TIMESTAMP, recovered_at = CURRENT_TIMESTAMP, card_disabled = ?, replacement_rfid_number = ? WHERE id = ? AND user_id = ?");
             $updateReport->bind_param('isii', $disableOldCard, $replacementNumber, $reportId, $userId);
@@ -281,7 +283,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $rfidCheck->store_result();
         if ($rfidCheck->num_rows > 0) {
             $rfidCheck->close();
-            flash('error', 'That RFID number is already registered to another account.');
+            flash('error', RFID_CLAIMED_MESSAGE);
             redirect('settings.php');
         }
         $rfidCheck->close();
@@ -336,7 +338,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $newIdNumber,
         $userId
     );
-    $update->execute();
+    if (!rfid_claim_execute($update)) {
+        flash('error', RFID_CLAIMED_MESSAGE);
+        redirect('settings.php');
+    }
     $update->close();
     accessibility_save($conn, $userId, $accessibility);
     if ($emailChanged) {

@@ -32,6 +32,7 @@ require_once __DIR__ . '/occupancy_history.php';
 require_once __DIR__ . '/drill_report.php';
 require_once __DIR__ . '/captcha.php';
 require_once __DIR__ . '/id_number.php';
+require_once __DIR__ . '/rfid_claim.php';
 require_once __DIR__ . '/legal.php';
 require_once __DIR__ . '/page_head.php';
 require_once __DIR__ . '/logout_dialog.php';

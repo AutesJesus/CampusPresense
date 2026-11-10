@@ -160,7 +160,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $card->execute();
             $cardRow = $card->get_result()->fetch_assoc();
             $card->close();
-            if ((int) $cardRow['used'] > 0) $back('That RFID number is already assigned to another user.');
+            if ((int) $cardRow['used'] > 0) $back(RFID_CLAIMED_MESSAGE);
             if (!empty($cardRow['blocked'])) $back('That RFID number is blocked because it was reported missing.');
         }
         $hash = password_hash($password, PASSWORD_DEFAULT);
@@ -171,7 +171,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             VALUES (?, NULLIF(?, ''), ?, 1, ?, NULLIF(?, ''), ?, ?, ?, ?, ?, ?, ?, NULLIF(?, ''), ?, ?, 'approved')");
         $insert->bind_param('sssssissssiisss', $fields['username'], $fields['id_number'], $hash, $fields['first_name'], $fields['middle_name'], $hasMiddle, $fields['last_name'], $fields['email'], $fields['phone'],
             $fields['department_course'], $yearLevel, $rfidSupported, $fields['rfid_number'], $fields['account_role'], $fields['account_role']);
-        $insert->execute();
+        if (!rfid_claim_execute($insert)) $back(RFID_CLAIMED_MESSAGE);
         $newId = (int) $conn->insert_id;
         $insert->close();
         unset($_SESSION['add_user_old']);
@@ -253,7 +253,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $rfidTaken = (bool) $duplicate->get_result()->fetch_assoc();
             $duplicate->close();
             if ($rfidTaken) {
-                flash('error', 'That RFID number is already assigned to another user.');
+                flash('error', RFID_CLAIMED_MESSAGE);
                 $backToUser();
             }
             $retiredCard = $conn->prepare("SELECT card_disabled FROM security_reports WHERE rfid_number = ? AND report_type = 'lost_id' ORDER BY created_at DESC, id DESC LIMIT 1");
@@ -269,7 +269,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $hasMiddleName = $middleName !== '' ? 1 : 0;
         $update = $conn->prepare('UPDATE users SET username = ?, id_number = NULLIF(?, \'\'), first_name = ?, middle_name = NULLIF(?, \'\'), has_middle_name = ?, last_name = ?, phone = ?, department_course = ?, year_level = ?, account_role = ?, rfid_number = NULLIF(?, \'\') WHERE id = ?');
         $update->bind_param('ssssisssissi', $username, $idNumber, $firstName, $middleName, $hasMiddleName, $lastName, $phone, $department, $yearLevel, $accountRole, $rfidNumber, $selectedId);
-        $update->execute();
+        if (!rfid_claim_execute($update)) {
+            flash('error', RFID_CLAIMED_MESSAGE);
+            $backToUser();
+        }
         $update->close();
         $auditFields = ['username', 'id_number', 'first_name', 'middle_name', 'last_name', 'phone', 'department_course', 'year_level', 'account_role', 'rfid_number'];
         admin_audit_log($conn, 'user_profile_updated', 'user', $selectedId, [
