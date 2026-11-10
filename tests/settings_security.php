@@ -9,7 +9,7 @@ if (PHP_SAPI !== 'cli') {
     exit;
 }
 
-$scenarios = ['student_number_editable', 'student_number_change', 'student_number_duplicate', 'student_number_username_conflict', 'student_number_invalid', 'student_number_failed_profile', 'employee_number_change', 'employee_number_editable', 'employee_number_duplicate', 'employee_number_optional', 'employee_number_clear', 'employee_number_omitted', 'student_number_required', 'user_change_needs_current', 'user_wrong_current_refused', 'user_right_current_changes', 'user_wrong_guesses_count',
+$scenarios = ['profile_claimed_rfid', 'student_number_editable', 'student_number_change', 'student_number_duplicate', 'student_number_username_conflict', 'student_number_invalid', 'student_number_failed_profile', 'employee_number_change', 'employee_number_editable', 'employee_number_duplicate', 'employee_number_optional', 'employee_number_clear', 'employee_number_omitted', 'student_number_required', 'user_change_needs_current', 'user_wrong_current_refused', 'user_right_current_changes', 'user_wrong_guesses_count',
     'user_forgot_sends_link', 'admin_change_needs_current', 'admin_right_current_changes'];
 $scenario = $argv[1] ?? null;
 
@@ -77,6 +77,28 @@ $adminForm = static fn(string $current) => ['_csrf' => csrf_token(), 'first_name
 $page = null; // the page to post to (loaded at the end, at the top level, where $conn is in scope)
 
 switch ($scenario) {
+    case 'profile_claimed_rfid':
+        $id = $makeUser();
+        $card = strtoupper($prefix) . '-TAKEN';
+        $ownerName = $prefix . '-owner';
+        $ownerEmail = $ownerName . '@example.test';
+        $stmt = $conn->prepare("INSERT INTO users (username, password_hash, first_name, last_name, email, phone, department_course, rfid_number) VALUES (?, 'x', 'Other', 'Owner', ?, '', 'BS Testing', ?)");
+        $stmt->bind_param('sss', $ownerName, $ownerEmail, $card); $stmt->execute();
+        $ownerId = (int) $conn->insert_id;
+        $_SESSION['user'] = ['id' => $id, 'username' => $prefix];
+        $_POST = $userForm($oldPassword);
+        $_POST['new_password'] = $_POST['confirm_password'] = '';
+        $_POST['rfid_supported'] = '1';
+        $_POST['rfid_number'] = '  ' . strtolower($card) . '  ';
+        $testCheck = static function () use ($conn, $id, $ownerId, $card): array {
+            return [$conn->query("SELECT rfid_number FROM users WHERE id = {$id}")->fetch_row()[0] === null
+                && $conn->query("SELECT rfid_number FROM users WHERE id = {$ownerId}")->fetch_row()[0] === $card
+                && ($_SESSION['flash']['error'] ?? '') === RFID_CLAIMED_MESSAGE,
+                'profile refuses a claimed card and preserves both accounts'];
+        };
+        $_SERVER['REQUEST_METHOD'] = 'POST';
+        $page = 'user/settings.php';
+        break;
     case 'student_number_editable':
     case 'student_number_change':
     case 'student_number_duplicate':

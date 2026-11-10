@@ -7,7 +7,7 @@ if (PHP_SAPI !== 'cli') {
     exit;
 }
 
-$scenarios = ['filter_temporary', 'update_temporary', 'list_search', 'filter_role', 'filter_no_rfid', 'filter_banned', 'sort_last_scan', 'sort_newest', 'dialog', 'update_profile', 'bulk_flag', 'set_status', 'delete_guard', 'create_user', 'create_user_duplicate'];
+$scenarios = ['update_claimed_rfid', 'create_claimed_rfid', 'filter_temporary', 'update_temporary', 'list_search', 'filter_role', 'filter_no_rfid', 'filter_banned', 'sort_last_scan', 'sort_newest', 'dialog', 'update_profile', 'bulk_flag', 'set_status', 'delete_guard', 'create_user', 'create_user_duplicate'];
 $scenario = $argv[1] ?? null;
 
 if ($scenario === null) {
@@ -99,6 +99,27 @@ $testPost = static function (array $fields) use ($testPrefix): void {
 };
 
 switch ($scenario) {
+    case 'update_claimed_rfid':
+        $id = $testUserIds['bravo'];
+        $card = strtoupper($testPrefix) . '-CARD';
+        $testPost(['action' => 'update_user', 'user_id' => (string) $id, 'username' => $bravoName, 'first_name' => 'Changed', 'middle_name' => '', 'last_name' => 'Tester', 'phone' => '', 'department_course' => 'Test Department', 'rfid_number' => $card, 'account_role' => 'employee']);
+        $testCheck = static function () use ($conn, $id): array {
+            $saved = $conn->query("SELECT first_name, rfid_number FROM users WHERE id = {$id}")->fetch_assoc();
+            return [$saved['first_name'] === 'Bravo' && $saved['rfid_number'] === null
+                && ($_SESSION['flash']['error'] ?? '') === RFID_CLAIMED_MESSAGE,
+                'staff cannot assign a claimed RFID or partially save the profile'];
+        };
+        break;
+    case 'create_claimed_rfid':
+        $newName = $testPrefix . '-new';
+        $testPost(['action' => 'create_user', 'account_role' => 'employee', 'first_name' => 'Zz', 'middle_name' => '', 'last_name' => 'Added', 'department_course' => PROGRAMS_OFFICE,
+            'id_number' => '', 'rfid_number' => strtoupper($testPrefix) . '-CARD', 'username' => $newName, 'phone' => '', 'email' => $newName . '@example.test', 'temp_password' => 'temp-pass-1234']);
+        $testCheck = static function () use ($conn, $newName): array {
+            return [(int) $conn->query("SELECT COUNT(*) FROM users WHERE username = '{$newName}'")->fetch_row()[0] === 0
+                && ($_SESSION['flash']['error'] ?? '') === RFID_CLAIMED_MESSAGE,
+                'staff account creation refuses an RFID already claimed by another user'];
+        };
+        break;
     case 'filter_temporary':
     case 'update_temporary':
         $temporaryCard = $testPrefix . 'TEMP';

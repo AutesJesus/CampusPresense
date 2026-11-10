@@ -7,7 +7,7 @@ if (PHP_SAPI !== 'cli') {
     exit;
 }
 
-$scenarios = ['register_shared_email', 'register_verified_email', 'register_email_case', 'register_staff_email', 'pages_render', 'login_success', 'login_wrong_password', 'admin_login_success', 'register_student', 'register_employee_with_card', 'register_keeps_input', 'reset_link_invalid', 'register_skips_code', 'unverified_login_signs_in', 'verify_code_signs_in', 'verify_wrong_code', 'code_reused_within_a_minute', 'unverified_sees_banner', 'verified_has_no_banner', 'verify_page_sends_code', 'verify_page_accepts_code', 'verify_page_refuses_wrong_code', 'register_needs_robot_check', 'register_honeypot_refused', 'register_too_fast_refused', 'login_check_after_two_wrong', 'register_saves_student_number', 'register_needs_student_number', 'register_student_number_taken', 'register_number_equal_to_username', 'login_with_student_number', 'student_number_login_keeps_typed_value', 'register_needs_terms', 'legal_pages_render',
+$scenarios = ['register_claimed_rfid', 'register_shared_email', 'register_verified_email', 'register_email_case', 'register_staff_email', 'pages_render', 'login_success', 'login_wrong_password', 'admin_login_success', 'register_student', 'register_employee_with_card', 'register_keeps_input', 'reset_link_invalid', 'register_skips_code', 'unverified_login_signs_in', 'verify_code_signs_in', 'verify_wrong_code', 'code_reused_within_a_minute', 'unverified_sees_banner', 'verified_has_no_banner', 'verify_page_sends_code', 'verify_page_accepts_code', 'verify_page_refuses_wrong_code', 'register_needs_robot_check', 'register_honeypot_refused', 'register_too_fast_refused', 'login_check_after_two_wrong', 'register_saves_student_number', 'register_needs_student_number', 'register_student_number_taken', 'register_number_equal_to_username', 'login_with_student_number', 'student_number_login_keeps_typed_value', 'register_needs_terms', 'legal_pages_render',
     'register_saves_sex_and_assistance', 'register_needs_sex', 'register_photo_checked', 'register_pwd_needs_a_type', 'register_keeps_assistance_on_error', 'register_without_phone'];
 $scenario = $argv[1] ?? null;
 
@@ -70,6 +70,22 @@ $registration = static fn(array $overrides = []): array => $overrides + [
 ];
 
 switch ($scenario) {
+    case 'register_claimed_rfid':
+        $card = strtoupper($prefix) . '-CARD';
+        $existingName = $prefix . '-owner';
+        $existingEmail = $existingName . '@example.test';
+        $stmt = $conn->prepare("INSERT INTO users (username, password_hash, first_name, last_name, email, phone, department_course, rfid_number) VALUES (?, ?, 'Card', 'Owner', ?, '', 'BSIT', ?)");
+        $stmt->bind_param('ssss', $existingName, $hash, $existingEmail, $card);
+        $stmt->execute();
+        $page = 'register.php';
+        $_SERVER['REQUEST_METHOD'] = 'POST';
+        $_POST = $registration(['rfid_supported' => '1', 'rfid_number' => '  ' . strtolower($card) . '  ']);
+        $testCheck = static function () use ($userRow, $prefix, $existingName, $card): array {
+            return [$userRow($prefix . '-new') === null && $userRow($existingName)['rfid_number'] === $card
+                && ($_SESSION['flash']['error'] ?? '') === RFID_CLAIMED_MESSAGE,
+                'registration refuses a claimed card without changing its owner'];
+        };
+        break;
     case 'register_shared_email':
     case 'register_verified_email':
     case 'register_email_case':

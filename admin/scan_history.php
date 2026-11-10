@@ -55,11 +55,14 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && ($_POST['action'] ?? '')
     $stmt->execute();
     $check = $stmt->get_result()->fetch_assoc();
     $stmt->close();
-    if ($check['taken']) { flash('error', 'That card is already linked to another account.'); redirect($back); }
+    if ($check['taken']) { flash('error', RFID_CLAIMED_MESSAGE); redirect($back); }
     if (!empty($check['blocked'])) { flash('error', 'That card was reported missing, so it is blocked. It must be recovered from the owner\'s Profile first.'); redirect($back); }
     $stmt = $conn->prepare('UPDATE users SET rfid_number = ?, rfid_supported = 1 WHERE id = ?');
     $stmt->bind_param('si', $card, $userId);
-    $stmt->execute();
+    if (!rfid_claim_execute($stmt)) {
+        flash('error', RFID_CLAIMED_MESSAGE);
+        redirect($back);
+    }
     $stmt->close();
     $name = trim($person['first_name'] . ' ' . $person['last_name']) ?: $person['username'];
     admin_audit_log($conn, 'rfid_card_assigned', 'user', $userId, ['from_scan' => $scanId, 'card' => rfid_mask_text($card), 'replaced' => trim((string) $person['rfid_number']) !== '' ? rfid_mask_text((string) $person['rfid_number']) : 'none']);

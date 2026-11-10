@@ -154,7 +154,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $rfidCheck->store_result();
         if ($rfidCheck->num_rows > 0) {
             $rfidCheck->close();
-            flash('error', 'That RFID number is already registered to another account.');
+            flash('error', RFID_CLAIMED_MESSAGE);
             redirect('register.php');
         }
         $rfidCheck->close();
@@ -207,7 +207,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $termsVersion,
         $profilePicture
     );
-    $insert->execute();
+    if (!rfid_claim_execute($insert)) {
+        flash('error', RFID_CLAIMED_MESSAGE);
+        redirect('register.php');
+    }
     $newUserId = (int) $conn->insert_id;
     $insert->close();
     accessibility_save($conn, $newUserId, $accessibility);
