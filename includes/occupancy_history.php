@@ -230,3 +230,50 @@ function occupancy_history_hours(mysqli $conn, array $buildings, string $fromDat
     }
     return $rows;
 }
+
+/**
+ * Days of a month (Y-m) with activity, for the Look back calendar: [Y-m-d => ['peak' => most on campus at one
+ * saved time, 'saved' => saved times, 'taps' => gate card taps]]. Days with nothing saved and no taps are left out.
+ */
+function occupancy_history_month(mysqli $conn, string $month): array
+{
+    $from = $month . '-01 00:00:00';
+    $days = [];
+    $stmt = $conn->prepare('SELECT DATE(slot_at) AS day, MAX(total) AS peak, COUNT(*) AS saved FROM occupancy_history WHERE slot_at >= ? AND slot_at < ? + INTERVAL 1 MONTH GROUP BY day');
+    $stmt->bind_param('ss', $from, $from);
+    $stmt->execute();
+    foreach ($stmt->get_result()->fetch_all(MYSQLI_ASSOC) as $row) $days[$row['day']] = ['peak' => (int) $row['peak'], 'saved' => (int) $row['saved'], 'taps' => 0];
+    $stmt = $conn->prepare("SELECT DATE(scanned_at) AS day, COUNT(*) AS taps FROM rfid_scans WHERE source = 'card' AND scanned_at >= ? AND scanned_at < ? + INTERVAL 1 MONTH GROUP BY day");
+    $stmt->bind_param('ss', $from, $from);
+    $stmt->execute();
+    foreach ($stmt->get_result()->fetch_all(MYSQLI_ASSOC) as $row) {
+        $days[$row['day']] = ['peak' => $days[$row['day']]['peak'] ?? 0, 'saved' => $days[$row['day']]['saved'] ?? 0, 'taps' => (int) $row['taps']];
+    }
+    ksort($days);
+    return $days;
+}
+
+/** A day's gate traffic (card taps, counts only): totals and, per hour, entries and exits. */
+function occupancy_day_traffic(mysqli $conn, string $date): array
+{
+    $from = $date . ' 00:00:00';
+    $traffic = ['entries' => 0, 'exits' => 0, 'unknown' => 0, 'flagged' => 0, 'people' => 0, 'hourEntries' => array_fill(0, 24, 0), 'hourExits' => array_fill(0, 24, 0)];
+    $stmt = $conn->prepare("SELECT HOUR(scanned_at) AS hour, result, direction, COUNT(*) AS n FROM rfid_scans
+        WHERE source = 'card' AND scanned_at >= ? AND scanned_at < ? + INTERVAL 1 DAY GROUP BY hour, result, direction");
+    $stmt->bind_param('ss', $from, $from);
+    $stmt->execute();
+    foreach ($stmt->get_result()->fetch_all(MYSQLI_ASSOC) as $row) {
+        $hour = (int) $row['hour'];
+        $n = (int) $row['n'];
+        if ($row['result'] === 'recognized' && $row['direction'] === 'exit') { $traffic['exits'] += $n; $traffic['hourExits'][$hour] += $n; }
+        elseif ($row['result'] === 'recognized') { $traffic['entries'] += $n; $traffic['hourEntries'][$hour] += $n; }
+        elseif ($row['result'] === 'flagged') $traffic['flagged'] += $n;
+        else $traffic['unknown'] += $n;
+    }
+    $stmt = $conn->prepare("SELECT COUNT(DISTINCT COALESCE(CONCAT('u', user_id), CONCAT('t', temporary_profile_id))) FROM rfid_scans
+        WHERE source = 'card' AND result = 'recognized' AND scanned_at >= ? AND scanned_at < ? + INTERVAL 1 DAY");
+    $stmt->bind_param('ss', $from, $from);
+    $stmt->execute();
+    $traffic['people'] = (int) $stmt->get_result()->fetch_row()[0];
+    return $traffic;
+}

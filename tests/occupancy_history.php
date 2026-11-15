@@ -10,7 +10,7 @@ if (PHP_SAPI !== 'cli') {
 }
 
 $scenarios = ['one_save_per_slot', 'emergency_every_5_minutes', 'counts_only', 'needs_hidden_without_permission', 'prune_keeps_busiest_hour',
-    'page_day_json', 'page_hourly_csv', 'page_has_look_back', 'reset_with_scans'];
+    'page_day_json', 'page_month_json', 'day_traffic', 'page_hourly_csv', 'page_has_look_back', 'reset_with_scans'];
 $scenario = $argv[1] ?? null;
 
 if ($scenario === null) {
@@ -176,6 +176,38 @@ switch ($scenario) {
                 'Look back gets every sample of the chosen day, with the emergency flag and the first saved day'];
         };
         break;
+    case 'page_month_json':
+        // The Look back calendar: days with people counted or gate taps are marked; a day with nobody and no taps is not.
+        $month = date('Y-m', strtotime('first day of last month'));
+        $store("{$month}-02 08:00:00", 4);
+        $store("{$month}-02 08:15:00", 9);
+        $store("{$month}-03 08:00:00", 0);
+        $conn->query("INSERT INTO rfid_scans (rfid_number, result, direction, reader_location, scanned_at) VALUES ('{$prefix}CAL', 'unrecognized', NULL, 'Main Gate', '{$month}-05 07:30:00')");
+        $staff('drrm');
+        $_GET = ['history_month' => $month];
+        $page = 'admin/occupancy.php';
+        $testCheck = static function (string $html) use ($month): array {
+            $days = json_decode($html, true)['days'] ?? [];
+            return [($days["{$month}-02"]['peak'] ?? null) === 9 && ($days["{$month}-02"]['saved'] ?? null) === 2 && ($days["{$month}-03"]['peak'] ?? null) === 0
+                && ($days["{$month}-05"]['taps'] ?? 0) >= 1 && !isset($days["{$month}-04"]),
+                'the calendar gets each day\'s busiest count, saved times and gate taps; quiet days are left out'];
+        };
+        break;
+    case 'day_traffic':
+        // The day summary's gate traffic: entries, exits, unknown and flagged taps, people, and taps per hour.
+        $day = date('Y-m-d', strtotime('-2 days'));
+        $user = $makeUser('traffic');
+        foreach ([["{$day} 07:10:00", 'recognized', 'entry', $user], ["{$day} 07:40:00", 'recognized', 'entry', $user], ["{$day} 16:05:00", 'recognized', 'exit', $user], ["{$day} 09:00:00", 'unrecognized', null, null], ["{$day} 09:30:00", 'flagged', null, null]] as [$at, $result, $direction, $who]) {
+            $stmt = $conn->prepare("INSERT INTO rfid_scans (user_id, rfid_number, result, direction, reader_location, scanned_at) VALUES (?, ?, ?, ?, 'Main Gate', ?)");
+            $card = $prefix . 'TR';
+            $stmt->bind_param('issss', $who, $card, $result, $direction, $at);
+            $stmt->execute();
+        }
+        $traffic = occupancy_day_traffic($conn, $day);
+        $testCheck = static fn() => [$traffic['entries'] === 2 && $traffic['exits'] === 1 && $traffic['unknown'] === 1 && $traffic['flagged'] === 1 && $traffic['people'] === 1
+            && $traffic['hourEntries'][7] === 2 && $traffic['hourExits'][16] === 1,
+            'the day summary counts entries, exits, unknown and flagged taps, people scanned, and taps hour by hour'];
+        break;
     case 'page_hourly_csv':
         $hall = $makeBuilding('Hall', 'Hall Door', 10);
         $store(date('Y-m-d') . ' 08:00:00', 4, [$hall => 4]);
@@ -193,7 +225,7 @@ switch ($scenario) {
     case 'page_has_look_back':
         $staff('admin');
         $page = 'admin/occupancy.php';
-        $testCheck = static fn(string $html) => [substr_count($html, 'data-occ-history-toggle ') === 1 && str_contains($html, 'data-occ-history-toggle data-key="Y"') && str_contains($html, 'Print / PDF') && str_contains($html, 'data-occ-history ') && str_contains($html, 'data-occ-hist-slider') && str_contains($html, 'history_export=csv'),
+        $testCheck = static fn(string $html) => [substr_count($html, 'data-occ-history-toggle ') === 1 && str_contains($html, 'data-occ-history-toggle data-key="Y"') && str_contains($html, 'Print / PDF') && str_contains($html, 'data-occ-history ') && str_contains($html, 'data-occ-hist-slider') && str_contains($html, 'history_export=csv') && str_contains($html, 'data-occ-cal') && str_contains($html, 'data-occ-hist-summary'),
             'Occupancy has Look back in the map tools, the time bar with Print / PDF, and the hourly export'];
         break;
     case 'reset_with_scans':
