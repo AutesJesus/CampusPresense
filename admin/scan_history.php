@@ -268,6 +268,7 @@ $latestHidden = ($_COOKIE['scan_latest_hidden'] ?? '') === '1';
 <div class="dashboard-head">
     <div><h2>Scan History</h2><p class="page-subtitle">Every card read at campus gates</p></div>
     <div class="dashboard-head-actions">
+        <?php if (admin_can('users.manage')): ?><button type="button" class="btn btn-outline" data-temporary-add title="RFID only: a card that works at the gate before its owner registers"><svg class="nav-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Add temporary user</button><?php endif; ?>
         <div class="listen-control" data-listen-control>
             <button type="button" class="listen-toggle is-active" data-history-scanner-toggle aria-pressed="true" title="When on, a card scanned while this page is open is recorded without opening the scanner">
                 <span class="listen-dot" aria-hidden="true"></span><span data-listen-label>Listening for cards</span>
