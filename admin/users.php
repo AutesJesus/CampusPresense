@@ -77,9 +77,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     require_permission(in_array($action, ['update_scan', 'delete_scan'], true) ? 'scans.edit' : 'users.manage');
 
     if ($action === 'save_temporary') {
-        $problem = temporary_card_save($conn, (int) ($_POST['scan_id'] ?? 0), (string) ($_POST['full_name'] ?? ''), (string) ($_POST['student_id'] ?? ''), !empty($_POST['remove_temporary_photo']));
+        $problem = !empty($_POST['profile_id'])
+            ? temporary_user_update($conn, (int) $_POST['profile_id'], $_POST, !empty($_POST['remove_temporary_photo']))
+            : temporary_card_save($conn, (int) ($_POST['scan_id'] ?? 0), (string) ($_POST['full_name'] ?? ''), (string) ($_POST['student_id'] ?? ''), !empty($_POST['remove_temporary_photo']), $_POST);
         flash($problem ? 'error' : 'ok', $problem ?? 'Temporary details updated.');
         redirect('users.php?status=temporary');
+    }
+    // Add temporary user (from here or the Dashboard): RFID only, no sign-in. Their taps move to them when they register.
+    if ($action === 'add_temporary') {
+        $problem = temporary_user_create($conn, (string) ($_POST['rfid_number'] ?? ''), $_POST);
+        // Not saved: the form opens again with what was typed.
+        if ($problem) $_SESSION['temporary_old'] = array_map('strval', array_intersect_key($_POST, array_flip(['rfid_number', 'full_name', 'student_id', 'course', 'year_level', 'sex'])));
+        flash($problem ? 'error' : 'ok', $problem ?? 'Temporary user added. Their card is recognized at the gate from the next tap.');
+        redirect('users.php?status=temporary' . ($problem ? '&add_temporary=1' : ''));
     }
     if ($action === 'bulk_status') {
         $operations = ['flag' => ['is_flagged', 1, 'flagged'], 'unflag' => ['is_flagged', 0, 'unflagged'], 'ban' => ['is_banned', 1, 'banned'], 'unban' => ['is_banned', 0, 'unbanned']];
@@ -174,6 +184,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if (!rfid_claim_execute($insert)) $back(RFID_CLAIMED_MESSAGE);
         $newId = (int) $conn->insert_id;
         $insert->close();
+        temporary_cards_settle($conn); // A card that had a temporary user: its taps move to this account.
         unset($_SESSION['add_user_old']);
         admin_audit_log($conn, 'user_created', 'user', $newId, ['username' => $fields['username'], 'account_role' => $fields['account_role'], 'department_course' => $fields['department_course']]);
         flash('ok', "Added @{$fields['username']}. Share the temporary password with them privately; they choose their own when they first sign in.");
@@ -274,6 +285,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $backToUser();
         }
         $update->close();
+        temporary_cards_settle($conn); // A card that had a temporary user: its taps move to this account.
         $auditFields = ['username', 'id_number', 'first_name', 'middle_name', 'last_name', 'phone', 'department_course', 'year_level', 'account_role', 'rfid_number'];
         admin_audit_log($conn, 'user_profile_updated', 'user', $selectedId, [
             'before' => array_intersect_key($userBefore, array_flip($auditFields)),
@@ -474,6 +486,7 @@ $statusChips = [
         <?php if ((int) $summary['pending'] > 0): ?><a class="btn btn-outline" href="role_requests.php"><svg class="nav-icon" aria-hidden="true"><use href="#icon-user-check"/></svg>Role requests <span class="nav-count"><?php echo (int) $summary['pending']; ?></span></a><?php endif; ?>
         <?php if (admin_can('users.manage')): ?><button type="button" class="btn btn-outline" data-programs-open><svg class="nav-icon" aria-hidden="true"><use href="#icon-building"/></svg>Programs</button><?php endif; ?>
         <a class="btn btn-outline" href="<?php echo e(users_url($params, ['export' => 'csv', 'page' => null, 'status' => $params['status'] === 'temporary' ? 'all' : $params['status']])); ?>"><svg class="nav-icon" aria-hidden="true"><use href="#icon-clipboard"/></svg><?php echo $params['status'] === 'temporary' ? 'Export registered CSV' : 'Export CSV'; ?></a>
+        <?php if (admin_can('users.manage')): ?><button type="button" class="btn btn-outline" data-temporary-add title="RFID only: a card that works at the gate before its owner registers"><svg class="nav-icon" aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="12" rx="2"/><path d="M7 12h4M15 10v4"/></svg>Add temporary user</button><?php endif; ?>
         <?php if (admin_can('users.manage')): ?><button type="button" class="btn" data-add-user-open><svg class="nav-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Add user</button><?php endif; ?>
     </div>
 </div>
@@ -999,4 +1012,5 @@ $statusChips = [
 <?php
 $temporaryFormAction = 'users.php?status=temporary';
 require __DIR__ . '/../includes/temporary_user_dialog.php';
+if (admin_can('users.manage')) { $assignReturnTo = 'temporary_users'; require __DIR__ . '/../includes/assign_card_dialog.php'; }
 require __DIR__ . '/../includes/admin_layout_end.php'; ?>

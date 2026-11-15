@@ -7,7 +7,7 @@ if (PHP_SAPI !== 'cli') {
     exit;
 }
 
-$scenarios = ['update_claimed_rfid', 'create_claimed_rfid', 'filter_temporary', 'update_temporary', 'list_search', 'filter_role', 'filter_no_rfid', 'filter_banned', 'sort_last_scan', 'sort_newest', 'dialog', 'update_profile', 'bulk_flag', 'set_status', 'delete_guard', 'create_user', 'create_user_duplicate'];
+$scenarios = ['update_claimed_rfid', 'create_claimed_rfid', 'filter_temporary', 'update_temporary', 'add_temporary', 'add_temporary_refused', 'assign_temporary_moves_taps', 'list_search', 'filter_role', 'filter_no_rfid', 'filter_banned', 'sort_last_scan', 'sort_newest', 'dialog', 'update_profile', 'bulk_flag', 'set_status', 'delete_guard', 'create_user', 'create_user_duplicate'];
 $scenario = $argv[1] ?? null;
 
 if ($scenario === null) {
@@ -127,9 +127,9 @@ switch ($scenario) {
         temporary_card_save($conn, $temporaryScan['id'], 'Temporary Directory Person', '2026-TEMP');
         $_GET['status'] = 'temporary';
         if ($scenario === 'update_temporary') {
-            $testPost(['action' => 'save_temporary', 'scan_id' => $temporaryScan['id'], 'full_name' => 'Edited Temporary Person', 'student_id' => '2026-EDIT']);
+            $testPost(['action' => 'save_temporary', 'scan_id' => $temporaryScan['id'], 'full_name' => 'Edited Temporary Person', 'student_id' => '2026-EDIT', 'course' => 'BSIT', 'year_level' => '2', 'sex' => 'female']);
             $_GET['status'] = 'temporary';
-            $testCheck = static fn() => [temporary_card_profile($conn, $temporaryCard)['full_name'] === 'Edited Temporary Person'
+            $testCheck = static fn() => [temporary_card_profile($conn, $temporaryCard)['full_name'] === 'Edited Temporary Person' && temporary_card_profile($conn, $temporaryCard)['course'] === 'BSIT'
                 && str_contains($_SESSION['flash']['ok'] ?? '', 'updated'), 'temporary edits use the shared User Management handler'];
         } else {
             $testCheck = static function () use ($shows, $alphaName): array {
@@ -143,6 +143,50 @@ switch ($scenario) {
                     'temporary users share the header, all six AJAX tabs and photo editor'];
             };
         }
+        break;
+    case 'add_temporary':
+        // Add temporary user from a card number (Dashboard / User Management): RFID only, recognized from the next tap.
+        $temporaryCard = $testPrefix . 'NEWTEMP';
+        $testPost(['action' => 'add_temporary', 'rfid_number' => " {$temporaryCard} ", 'full_name' => 'Added Temporary Person', 'student_id' => '2026-NEW', 'course' => 'BSIT', 'year_level' => '3', 'sex' => 'male']);
+        $_GET['status'] = 'temporary';
+        $testCheck = static function () use ($conn, $temporaryCard): array {
+            $profile = temporary_card_profile($conn, $temporaryCard);
+            $tap = scan_record($conn, (int) current_admin()['id'], $temporaryCard, 'auto', 'entry', 'Main Gate');
+            return [$profile && $profile['course'] === 'BSIT' && (int) $profile['year_level'] === 3 && $profile['sex'] === 'male' && str_contains($_SESSION['flash']['ok'] ?? '', 'Temporary user added')
+                && $tap['result'] === 'recognized' && $tap['direction'] === 'entry' && $tap['user']['first_name'] === 'Added Temporary Person',
+                'a temporary user added from a card number (course, year, gender) is recognized at the gate'];
+        };
+        break;
+    case 'add_temporary_refused':
+        // A card that belongs to a registered account, or with no course chosen: nothing is added.
+        $owned = $testPrefix . 'OWNEDCARD';
+        $conn->query("UPDATE users SET rfid_number = '{$owned}' WHERE username = '{$alphaName}'");
+        $first = temporary_user_create($conn, $owned, ['full_name' => 'Should Not', 'student_id' => '1', 'course' => 'BSIT', 'year_level' => '1', 'sex' => 'female']);
+        $second = temporary_user_create($conn, $testPrefix . 'NOCOURSE', ['full_name' => 'No Course', 'student_id' => '1', 'year_level' => '1', 'sex' => 'female']);
+        $testCheck = static fn() => [$first !== null && str_contains($first, 'registered account') && $second === 'Choose a course.'
+            && !temporary_card_profile($conn, $owned) && !temporary_card_profile($conn, $testPrefix . 'NOCOURSE'),
+            "a registered person's card, or a form without a course, adds no temporary user"];
+        break;
+    case 'assign_temporary_moves_taps':
+        // Assign to account: the temporary user's taps (and on-campus state) move to the registered person.
+        $temporaryCard = $testPrefix . 'MOVE';
+        temporary_user_create($conn, $temporaryCard, ['full_name' => 'Moving Person', 'student_id' => '2026-MOVE', 'course' => 'BSIT', 'year_level' => '1', 'sex' => 'female']);
+        $profileId = (int) temporary_card_profile($conn, $temporaryCard)['id'];
+        scan_record($conn, (int) current_admin()['id'], $temporaryCard, 'auto', 'entry', 'Main Gate');
+        $conn->query("UPDATE rfid_scans SET scanned_at = scanned_at - INTERVAL 1 HOUR WHERE rfid_number = '{$temporaryCard}'");
+        $ownerId = (int) $conn->query("SELECT id FROM users WHERE username = '{$alphaName}'")->fetch_row()[0];
+        $_SERVER['REQUEST_METHOD'] = 'POST';
+        $_SERVER['SCRIPT_NAME'] = '/CampusPresense_2.0/admin/scan_history.php';
+        $_POST = ['_csrf' => csrf_token(), 'action' => 'assign_card', 'profile_id' => (string) $profileId, 'user_id' => (string) $ownerId, 'return_to' => 'temporary_users'];
+        $testCheck = static function () use ($conn, $temporaryCard, $ownerId): array {
+            $taps = $conn->query("SELECT user_id, temporary_profile_id FROM rfid_scans WHERE rfid_number = '{$temporaryCard}'")->fetch_all(MYSQLI_ASSOC);
+            $next = scan_record($conn, (int) current_admin()['id'], $temporaryCard, 'auto', 'entry', 'Main Gate');
+            return [count($taps) === 1 && (int) $taps[0]['user_id'] === $ownerId && $taps[0]['temporary_profile_id'] === null
+                && !temporary_card_profile($conn, $temporaryCard) && (int) $next['user']['id'] === $ownerId && $next['direction'] === 'exit'
+                && str_contains($_SESSION['flash']['ok'] ?? '', "taps are now in"),
+                "assigning a temporary user's card moves their taps to the account, and the next tap continues as an exit"];
+        };
+        require __DIR__ . '/../admin/scan_history.php';
         break;
     case 'list_search':
         $testCheck = static fn() => [$shows($alphaName) && $shows($bravoName) && $shows('Showing 1–2 of 2') && !$shows('id="user-manage-dialog"'), 'search lists both synthetic users'];

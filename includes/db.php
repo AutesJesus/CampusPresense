@@ -213,6 +213,10 @@ try {
     if (!$conn->query("SHOW COLUMNS FROM temporary_rfid_profiles LIKE 'profile_picture'")->num_rows) {
         $conn->query('ALTER TABLE temporary_rfid_profiles ADD COLUMN profile_picture VARCHAR(255) NULL');
     }
+    // Course, year level and sex, asked when staff add a temporary user (RFID only, no sign-in).
+    if (!$conn->query("SHOW COLUMNS FROM temporary_rfid_profiles LIKE 'course'")->num_rows) {
+        $conn->query('ALTER TABLE temporary_rfid_profiles ADD COLUMN course VARCHAR(150) NULL, ADD COLUMN year_level TINYINT UNSIGNED NULL, ADD COLUMN sex VARCHAR(12) NULL');
+    }
     $scanColumnsResult = $conn->query('SHOW COLUMNS FROM rfid_scans');
     $scanColumns = [];
     while ($column = $scanColumnsResult->fetch_assoc()) {

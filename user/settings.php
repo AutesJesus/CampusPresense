@@ -116,6 +116,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 throw new RuntimeException(RFID_CLAIMED_MESSAGE);
             }
             $updateUser->close();
+            temporary_cards_settle($conn); // A card that had a temporary user: its taps move to this account.
             $updateReport = $conn->prepare("UPDATE security_reports SET status = 'resolved', resolved_at = CURRENT_TIMESTAMP, recovered_at = CURRENT_TIMESTAMP, card_disabled = ?, replacement_rfid_number = ? WHERE id = ? AND user_id = ?");
             $updateReport->bind_param('isii', $disableOldCard, $replacementNumber, $reportId, $userId);
             $updateReport->execute();
@@ -343,6 +344,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         redirect('settings.php');
     }
     $update->close();
+    temporary_cards_settle($conn); // A card that had a temporary user: its taps move to this account.
     accessibility_save($conn, $userId, $accessibility);
     if ($emailChanged) {
         $securityUpdate = $conn->prepare('UPDATE users SET email_verified_at = NULL WHERE id = ?');

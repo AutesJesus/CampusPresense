@@ -9447,6 +9447,17 @@ body.is-printing .geo-map-frame { flex: none !important; height: auto !important
 .staff-role-tag-drrm { color: var(--warn); background: color-mix(in srgb, var(--warn) 13%, transparent); }
 .staff-role-tag-security { color: var(--info, #4a8bd8); background: color-mix(in srgb, var(--info, #4a8bd8) 13%, transparent); }
 
+/* Temporary users (RFID only): add / edit form, list notes */
+.temporary-user-dialog { width: min(560px, calc(100vw - 24px)); }
+.temporary-user-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 14px; }
+.temporary-user-fields > label, .temporary-user-fields > div > label { display: grid; gap: 6px; font-weight: 600; font-size: 13px; }
+.temporary-user-fields > label > input, .temporary-user-fields > label > select { width: 100%; font-weight: 400; }
+.temporary-user-fields .is-wide { grid-column: 1 / -1; }
+.temporary-user-fields [hidden] { display: none !important; }
+.temporary-users-note { margin: 0; padding: 0 16px 12px; font-size: 13px; }
+.temporary-match { display: block; margin-top: 6px; color: var(--ok, #2f9e6b); font-size: 12px; }
+@media (max-width: 560px) { .temporary-user-fields { grid-template-columns: 1fr; } }
+
 /* ---------- Anti-flash guard: keep at the very end of the file ---------- */
 :root { --cp-icon: auto; }
 body { opacity: 1; animation: none; }
