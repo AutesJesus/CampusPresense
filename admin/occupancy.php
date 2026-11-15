@@ -1541,7 +1541,8 @@ $svg = static fn(string $paths): string => '<svg viewBox="0 0 24 24" aria-hidden
     // ---------- Look back calendar: days with activity (people counted or gate taps) are highlighted ----------
     const calendar = $('[data-occ-cal]'), calGrid = $('[data-occ-cal-grid]'), calMonths = {};
     let calMonth = null; // first day of the month on show
-    const dayLabel = (date) => date === localDay() ? 'Today' : new Date(`${date}T12:00:00`).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
+    // Short, so the bar's top row stays on one line: the year only for another year.
+    const dayLabel = (date) => date === localDay() ? 'Today' : new Date(`${date}T12:00:00`).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric', ...(date.slice(0, 4) === localDay().slice(0, 4) ? {} : { year: 'numeric' }) });
     function setDateLabel(date) { $('[data-occ-hist-date-label]').textContent = dayLabel(date); }
     const monthKey = (date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
     async function monthDays(key) {

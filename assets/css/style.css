@@ -9003,7 +9003,10 @@ li.eaud-none { justify-content: flex-start; color: var(--muted); font-size: 13px
 
 /* Look back, compact: a slimmer bar and calendar so more of the map shows. */
 .occ-timebar { width: min(540px, calc(100% - 110px)); gap: 4px; padding: 7px 9px 6px; border-radius: 12px; }
-.occ-tb-row { gap: 6px; }
+.occ-tb-row { flex-wrap: nowrap; gap: 6px; }
+.occ-tb-row > * { flex-shrink: 0; }
+.occ-timebar .occ-tb-when { flex: 1 1 auto; min-width: 0; }
+.occ-timebar .occ-tb-live { white-space: nowrap; }
 .occ-timebar .occ-tb-date { min-width: 0; height: 28px; min-height: 28px; padding: 0 9px; gap: 5px; border-radius: 8px; font-size: 12px; }
 .occ-timebar .occ-tb-date svg { width: 13px; height: 13px; }
 .occ-timebar .occ-tb-btn { width: 28px; height: 28px; min-height: 28px; border-radius: 8px; }
@@ -9031,6 +9034,14 @@ li.eaud-none { justify-content: flex-start; color: var(--muted); font-size: 13px
 .occ-cal .occ-cal-foot button { height: 24px; min-height: 24px; padding: 0 8px; font-size: 11px; }
 
 .occ-cal.is-below { top: calc(100% + 8px); bottom: auto; }
+/* Phones: the bar spans the map (unless moved), Back to live shows as its dot, the buttons below may wrap. */
+@media (max-width: 560px) {
+    .occ-timebar:not(.is-moved) { left: 58px; right: 8px; width: auto; max-width: none; transform: none; }
+    .occ-timebar .occ-tb-live { width: 26px; padding: 0; justify-content: center; font-size: 0; }
+    .occ-timebar .occ-tb-live .live-dot { margin: 0; }
+    .occ-tb-export { flex-wrap: wrap; }
+    .occ-timebar .occ-tb-export select { max-width: 120px; }
+}
 /* Replay bar: grip to move it, minimize to its top row. */
 .occ-timebar .occ-tb-grip { display: inline-grid; width: 18px; height: 28px; min-height: 28px; margin-right: -2px; padding: 0; place-items: center; border: 0; border-radius: 6px; background: transparent; color: var(--muted); cursor: grab; touch-action: none; }
 .occ-timebar .occ-tb-grip:hover { background: var(--surface-soft); color: var(--text); }
@@ -9535,7 +9546,8 @@ body.is-printing.mm-pro .geo-layout { height: auto !important; min-height: 0 !im
 body.is-printing .geo-map-frame { flex: none !important; height: auto !important; }
 @media (max-width: 760px) {
     .occ-timebar { bottom: 52px; width: calc(100% - 70px); left: calc(50% + 24px); padding: 8px 10px 6px; }
-    .occ-tb-when { order: 5; flex-basis: 100%; }
+    .occ-tb-row { flex-wrap: wrap; }
+    .occ-timebar .occ-tb-when { order: 5; flex-basis: 100%; }
 }
 
 .staff-role-tag { margin-inline-start: 6px; font-size: 11px; letter-spacing: .04em; }
