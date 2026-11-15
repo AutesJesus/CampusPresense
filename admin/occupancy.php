@@ -27,7 +27,15 @@ if (isset($_GET['history'])) {
     header('Content-Type: application/json');
     header('Cache-Control: no-store');
     $day = $historyDate((string) $_GET['history']);
-    echo json_encode(['date' => $day, 'samples' => occupancy_history_day($conn, $day, $seeNeeds), 'range' => occupancy_history_range($conn)], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT);
+    echo json_encode(['date' => $day, 'samples' => occupancy_history_day($conn, $day, $seeNeeds), 'range' => occupancy_history_range($conn), 'traffic' => occupancy_day_traffic($conn, $day)], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT);
+    exit;
+}
+// The Look back calendar: which days of a month had activity (people counted or gate taps).
+if (isset($_GET['history_month'])) {
+    header('Content-Type: application/json');
+    header('Cache-Control: no-store');
+    $month = preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', (string) $_GET['history_month']) ? (string) $_GET['history_month'] : date('Y-m');
+    echo json_encode(['month' => $month, 'days' => (object) occupancy_history_month($conn, $month)]);
     exit;
 }
 // Hour by hour, average and busiest count per building, for reports (counts only).
@@ -298,8 +306,14 @@ $svg = static fn(string $paths): string => '<svg viewBox="0 0 24 24" aria-hidden
             <!-- Look back: replay a saved day (includes/occupancy_history.php). Counts only; live updates pause meanwhile. -->
             <div class="occ-timebar" data-occ-history role="group" aria-label="Look back" hidden>
                 <div class="occ-tb-row">
-                    <label class="visually-hidden" for="occ-hist-date">Day</label>
-                    <input type="date" id="occ-hist-date" class="occ-tb-date" data-occ-hist-date max="<?php echo date('Y-m-d'); ?>">
+                    <span class="occ-cal-wrap">
+                        <button type="button" class="occ-tb-date" data-occ-hist-date aria-haspopup="dialog" aria-expanded="false" title="Pick a day: highlighted days had activity"><?php echo $svg('<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>'); ?><span data-occ-hist-date-label>Today</span></button>
+                        <div class="occ-cal" data-occ-cal role="dialog" aria-label="Pick a day" hidden>
+                            <div class="occ-cal-head"><button type="button" data-occ-cal-step="-1" aria-label="Previous month"><?php echo $svg('<path d="m15 6-6 6 6 6"/>'); ?></button><strong data-occ-cal-month></strong><button type="button" data-occ-cal-step="1" aria-label="Next month"><?php echo $svg('<path d="m9 6 6 6-6 6"/>'); ?></button></div>
+                            <div class="occ-cal-grid" data-occ-cal-grid></div>
+                            <div class="occ-cal-foot"><span class="occ-cal-key"><i aria-hidden="true"></i>Activity (brighter = busier)</span><button type="button" data-occ-cal-today>Today</button></div>
+                        </div>
+                    </span>
                     <span class="occ-tb-steps">
                         <button type="button" class="occ-tb-btn" data-occ-hist-step="-1" title="Earlier" aria-label="Earlier"><?php echo $svg('<path d="m15 6-6 6 6 6"/>'); ?></button>
                         <button type="button" class="occ-tb-btn is-play" data-occ-hist-play title="Play the day" aria-label="Play the day" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path data-play-icon d="M8 5v14l11-7z"/></svg></button>
@@ -313,6 +327,7 @@ $svg = static fn(string $paths): string => '<svg viewBox="0 0 24 24" aria-hidden
                 <div class="occ-tb-foot">
                     <span data-occ-hist-note></span>
                     <span class="occ-tb-export">
+                        <button type="button" class="occ-tb-btn is-wide is-summary" data-occ-hist-summary title="The whole day: busiest times, gate traffic and an hour-by-hour heat map"><?php echo $svg('<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>'); ?>Summary</button>
                         <label class="visually-hidden" for="occ-hist-days">Export range</label>
                         <select id="occ-hist-days" data-occ-hist-days><option value="1">This day</option><option value="7">7 days to this day</option><option value="<?php echo OCCUPANCY_HISTORY_EXPORT_DAYS; ?>"><?php echo OCCUPANCY_HISTORY_EXPORT_DAYS; ?> days to this day</option></select>
                         <a class="occ-tb-btn is-wide" href="occupancy.php?history_export=csv" data-occ-hist-export data-native title="Average and busiest count per building, hour by hour"><?php echo $svg('<path d="M12 3v12m0 0-4.5-4.5M12 15l4.5-4.5M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/>'); ?>By hour (CSV)</a>
@@ -674,6 +689,7 @@ $svg = static fn(string $paths): string => '<svg viewBox="0 0 24 24" aria-hidden
         // On paper: which moment this is.
         const moment = new Date(snapshot.at);
         $('[data-occ-print-when]').textContent = simulating ? 'Simulated crowds (made-up numbers, not real counts)'
+            : snapshot.dayHeat ? `Whole day, ${moment.toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })}: the busiest each place reached`
             : snapshot.history ? `Saved counts for ${moment.toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })}, ${moment.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}${snapshot.emergency ? ' · during an emergency' : ''}`
             : `Live counts at ${moment.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}, ${moment.toLocaleDateString([], { month: 'long', day: 'numeric', year: 'numeric' })}`;
         if (simulating) $('[data-occ-roles]').textContent = 'Simulated crowd';
@@ -1419,6 +1435,7 @@ $svg = static fn(string $paths): string => '<svg viewBox="0 0 24 24" aria-hidden
 
     // ---------- Look back: replay a saved day (counts saved every 15 minutes, every 5 during an emergency) ----------
     const timebar = $('[data-occ-history]'), histSlider = $('[data-occ-hist-slider]'), histDate = $('[data-occ-hist-date]');
+    let histFirstDay = null; // the first day with saved counts
     const histToggles = [...document.querySelectorAll('[data-occ-history-toggle]')];
     const localDay = (date = new Date()) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
     const timeText = (iso) => new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
@@ -1473,8 +1490,9 @@ $svg = static fn(string $paths): string => '<svg viewBox="0 0 24 24" aria-hidden
             const hourly = Array.from({ length: 24 }, () => undefined);
             samples.forEach((s) => { const h = new Date(s.at).getHours(); hourly[h] = Math.max(hourly[h] ?? 0, s.total); });
             lookBack = { ...lookBack, date: data.date, samples, hourly, index: 0 };
-            histDate.value = data.date;
-            if (data.range && data.range.first) histDate.min = data.range.first;
+            lookBack.traffic = data.traffic || null;
+            setDateLabel(data.date);
+            if (data.range && data.range.first) histFirstDay = data.range.first;
             histSlider.max = Math.max(0, samples.length - 1);
             // Today opens at the latest saved time; another day at its busiest moment.
             const busiest = samples.reduce((best, s, i) => (s.total > samples[best].total ? i : best), 0);
@@ -1527,7 +1545,166 @@ $svg = static fn(string $paths): string => '<svg viewBox="0 0 24 24" aria-hidden
     histToggles.forEach((button) => button.addEventListener('click', () => setLookBack(!lookBack)));
     $('[data-occ-hist-close]').addEventListener('click', () => setLookBack(false));
     histSlider.addEventListener('input', () => { stopPlay(); showSample(Number(histSlider.value)); });
-    histDate.addEventListener('change', () => { if (histDate.value) loadDay(histDate.value, histDate.value === localDay() ? 'last' : 'busiest'); });
+    // ---------- Look back calendar: days with activity (people counted or gate taps) are highlighted ----------
+    const calendar = $('[data-occ-cal]'), calGrid = $('[data-occ-cal-grid]'), calMonths = {};
+    let calMonth = null; // first day of the month on show
+    const dayLabel = (date) => date === localDay() ? 'Today' : new Date(`${date}T12:00:00`).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
+    function setDateLabel(date) { $('[data-occ-hist-date-label]').textContent = dayLabel(date); }
+    const monthKey = (date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
+    async function monthDays(key) {
+        if (calMonths[key] && key !== monthKey(new Date())) return calMonths[key]; // this month may still change
+        try {
+            const response = await fetch(`occupancy.php?history_month=${key}`, { credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json' } });
+            calMonths[key] = (await response.json()).days || {};
+        } catch (_) { calMonths[key] = calMonths[key] || {}; }
+        return calMonths[key];
+    }
+    async function renderCalendar() {
+        const shown = new Date(calMonth), key = monthKey(shown);
+        $('[data-occ-cal-month]').textContent = shown.toLocaleDateString([], { month: 'long', year: 'numeric' });
+        const today = localDay(), thisMonth = monthKey(new Date());
+        calendar.querySelector('[data-occ-cal-step="1"]').disabled = key >= thisMonth;
+        calendar.querySelector('[data-occ-cal-step="-1"]').disabled = !!histFirstDay && key <= histFirstDay.slice(0, 7);
+        const days = await monthDays(key);
+        if (monthKey(new Date(calMonth)) !== key) return; // moved on meanwhile
+        const busiest = Math.max(1, ...Object.values(days).map((d) => d.peak));
+        const start = new Date(shown); start.setDate(1 - shown.getDay()); // the Sunday before the 1st
+        let html = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((d) => `<span class="occ-cal-dow">${d}</span>`).join('');
+        for (let i = 0; i < 42; i++) {
+            const day = new Date(start); day.setDate(start.getDate() + i);
+            const date = localDay(day), info = days[date], inMonth = day.getMonth() === shown.getMonth();
+            const future = date > today;
+            const active = inMonth && info && (info.peak > 0 || info.taps > 0);
+            // Brighter for busier days: the busiest on campus at once, against the month's busiest day.
+            const level = active ? Math.max(0.3, info.peak / busiest) : 0;
+            const tip = !inMonth ? '' : future ? 'Not yet' : info ? `${info.peak} on campus at the busiest · ${info.taps} gate tap${info.taps === 1 ? '' : 's'}` : 'No activity saved';
+            html += `<button type="button" class="occ-cal-day${inMonth ? '' : ' is-other'}${active ? ' has-activity' : ''}${date === today ? ' is-today' : ''}${lookBack && date === lookBack.date ? ' is-selected' : ''}"
+                data-cal-day="${date}" ${future || !inMonth ? 'disabled' : ''} style="--lvl:${level.toFixed(2)}" title="${esc(tip)}" aria-label="${esc(day.toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' }))}${tip ? '. ' + esc(tip) : ''}">${day.getDate()}</button>`;
+        }
+        calGrid.innerHTML = html;
+    }
+    function openCalendar(open) {
+        calendar.hidden = !open;
+        histDate.setAttribute('aria-expanded', String(open));
+        if (!open) return;
+        const picked = new Date(`${lookBack ? lookBack.date : localDay()}T12:00:00`);
+        calMonth = new Date(picked.getFullYear(), picked.getMonth(), 1);
+        renderCalendar();
+        calendar.querySelector('.is-selected, [data-occ-cal-step]')?.focus?.();
+    }
+    histDate.addEventListener('click', () => openCalendar(calendar.hidden));
+    calendar.querySelectorAll('[data-occ-cal-step]').forEach((button) => button.addEventListener('click', () => {
+        calMonth = new Date(calMonth.getFullYear(), calMonth.getMonth() + Number(button.dataset.occCalStep), 1);
+        renderCalendar();
+    }));
+    calGrid.addEventListener('click', (event) => {
+        const day = event.target.closest('[data-cal-day]');
+        if (!day || day.disabled) return;
+        openCalendar(false);
+        loadDay(day.dataset.calDay, day.dataset.calDay === localDay() ? 'last' : 'busiest');
+    });
+    $('[data-occ-cal-today]').addEventListener('click', () => { openCalendar(false); loadDay(localDay(), 'last'); });
+    document.addEventListener('click', (event) => { if (!calendar.hidden && !event.target.closest('.occ-cal-wrap')) openCalendar(false); });
+    document.addEventListener('keydown', (event) => { if (event.key === 'Escape' && !calendar.hidden) { openCalendar(false); histDate.focus(); } });
+
+    // ---------- Day summary: busiest times, gate traffic and an hour-by-hour heat map of the day ----------
+    const summary = document.createElement('dialog');
+    summary.className = 'report-sheet occ-summary';
+    summary.setAttribute('aria-labelledby', 'occ-summary-title');
+    document.body.appendChild(summary);
+    summary.addEventListener('click', (event) => {
+        if (event.target === summary || event.target.closest('[data-summary-close]')) summary.close();
+        if (event.target.closest('[data-summary-heat]')) { summary.close(); showDayHeat(); }
+        const cell = event.target.closest('[data-summary-hour]');
+        if (cell) {
+            const hour = Number(cell.dataset.summaryHour);
+            let best = -1;
+            lookBack.samples.forEach((s, i) => { if (new Date(s.at).getHours() === hour && (best < 0 || s.total > lookBack.samples[best].total)) best = i; });
+            if (best >= 0) { summary.close(); stopPlay(); showSample(best); }
+        }
+    });
+    const hourName = (h) => new Date(2000, 0, 1, h).toLocaleTimeString([], { hour: 'numeric' });
+    const buildingCount = (sample, id) => Object.values((sample.buildingMix || {})[id] || {}).reduce((sum, n) => sum + n, 0);
+    function openSummary() {
+        if (!lookBack) return;
+        const { samples, date } = lookBack, traffic = lookBack.traffic || { entries: 0, exits: 0, unknown: 0, flagged: 0, people: 0, hourEntries: [], hourExits: [] };
+        const dayName = new Date(`${date}T12:00:00`).toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
+        const open = samples.filter((s) => s.total > 0);
+        const peak = samples.reduce((best, s) => (!best || s.total > best.total ? s : best), null);
+        const average = open.length ? Math.round(open.reduce((sum, s) => sum + s.total, 0) / open.length) : 0;
+        const hoursWithPeople = new Set(open.map((s) => new Date(s.at).getHours())).size;
+        // Places (rows) by hour (columns): the most people seen there at one saved time in that hour.
+        const places = [{ name: 'Whole campus', count: (s) => s.total, campus: true }, { name: 'On the grounds', count: (s) => s.grounds || 0 },
+            ...buildings.map((b) => ({ name: b.name, count: (s) => buildingCount(s, b.id), capacity: Number(b.capacity) || 0 }))];
+        const sampleHours = samples.map((s) => new Date(s.at).getHours());
+        const trafficHours = (traffic.hourEntries || []).map((n, h) => (n || traffic.hourExits[h] ? h : -1)).filter((h) => h >= 0);
+        const allHours = [...sampleHours, ...trafficHours];
+        const first = allHours.length ? Math.min(...allHours) : 6, last = allHours.length ? Math.max(...allHours) : 18;
+        const hours = Array.from({ length: last - first + 1 }, (_, i) => first + i);
+        const rows = places.map((place) => {
+            const byHour = hours.map((h) => samples.filter((s) => new Date(s.at).getHours() === h).reduce((most, s) => Math.max(most, place.count(s)), -1));
+            const best = samples.reduce((top, s) => (!top || place.count(s) > place.count(top) ? s : top), null);
+            return { ...place, byHour, peak: best ? place.count(best) : 0, peakAt: best && place.count(best) > 0 ? best.at : null };
+        }).filter((row) => row.campus || row.peak > 0);
+        const placeMost = Math.max(1, ...rows.filter((r) => !r.campus).flatMap((r) => r.byHour));
+        const campusMost = Math.max(1, ...rows[0].byHour);
+        const gateMost = Math.max(1, ...hours.map((h) => Math.max(traffic.hourEntries[h] || 0, traffic.hourExits[h] || 0)));
+        const cell = (value, most, kind, h) => value < 0 ? '<td class="is-none" title="Nothing saved">·</td>'
+            : `<td class="is-${kind}" style="--lvl:${value ? Math.max(0.12, value / most).toFixed(2) : 0}"${kind === 'gate' ? '' : ` data-summary-hour="${h}"`} title="${hourName(h)}: ${value}">${value || ''}</td>`;
+        const busiestBuilding = rows.filter((r) => r.capacity !== undefined).sort((a, b) => b.peak - a.peak)[0];
+        const busiestGate = hours.reduce((best, h) => ((traffic.hourEntries[h] || 0) + (traffic.hourExits[h] || 0) > (traffic.hourEntries[best] || 0) + (traffic.hourExits[best] || 0) ? h : best), hours[0]);
+        const gateBusy = (traffic.hourEntries[busiestGate] || 0) + (traffic.hourExits[busiestGate] || 0);
+        const stat = (label, value, note = '') => `<div class="occ-sum-stat"><small>${label}</small><strong>${value}</strong>${note ? `<em>${note}</em>` : ''}</div>`;
+        summary.innerHTML = `
+            <header class="report-sheet-head"><div class="report-sheet-title"><h2 id="occ-summary-title">Day summary</h2><p>${esc(dayName)} · counts only, never names</p></div>
+                <button type="button" class="user-manage-close" data-summary-close aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></header>
+            <div class="report-sheet-body">
+                <div class="occ-sum-stats">
+                    ${stat('Busiest moment', peak && peak.total ? `${peak.total} on campus` : 'Nobody counted', peak && peak.total ? `at ${timeText(peak.at)}` : '')}
+                    ${stat('Average on campus', open.length ? average : '—', open.length ? `over ${hoursWithPeople} hour${hoursWithPeople === 1 ? '' : 's'} with people` : '')}
+                    ${stat('Gate entries · exits', `${traffic.entries} · ${traffic.exits}`, `${traffic.people} ${traffic.people === 1 ? 'person' : 'people'} scanned`)}
+                    ${stat('Busiest gate hour', gateBusy ? hourName(busiestGate) : '—', gateBusy ? `${gateBusy} tap${gateBusy === 1 ? '' : 's'}` : '')}
+                    ${stat('Busiest building', busiestBuilding && busiestBuilding.peak ? esc(busiestBuilding.name) : '—', busiestBuilding && busiestBuilding.peak ? `${busiestBuilding.peak}${busiestBuilding.capacity ? ` of ${busiestBuilding.capacity}` : ''} at ${timeText(busiestBuilding.peakAt)}` : '')}
+                    ${stat('Unknown · flagged taps', `${traffic.unknown} · ${traffic.flagged}`)}
+                </div>
+                <h3 class="occ-sum-h">Hour by hour <small>The most people at one saved time in each hour. Click a cell to see that moment on the map.</small></h3>
+                ${samples.length || trafficHours.length ? `<div class="occ-sum-heat-wrap"><table class="occ-sum-heat">
+                    <thead><tr><th scope="col">Place</th>${hours.map((h) => `<th scope="col">${hourName(h)}</th>`).join('')}<th scope="col">Peak</th></tr></thead>
+                    <tbody>
+                        ${rows.map((r) => `<tr${r.campus ? ' class="is-campus"' : ''}><th scope="row">${esc(r.name)}${r.capacity ? `<small>of ${r.capacity}</small>` : ''}</th>${r.byHour.map((v, i) => cell(v, r.campus ? campusMost : placeMost, r.campus ? 'campus' : 'place', hours[i])).join('')}<td class="occ-sum-peak">${r.peak}</td></tr>`).join('')}
+                        <tr class="is-gate"><th scope="row">Gate entries</th>${hours.map((h) => cell(traffic.hourEntries[h] || 0, gateMost, 'gate', h)).join('')}<td class="occ-sum-peak">${traffic.entries}</td></tr>
+                        <tr class="is-gate is-exit"><th scope="row">Gate exits</th>${hours.map((h) => cell(traffic.hourExits[h] || 0, gateMost, 'gate', h)).join('')}<td class="occ-sum-peak">${traffic.exits}</td></tr>
+                    </tbody></table></div>` : '<p class="muted">Nothing was saved and no cards were tapped on this day.</p>'}
+            </div>
+            <footer class="report-sheet-foot"><span class="muted">${samples.length} saved time${samples.length === 1 ? '' : 's'}</span><div class="report-sheet-actions">
+                <button type="button" class="btn-outline" data-summary-close>Close</button>
+                <button type="button" data-summary-heat${samples.length ? '' : ' disabled'}>Show the day's heat on the map</button></div></footer>`;
+        summary.showModal();
+    }
+    /** The whole day at once: each building, the grounds and each area square at the busiest it reached. */
+    function showDayHeat() {
+        if (!lookBack || !lookBack.samples.length) return;
+        stopPlay();
+        const { samples } = lookBack;
+        const busiest = (count) => samples.reduce((best, s) => (count(s) > count(best) ? s : best), samples[0]);
+        const buildingMix = {};
+        buildings.forEach((b) => { buildingMix[b.id] = (busiest((s) => buildingCount(s, b.id)).buildingMix || {})[b.id] || {}; });
+        const groundsSample = busiest((s) => s.grounds || 0);
+        const cells = {};
+        samples.forEach((s) => (s.areaCells || []).forEach((c) => { const key = `${c[0]},${c[1]}`; if (!cells[key] || c[2] > cells[key][2]) cells[key] = c; }));
+        const byBuilding = buildings.map((b) => Object.values(buildingMix[b.id]).reduce((sum, n) => sum + n, 0));
+        const inBuildings = byBuilding.reduce((sum, n) => sum + n, 0), grounds = groundsSample.grounds || 0;
+        const sample = { at: `${lookBack.date}T12:00:00`, total: inBuildings + grounds, inBuildings, grounds, offCampus: 0, offByRole: {}, byRole: {}, phones: 0, areaMissing: 0,
+            overCapacity: buildings.filter((b, i) => Number(b.capacity) > 0 && byBuilding[i] > Number(b.capacity)).length,
+            buildingMix, groundsMix: groundsSample.groundsMix || {}, areaCells: Object.values(cells), emergency: samples.some((s) => s.emergency) };
+        snapshot = { ...historySnapshot(sample), hourIndex: -1, dayHeat: true };
+        if (view === 'status') setView('heat');
+        $('[data-occ-hist-when]').textContent = 'Whole day · each place at its busiest';
+        $('[data-occ-hist-emerg]').hidden = !sample.emergency;
+        renderAll();
+        say(`Whole day heat: each building at the busiest it reached. ${inBuildings} in buildings at their busiest, ${grounds} on the grounds.`);
+    }
+    $('[data-occ-hist-summary]').addEventListener('click', openSummary);
     timebar.querySelectorAll('[data-occ-hist-step]').forEach((button) => button.addEventListener('click', () => { stopPlay(); showSample(lookBack.index + Number(button.dataset.occHistStep)); }));
     $('[data-occ-hist-days]').addEventListener('change', syncExport);
     $('[data-occ-hist-play]').addEventListener('click', () => {
