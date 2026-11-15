@@ -38,7 +38,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $scan = scan_record($conn, $adminId, $rfidNumber, $directionMode, $direction, $readerLocation, ['started' => $scanStartedAt, 'client_uuid' => $clientUuid]);
     $direction = $scan['direction'];
     $preview = ['result' => $scan['result'], 'direction' => $direction, 'rfid_number' => $rfidNumber, 'reader_location' => $readerLocation,
-        'scanned_at' => date('Y-m-d H:i:s'), 'save_duration_ms' => $scan['duration_ms']];
+        'scanned_at' => date('Y-m-d H:i:s'), 'save_duration_ms' => $scan['duration_ms'], 'repeat' => $scan['repeat']];
+    $repeatNote = $scan['repeat'] !== null ? 'ALREADY RECORDED — this card was tapped ' . $scan['repeat'] . 's ago, so nothing new was saved. Wait ' . SCAN_REPEAT_COOLDOWN_SECONDS . ' seconds between taps.' : null;
     if ($scan['result'] === 'flagged') {
         $missingReport = $scan['missing'];
         $_SESSION['scan_preview'] = $preview + [
@@ -49,16 +50,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             'profile_picture' => $missingReport['profile_picture'] ?? '',
         ];
         flash('scan_status', 'error');
-        flash('scan_result', 'FLAGGED — this RFID was reported as a missing ID. The ' . strtoupper($direction) . ' scan was recorded for review.');
+        flash('scan_result', $repeatNote ?? 'FLAGGED — this RFID was reported as a missing ID. The ' . strtoupper($direction) . ' scan was recorded for review.');
     } elseif ($scan['result'] === 'recognized') {
         $matchedUser = $scan['user'];
         $_SESSION['scan_preview'] = array_merge($matchedUser, $preview);
         flash('scan_status', 'ok');
-        flash('scan_result', strtoupper($direction) . ' RECORDED — ' . $matchedUser['first_name'] . ' ' . $matchedUser['last_name'] . ' ' . ($direction === 'entry' ? 'entered' : 'exited') . ' campus.');
+        flash('scan_result', $repeatNote ?? strtoupper($direction) . ' RECORDED — ' . $matchedUser['first_name'] . ' ' . $matchedUser['last_name'] . ' ' . ($direction === 'entry' ? 'entered' : 'exited') . ' campus.');
     } else {
         $_SESSION['scan_preview'] = $preview;
         flash('scan_status', 'error');
-        flash('scan_result', 'RFID number not found. Check that the user has registered this card.');
+        flash('scan_result', $repeatNote ?? 'RFID number not found. Check that the user has registered this card.');
     }
     redirect($scanReturnTo);
 }
@@ -182,6 +183,12 @@ $currentMode = $isAutoMode ? 'auto' : ($isExitMode ? 'exit' : 'entry');
                 $headline = 'Card not recognized';
                 $subline = 'This card isn’t linked to any account. Ask the person to register it in their profile.';
                 $icon = '?';
+            }
+            // Same card again within the cooldown: the earlier tap stands and nothing new was saved.
+            if (isset($scanPreview['repeat'])) {
+                $headline = $scanPreview['result'] === 'recognized' ? 'Already recorded · ' . ($previewDirection === 'exit' ? 'Exit' : 'Entry') : 'Already recorded';
+                $subline = 'This card was tapped ' . (int) $scanPreview['repeat'] . 's ago, so it wasn’t saved again. Wait ' . SCAN_REPEAT_COOLDOWN_SECONDS . ' seconds between taps.';
+                $icon = '↺';
             }
         ?>
             <div class="scan-result-banner"><span class="scan-result-icon" aria-hidden="true"><?php echo $icon; ?></span><div><strong><?php echo e($headline); ?></strong><span><?php echo e($subline); ?></span></div></div>
