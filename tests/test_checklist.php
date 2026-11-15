@@ -79,8 +79,8 @@ switch ($scenario) {
         break;
     case 'manual_tab_opens':
         $unlock($signInStaff('admin'));
-        $testCheck = static fn(string $html) => [substr_count($html, 'class="tc-row') === 115 && str_contains($html, 'RFID-01') && str_contains($html, 'PERF-10')
-            && str_contains($html, 'Needs manual input') && str_contains($html, 'From the database') && str_contains($html, 'data-tc-item="meta"'),
+        $testCheck = static fn(string $html) => [substr_count($html, 'class="tc-row is-') === 115 && str_contains($html, 'RFID-01') && str_contains($html, 'PERF-10')
+            && str_contains($html, 'Needs manual input') && str_contains($html, 'From the database') && substr_count($html, 'class="tc-verdict"') === 115 && str_contains($html, 'How to test') && str_contains($html, 'data-tc-item="meta"'),
             'unlocked, the manual tab lists all 115 scenarios, each marked by where its evidence comes from'];
         break;
     case 'save_and_audit':
@@ -130,7 +130,7 @@ switch ($scenario) {
     case 'database_tab_renders':
         $unlock($signInStaff('admin'));
         $_GET = ['tab' => 'database', 'from' => date('Y-m-d', strtotime('-6 days')), 'to' => date('Y-m-d')];
-        $testCheck = static fn(string $html) => [str_contains($html, 'Overall findings') && substr_count($html, 'class="card tc-db-section"') === 12 && substr_count($html, '<h4>Findings</h4>') === 12
+        $testCheck = static fn(string $html) => [str_contains($html, 'Overall findings') && substr_count($html, 'class="card tc-db-section"') === 12 && substr_count($html, 'class="tc-paragraph" data-tc-paragraph') === 13 && str_contains($html, 'class="tc-tiles"') && str_contains($html, 'tc-tile is-good')
             && str_contains($html, 'tc-coverage') && str_contains($html, 'is-manual'),
             'the database tab shows an overall paragraph and, for all 12 sections, measures, findings and which scenarios still need manual input'];
         break;
@@ -140,8 +140,9 @@ switch ($scenario) {
         $conn->query("INSERT INTO rfid_scans (rfid_number, result, reader_location, scanned_at) VALUES ('{$prefix}X', 'unrecognized', 'Main Gate', '2001-02-03 09:00:00')");
         $_GET = ['tab' => 'database', 'from' => date('Y-m-d', strtotime('-6 days')), 'to' => date('Y-m-d'), 'sf' => ['RFID' => '2001-02-03'], 'st' => ['RFID' => '2001-02-03']];
         $testCheck = static function (string $html): array {
-            preg_match('#id="tc-db-rfid".*?<h4>Findings</h4>\s*<p data-tc-paragraph>(.*?)</p>#s', $html, $rfid);
-            preg_match('#id="tc-db-ana".*?<h4>Findings</h4>\s*<p data-tc-paragraph>(.*?)</p>#s', $html, $ana);
+            preg_match('#id="tc-db-rfid".*?data-tc-paragraph>(.*?)</p>#s', $html, $rfid);
+            preg_match('#id="tc-db-ana".*?data-tc-paragraph>(.*?)</p>#s', $html, $ana);
+            $rfid[1] = strip_tags($rfid[1] ?? ''); $ana[1] = strip_tags($ana[1] ?? '');
             return [str_contains($rfid[1] ?? '', 'Feb 3, 2001') && str_contains($rfid[1] ?? '', '1 gate card taps') && !str_contains($ana[1] ?? '', 'Feb 3, 2001')
                 && str_contains($html, 'name="sf[RFID]" value="2001-02-03"') && str_contains($html, "Use the page's dates"),
                 'a section can be measured for its own dates while the others keep the page period'];
