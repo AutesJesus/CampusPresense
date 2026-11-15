@@ -306,6 +306,7 @@ $svg = static fn(string $paths): string => '<svg viewBox="0 0 24 24" aria-hidden
             <!-- Look back: replay a saved day (includes/occupancy_history.php). Counts only; live updates pause meanwhile. -->
             <div class="occ-timebar" data-occ-history role="group" aria-label="Look back" hidden>
                 <div class="occ-tb-row">
+                    <button type="button" class="occ-tb-grip" data-occ-tb-grip title="Drag to move · double-click to put it back" aria-label="Move the replay bar"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="6" r="1.4"/><circle cx="15" cy="6" r="1.4"/><circle cx="9" cy="12" r="1.4"/><circle cx="15" cy="12" r="1.4"/><circle cx="9" cy="18" r="1.4"/><circle cx="15" cy="18" r="1.4"/></svg></button>
                     <span class="occ-cal-wrap">
                         <button type="button" class="occ-tb-date" data-occ-hist-date aria-haspopup="dialog" aria-expanded="false" title="Pick a day: highlighted days had activity"><?php echo $svg('<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>'); ?><span data-occ-hist-date-label>Today</span></button>
                         <div class="occ-cal" data-occ-cal role="dialog" aria-label="Pick a day" hidden>
@@ -322,6 +323,7 @@ $svg = static fn(string $paths): string => '<svg viewBox="0 0 24 24" aria-hidden
                     <strong class="occ-tb-when" data-occ-hist-when aria-live="polite">Loading…</strong>
                     <span class="occ-tb-emerg" data-occ-hist-emerg hidden>Emergency</span>
                     <button type="button" class="occ-tb-live" data-occ-hist-close><span class="live-dot" aria-hidden="true"></span>Back to live</button>
+                    <button type="button" class="occ-tb-btn occ-tb-min" data-occ-tb-min aria-pressed="false" title="Minimize" aria-label="Minimize the replay bar"><svg viewBox="0 0 24 24" aria-hidden="true"><path data-min-icon d="M6 12h12"/></svg></button>
                 </div>
                 <input type="range" class="occ-tb-slider" data-occ-hist-slider min="0" max="0" value="0" aria-label="Time of day">
                 <div class="occ-tb-foot">
@@ -861,7 +863,7 @@ $svg = static fn(string $paths): string => '<svg viewBox="0 0 24 24" aria-hidden
 
     // ---------- map view: capacity colours or heat map ----------
     const statusText = () => view === 'area'
-        ? (areaPoints.length ? `Area heat (Beta): ${areaPoints.length} simulated people. Redder means more people close together; the dashed circle is the most crowded spot.` : areaLiveText())
+        ? (areaPoints.length ? `Area heat (Beta): ${areaPoints.length} simulated people. Redder means more people close together.` : areaLiveText())
         : view === 'heat' ? `Heat map${filtered() ? ` (showing: ${showSummary()})` : ''}: brighter and redder where more people are. Click a building for the list.` : 'Buildings are coloured by how full they are. Click one for the list of people.';
     function areaLiveText() {
         const placed = (snapshot.areaCells || []).reduce((sum, cell) => sum + cell[2], 0);
@@ -1129,10 +1131,6 @@ $svg = static fn(string $paths): string => '<svg viewBox="0 0 24 24" aria-hidden
                 L.circleMarker([p[0], p[1]], style).addTo(areaLayer);
             });
         }
-        if (spot) {
-            L.circle(spot.at, { radius: 20, color: '#b3261e', weight: 2, dashArray: '5 5', fill: false, interactive: false }).addTo(areaLayer)
-                .bindTooltip(`Most crowded: about ${spot.count} people within 20 m`, { permanent: true, direction: 'top', className: 'occ-area-tip', offset: [0, -6] });
-        }
     }
     /** Live Area heat: people per ~25 m square, from phones that opened the app on campus (counts only, no names). */
     function drawRealArea() {
@@ -1152,11 +1150,6 @@ $svg = static fn(string $paths): string => '<svg viewBox="0 0 24 24" aria-hidden
                 .on('click', () => openGroup({ kind: 'area', counts: { total, male, female, other, assist, needs: counts.needs, pwd: {} } }))
                 .addTo(areaLayer);
         });
-        const top = cells.find((cell) => cell[2] === most);
-        if (most >= 2) {
-            L.circle([top[0], top[1]], { radius: 20, color: '#b3261e', weight: 2, dashArray: '5 5', fill: false, interactive: false }).addTo(areaLayer)
-                .bindTooltip(`Most crowded: about ${most} people here`, { permanent: true, direction: 'top', className: 'occ-area-tip', offset: [0, -6] });
-        }
     }
     const areaCount = $('[data-area-count]');
     $('[data-area-scatter]').addEventListener('click', () => {
@@ -1570,7 +1563,8 @@ $svg = static fn(string $paths): string => '<svg viewBox="0 0 24 24" aria-hidden
         const busiest = Math.max(1, ...Object.values(days).map((d) => d.peak));
         const start = new Date(shown); start.setDate(1 - shown.getDay()); // the Sunday before the 1st
         let html = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((d) => `<span class="occ-cal-dow">${d}</span>`).join('');
-        for (let i = 0; i < 42; i++) {
+        const weeks = Math.ceil((shown.getDay() + new Date(shown.getFullYear(), shown.getMonth() + 1, 0).getDate()) / 7); // only the weeks this month needs
+        for (let i = 0; i < weeks * 7; i++) {
             const day = new Date(start); day.setDate(start.getDate() + i);
             const date = localDay(day), info = days[date], inMonth = day.getMonth() === shown.getMonth();
             const future = date > today;
@@ -1587,6 +1581,8 @@ $svg = static fn(string $paths): string => '<svg viewBox="0 0 24 24" aria-hidden
         calendar.hidden = !open;
         histDate.setAttribute('aria-expanded', String(open));
         if (!open) return;
+        // Near the top of the map (the bar was moved up): open below the bar instead.
+        calendar.classList.toggle('is-below', timebar.offsetTop < 290);
         const picked = new Date(`${lookBack ? lookBack.date : localDay()}T12:00:00`);
         calMonth = new Date(picked.getFullYear(), picked.getMonth(), 1);
         renderCalendar();
@@ -1705,6 +1701,70 @@ $svg = static fn(string $paths): string => '<svg viewBox="0 0 24 24" aria-hidden
         say(`Whole day heat: each building at the busiest it reached. ${inBuildings} in buildings at their busiest, ${grounds} on the grounds.`);
     }
     $('[data-occ-hist-summary]').addEventListener('click', openSummary);
+
+    // ---------- The replay bar can be moved anywhere on the map (grip) and minimized; both remembered here ----------
+    const barKey = 'campus-occ-replay-bar';
+    let barPrefs = {};
+    try { barPrefs = JSON.parse(localStorage.getItem(barKey) || '{}') || {}; } catch (_) { barPrefs = {}; }
+    const saveBar = () => { try { localStorage.setItem(barKey, JSON.stringify(barPrefs)); } catch (_) {} };
+    const barHome = timebar.offsetParent || timebar.parentElement;
+    /** The map's box inside the bar's container, less an 8 px margin. */
+    const barArea = () => {
+        const home = barHome.getBoundingClientRect(), box = (document.getElementById('occ-map') || barHome).getBoundingClientRect();
+        return { left: box.left - home.left + 8, top: box.top - home.top + 8, width: box.width - 16, height: box.height - 16 };
+    };
+    function placeBar() {
+        if (!barPrefs.pos || timebar.hidden) { timebar.style.left = timebar.style.top = timebar.style.bottom = timebar.style.transform = ''; timebar.classList.remove('is-moved'); return; }
+        // Kept inside the map itself (not over the tool strip), 8 px from its edges, however its size changes.
+        const area = barArea();
+        timebar.classList.add('is-moved');
+        timebar.style.transform = 'none';
+        timebar.style.bottom = 'auto';
+        timebar.style.left = `${Math.round(area.left + barPrefs.pos[0] * Math.max(0, area.width - timebar.offsetWidth))}px`;
+        timebar.style.top = `${Math.round(area.top + barPrefs.pos[1] * Math.max(0, area.height - timebar.offsetHeight))}px`;
+    }
+    function setMinimized(min) {
+        barPrefs.min = min;
+        timebar.classList.toggle('is-min', min);
+        const button = $('[data-occ-tb-min]');
+        button.setAttribute('aria-pressed', String(min));
+        button.title = button.ariaLabel = min ? 'Expand the replay bar' : 'Minimize the replay bar';
+        button.querySelector('[data-min-icon]').setAttribute('d', min ? 'M6 15l6-6 6 6' : 'M6 12h12');
+        if (min) openCalendar(false);
+        placeBar();
+    }
+    $('[data-occ-tb-min]').addEventListener('click', () => { setMinimized(!barPrefs.min); saveBar(); });
+    const grip = $('[data-occ-tb-grip]');
+    grip.addEventListener('pointerdown', (event) => {
+        event.preventDefault();
+        grip.setPointerCapture(event.pointerId);
+        const start = timebar.getBoundingClientRect(), home = barHome.getBoundingClientRect(), area = barArea();
+        const dx = event.clientX - start.left, dy = event.clientY - start.top;
+        openCalendar(false);
+        const move = (e) => {
+            const maxX = Math.max(1, area.width - start.width), maxY = Math.max(1, area.height - start.height);
+            barPrefs.pos = [Math.min(1, Math.max(0, (e.clientX - home.left - area.left - dx) / maxX)), Math.min(1, Math.max(0, (e.clientY - home.top - area.top - dy) / maxY))];
+            placeBar();
+        };
+        const stop = () => { grip.removeEventListener('pointermove', move); saveBar(); };
+        grip.addEventListener('pointermove', move);
+        grip.addEventListener('pointerup', stop, { once: true });
+        grip.addEventListener('pointercancel', stop, { once: true });
+    });
+    grip.addEventListener('dblclick', () => { delete barPrefs.pos; saveBar(); placeBar(); });
+    // Arrow keys move it too (keyboard users), 5% a press.
+    grip.addEventListener('keydown', (event) => {
+        const step = { ArrowLeft: [-0.05, 0], ArrowRight: [0.05, 0], ArrowUp: [0, -0.05], ArrowDown: [0, 0.05] }[event.key];
+        if (!step) return;
+        event.preventDefault();
+        const pos = barPrefs.pos || [0.5, 1];
+        barPrefs.pos = [Math.min(1, Math.max(0, pos[0] + step[0])), Math.min(1, Math.max(0, pos[1] + step[1]))];
+        placeBar();
+        saveBar();
+    });
+    new ResizeObserver(() => placeBar()).observe(barHome);
+    setMinimized(!!barPrefs.min);
+    histToggles.forEach((button) => button.addEventListener('click', () => requestAnimationFrame(placeBar)));
     timebar.querySelectorAll('[data-occ-hist-step]').forEach((button) => button.addEventListener('click', () => { stopPlay(); showSample(lookBack.index + Number(button.dataset.occHistStep)); }));
     $('[data-occ-hist-days]').addEventListener('change', syncExport);
     $('[data-occ-hist-play]').addEventListener('click', () => {
