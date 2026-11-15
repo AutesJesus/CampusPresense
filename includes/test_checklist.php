@@ -240,7 +240,7 @@ function test_checklist_percentile(array $values, float $p): ?float
 
 /**
  * Measurements from the database for [$from, $to] (Y-m-d, inclusive): [section key => ['metrics' => [[label, value,
- * scenario ids]], 'finding' => paragraph]], plus 'overall' => paragraph. Counts and timings only, never names.
+ * scenario ids, tone: 'good' | 'warn' | 'bad' | none]], 'finding' => paragraph]], plus 'overall' => paragraph. Counts and timings only, never names.
  */
 function test_checklist_measure(mysqli $conn, string $from, string $to): array
 {
@@ -298,10 +298,10 @@ function test_checklist_measure(mysqli $conn, string $from, string $to): array
         ['Unrecognized taps (distinct unknown cards)', $n($unknown) . ' (' . $n($unknownCards) . ')', ['RFID-03']],
         ['Flagged taps (missing or blocked cards)', $n($flagged), ['RFID-04']],
         ['Live save time: median · 95th percentile (n)', $ms(test_checklist_percentile($live, .5)) . ' · ' . $ms(test_checklist_percentile($live, .95)) . ' (' . $n(count($live)) . ')', ['RFID-01']],
-        ['Recognized taps from currently banned accounts', $n($bannedRecognized), ['RFID-05']],
+        ['Recognized taps from currently banned accounts', $n($bannedRecognized), ['RFID-05'], $bannedRecognized ? 'warn' : 'good'],
         ['Same card again within 2 minutes', $n($repeat2), ['RFID-06']],
-        ['Same card again within the ' . SCAN_REPEAT_COOLDOWN_SECONDS . '-second cooldown (stored)', $n($repeat5), ['RFID-06']],
-        ['Same direction twice in a row (entry-entry or exit-exit)', $n($breaks), ['RFID-07']],
+        ['Same card again within the ' . SCAN_REPEAT_COOLDOWN_SECONDS . '-second cooldown (stored)', $n($repeat5), ['RFID-06'], $repeat5 ? 'warn' : 'good'],
+        ['Same direction twice in a row (entry-entry or exit-exit)', $n($breaks), ['RFID-07'], $breaks ? 'warn' : 'good'],
         ['Reader locations used', $n($readers), ['RFID-09']],
     ]];
     $out['RFID']['finding'] = $taps === 0
@@ -345,7 +345,7 @@ function test_checklist_measure(mysqli $conn, string $from, string $to): array
     $recovered = (int) $one("SELECT COUNT(*) FROM security_reports WHERE report_type = 'lost_id' AND recovered_at >= ? AND recovered_at < ?", $range);
     $replaced = (int) $one("SELECT COUNT(*) FROM security_reports WHERE report_type = 'lost_id' AND COALESCE(replacement_rfid_number, '') <> '' AND recovered_at >= ? AND recovered_at < ?", $range);
     $out['OWN'] = ['metrics' => [
-        ['Cards linked to more than one account (should be 0)', $n($dupCards), ['OWN-01', 'OWN-02']],
+        ['Cards linked to more than one account (should be 0)', $n($dupCards), ['OWN-01', 'OWN-02'], $dupCards ? 'bad' : 'good'],
         ['Accounts with a card linked', $n($withCard) . ' of ' . $n($accounts), ['OWN-01']],
         ['Cards assigned by staff in the period', $n($assigned), ['OWN-01']],
         ['Missing-ID reports in the period', $n($lost), ['OWN-04']],
@@ -366,7 +366,7 @@ function test_checklist_measure(mysqli $conn, string $from, string $to): array
     $out['OFF'] = ['metrics' => [
         ['Taps saved offline and synced later', $n(count($synced)), ['OFF-04']],
         ['Taps saved live', $n($liveCount), ['OFF-04']],
-        ['Extra rows for the same tap ID (should be 0)', $n($dupUuid), ['OFF-05', 'OFF-06']],
+        ['Extra rows for the same tap ID (should be 0)', $n($dupUuid), ['OFF-05', 'OFF-06'], $dupUuid ? 'bad' : 'good'],
         ['Time between tap and sync: median · longest', $duration(test_checklist_percentile($delays, .5)) . ' · ' . $duration($delays ? max($delays) : null), ['OFF-08']],
         ['Saving on the device: median', $ms(test_checklist_percentile(array_values($deviceMs), .5)), ['OFF-02']],
     ]];
@@ -387,7 +387,7 @@ function test_checklist_measure(mysqli $conn, string $from, string $to): array
     $out['PRES'] = ['metrics' => [
         ['Phone entry/exit rows (phone-marked history)', $n($phoneRows), ['PRES-03', 'PRES-04']],
         ['Phone inside/outside stretches · people', $n($geoStretches) . ' · ' . $n($geoUsers), ['PRES-03', 'PRES-04', 'PRES-06']],
-        ['Person-days with more than 4 phone changes', $n(count($flips)), ['PRES-06']],
+        ['Person-days with more than 4 phone changes', $n(count($flips)), ['PRES-06'], $flips ? 'warn' : 'good'],
         ['On campus now (card or fresh phone)', $n($onNow), ['PRES-01', 'PRES-02', 'PRES-09']],
         ['Recognized gate entries · exits', $n($entries) . ' · ' . $n($exits), ['PRES-01', 'PRES-09']],
     ]];
@@ -461,7 +461,7 @@ function test_checklist_measure(mysqli $conn, string $from, string $to): array
     $out['NOT'] = ['metrics' => [
         ['Campus alerts sent · people targeted', $n($ann[0]) . ' · ' . $n($ann[1]), ['NOT-01', 'NOT-02', 'NOT-03']],
         ['In-app notices created · seen · opened', $n($notes[0]) . ' · ' . $n($notes[1]) . ' · ' . $n($notes[2]), ['NOT-01', 'NOT-10']],
-        ['Push messages sent · failed (of attempted)', $n($ann[3]) . ' · ' . $n($ann[4]) . ' (' . $n($ann[5]) . ')', ['NOT-04', 'NOT-05', 'NOT-09']],
+        ['Push messages sent · failed (of attempted)', $n($ann[3]) . ' · ' . $n($ann[4]) . ' (' . $n($ann[5]) . ')', ['NOT-04', 'NOT-05', 'NOT-09'], (int) $ann[4] ? 'warn' : null],
         ['Phones that reported receiving a push · median delay', $n(count($receipts)) . ' · ' . $secs(test_checklist_percentile($receipts, .5)), ['NOT-04', 'NOT-05']],
         ['Phones registered for push now', $n($tokens), ['NOT-11']],
     ]];
@@ -484,7 +484,7 @@ function test_checklist_measure(mysqli $conn, string $from, string $to): array
         ['Staff sign-ins: succeeded · failed', $n($logins['admin'][1] ?? 0) . ' · ' . $n($logins['admin'][0] ?? 0), ['AUTH-04', 'AUTH-10']],
         ['Staff accounts paused after failed attempts', $n($locks), ['AUTH-10']],
         ['Staff with a linked personal profile', $n($linked), ['AUTH-04', 'AUTH-06']],
-        ['Linked profiles not marked Employee (should be 0)', $n($wrongBadge), ['AUTH-06']],
+        ['Linked profiles not marked Employee (should be 0)', $n($wrongBadge), ['AUTH-06'], $wrongBadge ? 'bad' : 'good'],
         ['Email addresses shared by several accounts', $n($sharedEmail), ['AUTH-05']],
     ]];
     $out['AUTH']['finding'] = "From {$period}, campus accounts signed in successfully {$n($logins['user'][1] ?? 0)} time(s) with {$n($logins['user'][0] ?? 0)} failed attempt(s), and staff accounts {$n($logins['admin'][1] ?? 0)} time(s) with {$n($logins['admin'][0] ?? 0)} failed attempt(s); {$n($locks)} staff sign-in pause(s) were triggered by repeated wrong passwords. "
