@@ -9001,6 +9001,48 @@ li.eaud-none { justify-content: flex-start; color: var(--muted); font-size: 13px
 .occ-tb-btn.is-summary { border-color: color-mix(in srgb, var(--accent) 40%, var(--line)); color: var(--accent); }
 .occ-tb-btn svg { width: 15px; height: 15px; }
 
+/* Look back, compact: a slimmer bar and calendar so more of the map shows. */
+.occ-timebar { width: min(540px, calc(100% - 110px)); gap: 4px; padding: 7px 9px 6px; border-radius: 12px; }
+.occ-tb-row { gap: 6px; }
+.occ-timebar .occ-tb-date { min-width: 0; height: 28px; min-height: 28px; padding: 0 9px; gap: 5px; border-radius: 8px; font-size: 12px; }
+.occ-timebar .occ-tb-date svg { width: 13px; height: 13px; }
+.occ-timebar .occ-tb-btn { width: 28px; height: 28px; min-height: 28px; border-radius: 8px; }
+.occ-timebar .occ-tb-btn svg { width: 14px; height: 14px; }
+.occ-timebar .occ-tb-btn.is-wide { width: auto; height: 26px; min-height: 26px; gap: 5px; padding: 0 8px; font-size: 11.5px; }
+.occ-timebar .occ-tb-btn.is-wide svg { width: 13px; height: 13px; }
+.occ-tb-when { font-size: 12.5px; }
+.occ-timebar .occ-tb-live { height: 26px; min-height: 26px; padding: 0 9px; font-size: 11.5px; }
+.occ-tb-slider { height: 16px; }
+.occ-tb-foot { gap: 4px 8px; font-size: 11px; }
+.occ-tb-foot > span:first-child { flex: 1 1 140px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.occ-tb-export { gap: 4px; }
+.occ-timebar .occ-tb-export select { min-height: 26px; height: 26px; padding: 0 22px 0 7px; border-radius: 8px; font-size: 11.5px; }
+.occ-cal { width: 232px; padding: 8px; border-radius: 12px; }
+.occ-cal-head { margin-bottom: 2px; }
+.occ-cal-head strong { font-size: 12.5px; }
+.occ-cal .occ-cal-head button { width: 26px; height: 26px; min-height: 26px; padding: 0; border-radius: 7px; }
+.occ-cal-head svg { width: 14px; height: 14px; }
+.occ-cal-grid { gap: 2px; }
+.occ-cal-dow { padding: 2px 0; font-size: 10px; }
+.occ-cal .occ-cal-day { height: 27px; min-height: 27px; padding: 0; border-radius: 7px; font-size: 11.5px; }
+.occ-cal-day.has-activity::after { bottom: 2px; width: 3px; height: 3px; }
+.occ-cal-foot { margin-top: 6px; font-size: 10.5px; }
+.occ-cal-key i { width: 11px; height: 11px; border-radius: 3px; }
+.occ-cal .occ-cal-foot button { height: 24px; min-height: 24px; padding: 0 8px; font-size: 11px; }
+
+.occ-cal.is-below { top: calc(100% + 8px); bottom: auto; }
+/* Replay bar: grip to move it, minimize to its top row. */
+.occ-timebar .occ-tb-grip { display: inline-grid; width: 18px; height: 28px; min-height: 28px; margin-right: -2px; padding: 0; place-items: center; border: 0; border-radius: 6px; background: transparent; color: var(--muted); cursor: grab; touch-action: none; }
+.occ-timebar .occ-tb-grip:hover { background: var(--surface-soft); color: var(--text); }
+.occ-timebar .occ-tb-grip:active { cursor: grabbing; }
+.occ-timebar .occ-tb-grip svg { width: 14px; height: 14px; fill: currentColor; stroke: none; }
+.occ-timebar.is-moved { z-index: 900; }
+.occ-timebar.is-min { width: auto; max-width: calc(100% - 24px); }
+.occ-timebar.is-min .occ-tb-slider, .occ-timebar.is-min .occ-tb-foot { display: none; }
+.occ-timebar.is-min .occ-tb-row { flex-wrap: nowrap; }
+.occ-timebar.is-min .occ-tb-when { max-width: 190px; }
+.occ-timebar .occ-tb-min svg { fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+
 /* Day summary (Look back): stats, then places × hours as a heat table. */
 .occ-summary { width: min(980px, calc(100vw - 24px)); }
 .occ-sum-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-bottom: 14px; }
