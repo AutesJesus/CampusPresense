@@ -11,7 +11,7 @@ if (PHP_SAPI !== 'cli') {
     exit;
 }
 
-$scenarios = ['page_needs_unlock', 'manual_tab_opens', 'save_and_audit', 'save_refuses_unknown_item', 'security_staff_refused', 'database_measures_known_taps', 'database_tab_renders', 'section_has_own_period', 'button_in_advanced_settings'];
+$scenarios = ['page_needs_unlock', 'manual_tab_opens', 'save_and_audit', 'save_refuses_unknown_item', 'security_staff_refused', 'database_measures_known_taps', 'database_tab_renders', 'section_has_own_period', 'records_need_unlock', 'records_behind_a_number', 'every_number_has_its_records', 'button_in_advanced_settings'];
 $scenario = $argv[1] ?? null;
 
 if ($scenario === null) {
@@ -147,6 +147,42 @@ switch ($scenario) {
                 && str_contains($html, 'name="sf[RFID]" value="2001-02-03"') && str_contains($html, "Use the page's dates"),
                 'a section can be measured for its own dates while the others keep the page period'];
         };
+        break;
+    case 'records_need_unlock':
+        $signInStaff('admin');
+        $_GET = ['detail' => 'taps', 'from' => '2001-02-03', 'to' => '2001-02-03'];
+        $testCheck = static fn(string $html) => [!str_contains($html, '"ok":true') && str_contains($_SESSION['flash']['error'] ?? '', 'Unlock'), 'the records behind a number need the unlock too'];
+        break;
+    case 'records_behind_a_number':
+        // A known tap: the list shows it with the name censored and the card masked, and opening it is audited.
+        $adminId = $signInStaff('admin');
+        $unlock($adminId);
+        $conn->query("INSERT INTO users (username, password_hash, first_name, last_name, email, phone, department_course) VALUES ('{$prefix}', 'x', 'Zelda', 'Quintero', '{$prefix}@example.test', '', 'Test')");
+        $user = (int) $conn->insert_id;
+        $conn->query("INSERT INTO rfid_scans (user_id, rfid_number, result, direction, reader_location, scanned_at) VALUES ({$user}, 'ZZCARD12345', 'recognized', 'entry', 'Main Gate', '2001-02-03 07:00:00')");
+        $_GET = ['detail' => 'recognized', 'from' => '2001-02-03', 'to' => '2001-02-03'];
+        $testCheck = static function (string $html) use ($json, $conn, $adminId): array {
+            $data = $json($html);
+            $row = implode(' | ', $data['rows'][0] ?? []);
+            $audit = (int) $conn->query("SELECT COUNT(*) FROM admin_audit_logs WHERE admin_id = {$adminId} AND action = 'test_checklist_records_viewed'")->fetch_row()[0];
+            return [($data['ok'] ?? false) && count($data['rows']) === 1 && str_contains($row, 'Recognized · Entry') && !str_contains($row, 'Zelda') && !str_contains($row, 'Quintero')
+                && str_contains($row, 'Z') && !str_contains($row, 'ZZCARD12345') && str_contains($row, 'ZZC') && $audit === 1,
+                'a number opens its records: the tap is listed with the name censored and the card masked, and viewing is audited'];
+        };
+        break;
+    case 'every_number_has_its_records':
+        $page = null;
+        $measured = test_checklist_measure($conn, '2001-02-03', '2001-02-03');
+        $problems = [];
+        foreach (test_checklist_detail_keys() as $section => $keys) {
+            if (count($keys) !== count($measured[$section]['metrics'])) $problems[] = "{$section} count";
+            foreach (array_filter($keys) as $key) {
+                $detail = test_checklist_detail($conn, $key, '2001-02-03', '2001-02-03');
+                if (!$detail) { $problems[] = $key; continue; }
+                foreach ($detail['rows'] as $row) if (count($row) !== count($detail['columns'])) { $problems[] = "{$key} columns"; break; }
+            }
+        }
+        $testCheck = static fn() => [!$problems, 'every number on the database tab has a list of records with matching columns' . ($problems ? ' — ' . implode(', ', $problems) : '')];
         break;
     case 'button_in_advanced_settings':
         $unlock($signInStaff('admin'));
