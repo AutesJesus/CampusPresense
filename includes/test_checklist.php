@@ -531,3 +531,264 @@ function test_checklist_measure(mysqli $conn, string $from, string $to): array
         . 'These figures show what the software recorded; physical reader detection, headcount accuracy, push display on phones and participant tasks are evidenced separately in the manual checklist.';
     return $out;
 }
+
+/** The detail list behind each measure, in the same order as test_checklist_measure's metrics: [section => [key, …]]. */
+function test_checklist_detail_keys(): array
+{
+    return [
+        'RFID' => ['taps', 'recognized', 'people', 'unknown', 'flagged', 'save_time', 'banned', 'repeat_2min', 'repeat_cooldown', 'same_direction', 'readers'],
+        'TEMP' => ['temp_now', 'temp_photo', 'temp_saved', 'temp_taps', 'temp_assigned', 'temp_assigned'],
+        'OWN' => ['card_shared', 'card_linked', 'card_assigned', 'lost_reports', 'cards_disabled', 'cards_recovered'],
+        'OFF' => ['synced', 'live', 'uuid_repeats', 'synced', 'synced'],
+        'PRES' => ['phone_rows', 'phone_stretches', 'phone_changes', 'on_campus', 'recognized'],
+        'OCC' => ['buildings', 'samples', 'sample_gaps', 'busiest_samples', 'emergency_samples'],
+        'EMG' => ['emergencies', 'emergency_alerts', 'emergency_samples', 'sample_gaps'],
+        'MAP' => ['fence', null, 'walkways', 'markers', 'hazards'],
+        'NOT' => ['alerts', 'notices', 'alerts', 'push_receipts', 'push_tokens'],
+        'AUTH' => ['signins_user', 'signins_staff', 'staff_paused', 'staff_linked', 'staff_linked', 'shared_emails'],
+        'ANA' => ['taps', 'phone_rows', 'by_hour', 'readers', 'synced'],
+        'PERF' => ['volume', 'volume', 'save_time', 'synced', 'alerts'],
+    ];
+}
+
+/**
+ * The records behind one measure, for [$from, $to]: ['title', 'columns', 'rows', 'note'], or null for an unknown key.
+ * Names are censored and card numbers masked (this sits in the locked Advanced area; testers still recognise their own
+ * test accounts); IP addresses are never shown. At most 500 rows.
+ */
+function test_checklist_detail(mysqli $conn, string $key, string $from, string $to): ?array
+{
+    $start = $from . ' 00:00:00';
+    $end = date('Y-m-d', strtotime($to . ' +1 day')) . ' 00:00:00';
+    $limit = 500;
+    $rows = static function (string $sql, array $params = []) use ($conn): array {
+        $stmt = $conn->prepare($sql);
+        if ($params) $stmt->bind_param(str_repeat('s', count($params)), ...$params);
+        $stmt->execute();
+        return $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+    };
+    $range = [$start, $end];
+    $when = static fn(?string $at) => $at ? date('M j, g:i:s A', strtotime($at)) : '—';
+    $who = static function (?string $first, ?string $last, ?string $temp = null): string {
+        if ($temp !== null && $temp !== '') return name_censored($temp) . ' (temporary)';
+        $name = trim(($first ?? '') . ' ' . ($last ?? ''));
+        return $name !== '' ? name_censored($name) : '—';
+    };
+    $card = static fn(?string $number) => $number ? rfid_mask_text($number) : '—';
+    $yes = static fn($v) => $v ? 'Yes' : 'No';
+    $outcome = static fn(array $r) => ucfirst((string) $r['result']) . ($r['direction'] ? ' · ' . ucfirst($r['direction']) : '');
+    // Gate taps with the person behind each (censored), used by several lists.
+    $tapSql = static fn(string $where, string $order = 's.scanned_at, s.id', int $max = 500) => "SELECT s.scanned_at, s.result, s.direction, s.reader_location, s.rfid_number,
+        s.processing_duration_ms, s.synced_at, s.user_id, s.temporary_profile_id, u.first_name, u.last_name, t.full_name AS temp_name
+        FROM rfid_scans s LEFT JOIN users u ON u.id = s.user_id LEFT JOIN temporary_rfid_profiles t ON t.id = s.temporary_profile_id
+        WHERE s.source = 'card' AND s.scanned_at >= ? AND s.scanned_at < ? AND {$where} ORDER BY {$order} LIMIT {$max}";
+    $tapRow = static fn(array $r) => [$when($r['scanned_at']), $who($r['first_name'], $r['last_name'], $r['temp_name']), $card($r['rfid_number']), $outcome($r),
+        $r['reader_location'] ?: 'Main Gate', $r['processing_duration_ms'] !== null ? round((float) $r['processing_duration_ms'], 1) . ' ms' : '—'];
+    $tapCols = ['Time', 'Person', 'Card', 'Result', 'Reader', 'Save time'];
+    $taps = static fn(string $title, string $where, string $order = 's.scanned_at, s.id', string $note = '') => [$title, $tapCols, array_map($tapRow, $rows($tapSql($where, $order), $range)), $note];
+    $result = null;
+
+    switch ($key) {
+        case 'taps': $result = $taps('Every gate card tap', '1 = 1'); break;
+        case 'recognized': $result = $taps('Recognized entries and exits', "s.result = 'recognized'"); break;
+        case 'unknown': $result = $taps('Unrecognized taps', "s.result = 'unrecognized'"); break;
+        case 'flagged': $result = $taps('Flagged taps (missing or blocked cards)', "s.result = 'flagged'"); break;
+        case 'save_time': $result = $taps('Live taps, slowest save first', 's.processing_duration_ms IS NOT NULL', 's.processing_duration_ms DESC', 'Server processing time only, not the wait at the gate.'); break;
+        case 'banned': $result = $taps('Recognized taps by accounts that are banned now', "s.result = 'recognized' AND u.is_banned = 1"); break;
+        case 'temp_taps': $result = $taps('Recognized taps by temporary users', "s.result = 'recognized' AND s.temporary_profile_id IS NOT NULL"); break;
+        case 'live': $result = $taps('Taps saved live (not synced later)', 's.synced_at IS NULL'); break;
+        case 'people':
+            $list = $rows("SELECT MAX(u.first_name) AS first_name, MAX(u.last_name) AS last_name, MAX(t.full_name) AS temp_name, SUM(s.direction = 'entry') AS entries, SUM(s.direction = 'exit') AS exits, MAX(s.scanned_at) AS last_tap
+                FROM rfid_scans s LEFT JOIN users u ON u.id = s.user_id LEFT JOIN temporary_rfid_profiles t ON t.id = s.temporary_profile_id
+                WHERE s.source = 'card' AND s.result = 'recognized' AND (s.user_id IS NOT NULL OR s.temporary_profile_id IS NOT NULL) AND s.scanned_at >= ? AND s.scanned_at < ? GROUP BY s.user_id, s.temporary_profile_id ORDER BY last_tap DESC LIMIT {$limit}", $range);
+            $result = ['People with recognized taps', ['Person', 'Entries', 'Exits', 'Last tap'], array_map(static fn($r) => [$who($r['first_name'], $r['last_name'], $r['temp_name']), (int) $r['entries'], (int) $r['exits'], $when($r['last_tap'])], $list)];
+            break;
+        case 'repeat_2min':
+        case 'repeat_cooldown':
+            $max = $key === 'repeat_2min' ? 120 : SCAN_REPEAT_COOLDOWN_SECONDS - 1;
+            $list = []; $prev = null;
+            foreach ($rows($tapSql('1 = 1', 's.rfid_number, s.scanned_at, s.id', 50000), $range) as $r) {
+                if ($prev && $prev['rfid_number'] === $r['rfid_number'] && ($gap = strtotime($r['scanned_at']) - strtotime($prev['scanned_at'])) <= $max) {
+                    $list[] = [$who($r['first_name'], $r['last_name'], $r['temp_name']), $card($r['rfid_number']), $when($prev['scanned_at']), $when($r['scanned_at']), $gap . ' s', $outcome($r)];
+                    if (count($list) >= $limit) break;
+                }
+                $prev = $r;
+            }
+            $result = [$key === 'repeat_2min' ? 'Same card again within 2 minutes' : 'Same card again within the ' . SCAN_REPEAT_COOLDOWN_SECONDS . '-second cooldown', ['Person', 'Card', 'First tap', 'Next tap', 'Gap', 'Next tap was'], $list];
+            break;
+        case 'same_direction':
+            $list = []; $prev = null;
+            foreach ($rows($tapSql("s.result = 'recognized' AND s.direction IN ('entry', 'exit')", 'COALESCE(s.user_id, 0), COALESCE(s.temporary_profile_id, 0), s.scanned_at, s.id', 50000), $range) as $r) {
+                $person = ($r['user_id'] ?? '') . '|' . ($r['temporary_profile_id'] ?? '');
+                if ($prev && $prev['person'] === $person && $prev['direction'] === $r['direction']) {
+                    $list[] = [$who($r['first_name'], $r['last_name'], $r['temp_name']), ucfirst($r['direction']) . ' twice', $when($prev['scanned_at']), $when($r['scanned_at']), $r['reader_location'] ?: 'Main Gate'];
+                    if (count($list) >= $limit) break;
+                }
+                $prev = $r + ['person' => $person];
+            }
+            $result = ['Same direction twice in a row', ['Person', 'What', 'First tap', 'Second tap', 'Reader'], $list, 'Usually manual Entry/Exit mode or a missed tap in between.'];
+            break;
+        case 'readers':
+            $result = ['Taps by reader', ['Reader', 'Taps', 'Entries', 'Exits', 'Unknown or flagged'], array_map(static fn($r) => [$r['reader'] ?: 'Main Gate', (int) $r['n'], (int) $r['entries'], (int) $r['exits'], (int) $r['other']],
+                $rows("SELECT reader_location AS reader, COUNT(*) AS n, SUM(direction = 'entry' AND result = 'recognized') AS entries, SUM(direction = 'exit' AND result = 'recognized') AS exits, SUM(result <> 'recognized') AS other
+                    FROM rfid_scans WHERE source = 'card' AND scanned_at >= ? AND scanned_at < ? GROUP BY reader_location ORDER BY n DESC", $range))];
+            break;
+        case 'by_hour':
+            $result = ['Gate taps by hour', ['Hour', 'Taps', 'Entries', 'Exits'], array_map(static fn($r) => [date('g A', mktime((int) $r['h'], 0)), (int) $r['n'], (int) $r['entries'], (int) $r['exits']],
+                $rows("SELECT HOUR(scanned_at) AS h, COUNT(*) AS n, SUM(direction = 'entry' AND result = 'recognized') AS entries, SUM(direction = 'exit' AND result = 'recognized') AS exits
+                    FROM rfid_scans WHERE source = 'card' AND scanned_at >= ? AND scanned_at < ? GROUP BY h ORDER BY h", $range))];
+            break;
+        case 'temp_now':
+        case 'temp_photo':
+            $list = $rows("SELECT t.full_name, t.course, t.year_level, t.rfid_number, t.profile_picture, t.created_at,
+                (SELECT COUNT(*) FROM rfid_scans s WHERE s.temporary_profile_id = t.id AND s.result = 'recognized') AS taps FROM temporary_rfid_profiles t
+                WHERE NOT EXISTS (SELECT 1 FROM users u WHERE u.rfid_number = t.rfid_number AND u.deleted_at IS NULL)" . ($key === 'temp_photo' ? ' AND t.profile_picture IS NOT NULL' : '') . " ORDER BY t.created_at DESC LIMIT {$limit}");
+            $result = [$key === 'temp_photo' ? 'Temporary users with a picture' : 'Temporary users not yet assigned', ['Name', 'Course & year', 'Card', 'Picture', 'Taps', 'Added'],
+                array_map(static fn($r) => [name_censored((string) $r['full_name']), temporary_course_label($r) ?: '—', $card($r['rfid_number']), $yes($r['profile_picture']), (int) $r['taps'], $when($r['created_at'])], $list), 'Now, whatever the dates.'];
+            break;
+        case 'temp_saved':
+        case 'temp_assigned':
+        case 'card_assigned':
+        case 'staff_paused':
+        case 'emergencies':
+            $actions = ['temp_saved' => "'temporary_rfid_saved'", 'temp_assigned' => "'temporary_rfid_transferred'", 'card_assigned' => "'rfid_card_assigned'", 'staff_paused' => "'admin_login_locked'", 'emergencies' => "'campus_emergency_started', 'campus_emergency_ended'"][$key];
+            $title = ['temp_saved' => 'Temporary details saved', 'temp_assigned' => 'Temporary users assigned to an account (taps moved)', 'card_assigned' => 'Cards assigned by staff', 'staff_paused' => 'Staff sign-in pauses', 'emergencies' => 'Emergencies started and ended'][$key];
+            $list = $rows("SELECT l.created_at, l.action, l.details, a.username FROM admin_audit_logs l LEFT JOIN admins a ON a.id = l.admin_id WHERE l.action IN ({$actions}) AND l.created_at >= ? AND l.created_at < ? ORDER BY l.created_at LIMIT {$limit}", $range);
+            $result = [$title, ['Time', 'What', 'By staff', 'Details'], array_map(static function ($r) use ($when) {
+                $details = array_intersect_key(json_decode((string) $r['details'], true) ?: [], array_flip(['card', 'taps_moved', 'notified', 'setup', 'audience', 'replaced']));
+                $text = implode(' · ', array_map(static fn($k, $v) => str_replace('_', ' ', $k) . ': ' . (is_bool($v) ? ($v ? 'yes' : 'no') : (is_scalar($v) ? $v : json_encode($v))), array_keys($details), $details));
+                return [$when($r['created_at']), ucfirst(str_replace('_', ' ', (string) $r['action'])), $r['username'] ? name_censored((string) $r['username']) : '—', $text ?: '—'];
+            }, $list)];
+            break;
+        case 'card_shared':
+            $result = ['Cards linked to more than one account', ['Card', 'Accounts'], array_map(static fn($r) => [$card($r['rfid_number']), (int) $r['n']],
+                $rows("SELECT rfid_number, COUNT(*) AS n FROM users WHERE COALESCE(rfid_number, '') <> '' AND deleted_at IS NULL GROUP BY rfid_number HAVING n > 1")), 'Should be empty.'];
+            break;
+        case 'card_linked':
+            $result = ['Accounts with a card linked', ['Person', 'Role', 'Card'], array_map(static fn($r) => [$who($r['first_name'], $r['last_name']), ucfirst((string) $r['account_role']), $card($r['rfid_number'])],
+                $rows("SELECT first_name, last_name, account_role, rfid_number FROM users WHERE COALESCE(rfid_number, '') <> '' AND deleted_at IS NULL ORDER BY first_name LIMIT {$limit}")), 'Now, whatever the dates.'];
+            break;
+        case 'lost_reports':
+        case 'cards_disabled':
+        case 'cards_recovered':
+            $where = ['lost_reports' => 'r.created_at >= ? AND r.created_at < ?', 'cards_disabled' => 'r.card_disabled = 1', 'cards_recovered' => 'r.recovered_at >= ? AND r.recovered_at < ?'][$key];
+            $list = $rows("SELECT r.created_at, r.rfid_number, r.status, r.card_disabled, r.recovered_at, r.replacement_rfid_number, u.first_name, u.last_name FROM security_reports r LEFT JOIN users u ON u.id = r.user_id
+                WHERE r.report_type = 'lost_id' AND {$where} ORDER BY r.created_at LIMIT {$limit}", $key === 'cards_disabled' ? [] : $range);
+            $result = [['lost_reports' => 'Missing-ID reports', 'cards_disabled' => 'Cards disabled now', 'cards_recovered' => 'Missing cards recovered or replaced'][$key], ['Reported', 'Owner', 'Card', 'Status', 'Disabled', 'Recovered', 'Replacement card'],
+                array_map(static fn($r) => [$when($r['created_at']), $r['first_name'] ? $who($r['first_name'], $r['last_name']) : 'Unknown card (flagged by staff)', $card($r['rfid_number']), ucfirst((string) $r['status']), $yes($r['card_disabled']), $when($r['recovered_at']), $card($r['replacement_rfid_number'])], $list)];
+            break;
+        case 'synced':
+            $result = ['Taps saved offline and synced later', ['Tap time', 'Person', 'Card', 'Result', 'Synced at', 'Delay'], array_map(static function ($r) use ($when, $who, $card, $outcome) {
+                $delay = strtotime($r['synced_at']) - strtotime($r['scanned_at']);
+                return [$when($r['scanned_at']), $who($r['first_name'], $r['last_name'], $r['temp_name']), $card($r['rfid_number']), $outcome($r), $when($r['synced_at']), $delay < 120 ? $delay . ' s' : round($delay / 60) . ' min'];
+            }, $rows($tapSql('s.synced_at IS NOT NULL'), $range)), 'Reports use the tap time, not the sync time.'];
+            break;
+        case 'uuid_repeats':
+            $result = ['Tap IDs stored more than once', ['Tap ID', 'Rows'], array_map(static fn($r) => [substr((string) $r['client_uuid'], 0, 8) . '…', (int) $r['n']],
+                $rows("SELECT client_uuid, COUNT(*) AS n FROM rfid_scans WHERE source = 'card' AND client_uuid IS NOT NULL AND scanned_at >= ? AND scanned_at < ? GROUP BY client_uuid HAVING n > 1", $range)), 'Should be empty.'];
+            break;
+        case 'phone_rows':
+            $list = $rows("SELECT s.scanned_at, s.direction, u.first_name, u.last_name FROM rfid_scans s LEFT JOIN users u ON u.id = s.user_id WHERE s.source = 'phone' AND s.scanned_at >= ? AND s.scanned_at < ? ORDER BY s.scanned_at LIMIT {$limit}", $range);
+            $result = ['Phone-marked entries and exits', ['Time', 'Person', 'Phone saw'], array_map(static fn($r) => [$when($r['scanned_at']), $who($r['first_name'], $r['last_name']), $r['direction'] === 'exit' ? 'Left campus' : 'Arrived on campus'], $list)];
+            break;
+        case 'phone_stretches':
+            $list = $rows("SELECT g.inside, g.started_at, g.last_seen_at, u.first_name, u.last_name FROM user_geo_events g JOIN users u ON u.id = g.user_id WHERE g.started_at < ? AND g.last_seen_at >= ? ORDER BY g.started_at LIMIT {$limit}", [$end, $start]);
+            $result = ['Phone inside / outside stretches', ['Person', 'Side', 'From', 'Last seen'], array_map(static fn($r) => [$who($r['first_name'], $r['last_name']), $r['inside'] ? 'Inside' : 'Outside', $when($r['started_at']), $when($r['last_seen_at'])], $list)];
+            break;
+        case 'phone_changes':
+            $list = $rows("SELECT DATE(s.scanned_at) AS day, COUNT(*) AS n, MAX(u.first_name) AS first_name, MAX(u.last_name) AS last_name FROM rfid_scans s LEFT JOIN users u ON u.id = s.user_id
+                WHERE s.source = 'phone' AND s.scanned_at >= ? AND s.scanned_at < ? GROUP BY s.user_id, day HAVING n > 4 ORDER BY n DESC", $range);
+            $result = ['People with more than 4 phone changes in a day', ['Person', 'Day', 'Changes'], array_map(static fn($r) => [$who($r['first_name'], $r['last_name']), date('M j, Y', strtotime($r['day'])), (int) $r['n']], $list), 'Should be empty or small; many changes suggest GPS drift near the fence.'];
+            break;
+        case 'on_campus':
+            require_once __DIR__ . '/campus_alerts.php';
+            $list = $rows('SELECT u.first_name, u.last_name, u.account_role FROM users u WHERE u.deleted_at IS NULL AND ' . alert_on_campus_sql() . " ORDER BY u.first_name LIMIT {$limit}");
+            $result = ['On campus now', ['Person', 'Role'], array_map(static fn($r) => [$who($r['first_name'], $r['last_name']), ucfirst((string) $r['account_role'])], $list), 'Now, whatever the dates.'];
+            break;
+        case 'buildings':
+            $result = ['Buildings set up', ['Building', 'Capacity', 'Door readers'], array_map(static fn($r) => [$r['name'], (int) $r['capacity'] ?: 'No limit', implode(', ', array_map('strval', (array) (json_decode((string) $r['readers_json'], true) ?: []))) ?: '—'],
+                $rows('SELECT name, capacity, readers_json FROM campus_buildings ORDER BY name'))];
+            break;
+        case 'samples':
+        case 'busiest_samples':
+        case 'emergency_samples':
+            $where = $key === 'emergency_samples' ? ' AND is_emergency = 1' : '';
+            $order = $key === 'busiest_samples' ? 'total DESC, slot_at LIMIT 20' : "slot_at LIMIT {$limit}";
+            $list = $rows("SELECT slot_at, total, is_emergency, data_json FROM occupancy_history WHERE slot_at >= ? AND slot_at < ?{$where} ORDER BY {$order}", $range);
+            $result = [['samples' => 'Saved occupancy samples', 'busiest_samples' => 'The 20 busiest saved moments', 'emergency_samples' => 'Samples saved during an emergency'][$key], ['Time', 'On campus', 'In buildings', 'On the grounds', 'Emergency'],
+                array_map(static function ($r) use ($when, $yes) { $d = json_decode((string) $r['data_json'], true) ?: []; return [$when($r['slot_at']), (int) $r['total'], (int) ($d['inBuildings'] ?? 0), (int) ($d['grounds'] ?? 0), $yes($r['is_emergency'])]; }, $list)];
+            break;
+        case 'sample_gaps':
+            $list = []; $prev = null;
+            foreach ($rows('SELECT slot_at, is_emergency FROM occupancy_history WHERE slot_at >= ? AND slot_at < ? ORDER BY slot_at', $range) as $r) {
+                if ($prev) {
+                    $gap = (strtotime($r['slot_at']) - strtotime($prev)) / 60;
+                    $list[] = [$when($prev), $when($r['slot_at']), round($gap) . ' min', $r['is_emergency'] ? 'Emergency' : ($gap <= 6 ? 'Fast (5 min)' : ($gap > 20 ? 'Gap' : 'Normal'))];
+                    if (count($list) >= $limit) break;
+                }
+                $prev = $r['slot_at'];
+            }
+            $result = ['Time between saved samples', ['From', 'To', 'Gap', 'Kind'], $list, 'Normal is 15 minutes, 5 during an emergency or a drill. A longer gap means nobody had the site open to save it.'];
+            break;
+        case 'emergency_alerts':
+        case 'notices':
+            $where = $key === 'emergency_alerts' ? " AND n.title LIKE 'Emergency mode is on%'" : '';
+            $list = $rows("SELECT n.created_at, n.title, n.seen_at, n.opened_at, u.first_name, u.last_name FROM user_notifications n LEFT JOIN users u ON u.id = n.user_id WHERE n.created_at >= ? AND n.created_at < ?{$where} ORDER BY n.created_at LIMIT {$limit}", $range);
+            $result = [$key === 'emergency_alerts' ? 'Emergency alerts in the app' : 'In-app notices', ['Sent', 'To', 'Title', 'Seen', 'Opened'], array_map(static fn($r) => [$when($r['created_at']), $who($r['first_name'], $r['last_name']), mb_strimwidth((string) $r['title'], 0, 60, '…'), $when($r['seen_at']), $when($r['opened_at'])], $list)];
+            break;
+        case 'fence':
+            $geo = json_decode((string) ($conn->query('SELECT boundary_geojson FROM campus_geofences WHERE id = 1')->fetch_assoc()['boundary_geojson'] ?? ''), true);
+            $points = $geo['coordinates'][0] ?? [];
+            $result = ['Campus fence points', ['Point', 'Latitude', 'Longitude'], array_map(static fn($p, $i) => [$i + 1, round((float) $p[1], 6), round((float) $p[0], 6)], $points, array_keys($points)), 'The saved fence, now. A ' . PRESENCE_FENCE_BUFFER_METRES . ' m buffer zone lies outside it.'];
+            break;
+        case 'walkways':
+            $features = (json_decode((string) ($conn->query('SELECT pathway_geojson FROM campus_geofences WHERE id = 1')->fetch_assoc()['pathway_geojson'] ?? ''), true) ?: [])['features'] ?? [];
+            $result = ['Walkway lines', ['Line', 'Points'], array_map(static fn($f, $i) => [$f['properties']['name'] ?? 'Line ' . ($i + 1), count($f['geometry']['coordinates'] ?? [])], $features, array_keys($features))];
+            break;
+        case 'markers':
+            $result = ['Map points', ['Name', 'Type', 'Status', 'Capacity', 'Public'], array_map(static fn($r) => [$r['name'], ucfirst(str_replace('_', ' ', (string) $r['marker_type'])), ucfirst((string) $r['status']), (int) $r['capacity'] ?: '—', $yes($r['is_public'])],
+                $rows('SELECT name, marker_type, status, capacity, is_public FROM campus_map_markers ORDER BY marker_type, name'))];
+            break;
+        case 'hazards':
+            $result = ['Danger areas', ['Name', 'Type', 'Note', 'Added'], array_map(static fn($r) => [$r['name'], ucfirst((string) $r['hazard_type']), $r['note'] ?: '—', $when($r['created_at'])], $rows('SELECT name, hazard_type, note, created_at FROM campus_hazard_zones ORDER BY created_at'))];
+            break;
+        case 'alerts':
+            $list = $rows("SELECT created_at, title, audience_label, recipient_role, recipient_count, push_sent, push_failed, app_ms FROM campus_announcements WHERE created_at >= ? AND created_at < ? ORDER BY created_at LIMIT {$limit}", $range);
+            $result = ['Campus alerts sent', ['Sent', 'Title', 'Audience', 'Recipients', 'Push sent · failed', 'In-app delivery'],
+                array_map(static fn($r) => [$when($r['created_at']), mb_strimwidth((string) $r['title'], 0, 50, '…'), $r['audience_label'] ?: ucfirst((string) $r['recipient_role']), (int) $r['recipient_count'], (int) $r['push_sent'] . ' · ' . (int) $r['push_failed'], $r['app_ms'] !== null ? round((float) $r['app_ms']) . ' ms' : '—'], $list)];
+            break;
+        case 'push_receipts':
+            $list = $rows("SELECT r.received_at, r.delay_ms, a.title FROM push_receipts r LEFT JOIN campus_announcements a ON a.id = r.announcement_id WHERE r.received_at >= ? AND r.received_at < ? ORDER BY r.received_at LIMIT {$limit}", $range);
+            $result = ['Phones that confirmed a push', ['Received', 'Alert', 'Delay'], array_map(static fn($r) => [$when($r['received_at']), mb_strimwidth((string) ($r['title'] ?? '—'), 0, 50, '…'), $r['delay_ms'] !== null ? round((float) $r['delay_ms'] / 1000, 1) . ' s' : '—'], $list), 'Phones are anonymous here.'];
+            break;
+        case 'push_tokens':
+            $list = $rows("SELECT t.created_at, t.last_seen, u.first_name, u.last_name FROM user_push_tokens t LEFT JOIN users u ON u.id = t.user_id ORDER BY t.last_seen DESC LIMIT {$limit}");
+            $result = ['Phones registered for push', ['Person', 'Registered', 'Last seen'], array_map(static fn($r) => [$who($r['first_name'], $r['last_name']), $when($r['created_at']), $when($r['last_seen'])], $list), 'Now, whatever the dates.'];
+            break;
+        case 'signins_user':
+        case 'signins_staff':
+            $type = $key === 'signins_user' ? 'user' : 'admin';
+            $list = $rows("SELECT attempted_at, username, succeeded FROM authentication_attempts WHERE account_type = '{$type}' AND attempted_at >= ? AND attempted_at < ? ORDER BY attempted_at LIMIT {$limit}", $range);
+            $result = [$type === 'user' ? 'Campus sign-in attempts' : 'Staff sign-in attempts', ['Time', 'Username', 'Result'], array_map(static fn($r) => [$when($r['attempted_at']), name_censored((string) $r['username']), $r['succeeded'] ? 'Signed in' : 'Wrong password or blocked'], $list), 'IP addresses are not shown.'];
+            break;
+        case 'staff_linked':
+            $list = $rows('SELECT a.username, a.role, u.first_name, u.last_name, u.account_role FROM admins a JOIN users u ON u.id = a.linked_user_id ORDER BY a.role, a.username');
+            $result = ['Staff with a personal profile', ['Staff account', 'Staff role', 'Profile', 'Profile role'], array_map(static fn($r) => [name_censored((string) $r['username']), strtoupper((string) $r['role']), $who($r['first_name'], $r['last_name']), ucfirst((string) $r['account_role'])], $list), 'Every profile role should be Employee.'];
+            break;
+        case 'shared_emails':
+            $result = ['Email addresses shared by several accounts', ['Email', 'Accounts'], array_map(static fn($r) => [campus_mask_email((string) $r['email']), (int) $r['n']],
+                $rows('SELECT email, COUNT(*) AS n FROM users WHERE deleted_at IS NULL GROUP BY email HAVING n > 1 ORDER BY n DESC')), 'They stay separate accounts; an email never links them.'];
+            break;
+        case 'volume':
+            $list = [];
+            foreach (['rfid_scans' => 'Gate taps', 'users' => 'Accounts', 'temporary_rfid_profiles' => 'Temporary users', 'occupancy_history' => 'Occupancy samples', 'user_notifications' => 'In-app notices',
+                'campus_announcements' => 'Campus alerts', 'security_reports' => 'Security reports', 'admin_audit_logs' => 'Audit entries', 'user_geo_events' => 'Phone stretches'] as $table => $label) {
+                $list[] = [$label, number_format((int) $conn->query("SELECT COUNT(*) FROM `{$table}`")->fetch_row()[0])];
+            }
+            $result = ['Stored records', ['Records', 'Count'], $list, 'Now, whatever the dates.'];
+            break;
+    }
+    if (!$result) return null;
+    [$title, $columns, $list] = $result;
+    return ['title' => $title, 'columns' => $columns, 'rows' => $list, 'note' => trim(($result[3] ?? '') . (count($list) >= $limit ? " Showing the first {$limit}." : ''))];
+}

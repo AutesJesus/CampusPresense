@@ -30,6 +30,17 @@ if (!data_reset_unlocked($adminId)) {
 }
 
 $sections = test_checklist_sections();
+if (isset($_GET['detail'])) {
+    header('Content-Type: application/json');
+    header('Cache-Control: no-store');
+    $valid = static fn(string $v) => ($d = DateTime::createFromFormat('!Y-m-d', $v)) && $d->format('Y-m-d') === $v ? $v : null;
+    $df = $valid((string) ($_GET['from'] ?? '')); $dt = $valid((string) ($_GET['to'] ?? ''));
+    $detail = $df && $dt && $df <= $dt ? test_checklist_detail($conn, (string) $_GET['detail'], $df, $dt) : null;
+    if (!$detail) { http_response_code(404); echo json_encode(['ok' => false, 'message' => 'Those records could not be found.']); exit; }
+    admin_audit_log($conn, 'test_checklist_records_viewed', 'test_checklist', null, ['list' => (string) $_GET['detail'], 'from' => $df, 'to' => $dt, 'rows' => count($detail['rows'])]);
+    echo json_encode(['ok' => true] + $detail, JSON_UNESCAPED_UNICODE);
+    exit;
+}
 $items = test_checklist_load($conn);
 $tab = ($_GET['tab'] ?? '') === 'database' ? 'database' : 'manual';
 // The database period: the last 7 days unless chosen, at most TEST_CHECKLIST_MAX_DAYS.
@@ -227,7 +238,8 @@ $svg = static fn(string $path): string => '<svg viewBox="0 0 24 24" aria-hidden=
     <button type="button" class="btn-outline btn-sm" data-tc-copy-text><?php echo $svg('<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h8"/>'); ?>Copy paragraph</button>
 </section>
 
-<?php foreach ($sections as $key => [$title, $sop, , $interpretation, $scenarios]): $m = $measured[$key]; [$sf, $st, $own] = $periods[$key];
+<?php $detailKeys = test_checklist_detail_keys();
+foreach ($sections as $key => [$title, $sop, , $interpretation, $scenarios]): $m = $measured[$key]; [$sf, $st, $own] = $periods[$key];
     $byKind = array_count_values(array_column($scenarios, 3)); ?>
 <section class="card tc-db-section" id="tc-db-<?php echo e(strtolower($key)); ?>">
     <header class="tc-db-head">
@@ -242,11 +254,12 @@ $svg = static fn(string $path): string => '<svg viewBox="0 0 24 24" aria-hidden=
         </form>
     </header>
     <div class="tc-tiles">
-        <?php foreach ($m['metrics'] as $metric): [$label, $value, $ids] = $metric; $tone = $metric[3] ?? null; ?>
-        <div class="tc-tile<?php echo $tone ? ' is-' . $tone : ''; ?>">
+        <?php foreach ($m['metrics'] as $index => $metric): [$label, $value, $ids] = $metric; $tone = $metric[3] ?? null; $detail = $detailKeys[$key][$index] ?? null; ?>
+        <div class="tc-tile<?php echo $tone ? ' is-' . $tone : ''; ?><?php echo $detail ? ' is-clickable' : ''; ?>"<?php if ($detail): ?> role="button" tabindex="0" data-tc-detail="<?php echo e($detail); ?>" data-from="<?php echo e($sf); ?>" data-to="<?php echo e($st); ?>" data-label="<?php echo e($label); ?>" title="See the records behind this number"<?php endif; ?>>
             <?php if ($tone): ?><span class="tc-tone" title="<?php echo $toneText[$tone][1]; ?>"><?php echo $toneText[$tone][0]; ?> <?php echo $toneText[$tone][1]; ?></span><?php endif; ?>
             <strong class="tc-tile-value"><?php echo e((string) $value); ?></strong>
             <span class="tc-tile-label"><?php echo e($label); ?></span>
+            <?php if ($detail): ?><span class="tc-tile-view" aria-hidden="true">View records ›</span><?php endif; ?>
             <span class="tc-tile-foot"><span class="tc-tile-tests"><?php echo e(implode(' · ', $ids)); ?></span>
                 <button type="button" class="tc-tile-add" data-tc-append="<?php echo e($ids[0]); ?>" data-text="<?php echo e($label . ': ' . $value . ' (from the database, ' . $sf . ' to ' . $st . ')'); ?>" title="Add this number to <?php echo e($ids[0]); ?>'s result in Manual input">+ <?php echo e($ids[0]); ?></button></span>
         </div>
@@ -330,6 +343,49 @@ $svg = static fn(string $path): string => '<svg viewBox="0 0 24 24" aria-hidden=
         radio.closest('.tc-verdict').querySelectorAll('input').forEach((other) => { other.dataset.was = other === radio ? '1' : ''; });
     });
     document.querySelectorAll('.tc-verdict input:checked').forEach((radio) => { radio.dataset.was = '1'; });
+    // The records behind a number: click (or Enter on) a tile.
+    const records = document.createElement('dialog');
+    records.className = 'report-sheet tc-records';
+    records.setAttribute('aria-labelledby', 'tc-records-title');
+    document.body.appendChild(records);
+    const esc = (text) => String(text ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    const day = (value) => new Date(`${value}T12:00:00`).toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' });
+    async function openRecords(tile) {
+        const { tcDetail, from, to, label } = tile.dataset;
+        records.innerHTML = `<header class="report-sheet-head"><div class="report-sheet-title"><h2 id="tc-records-title">${esc(label)}</h2><p>Loading…</p></div><button type="button" class="user-manage-close" data-records-close aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></header>`;
+        records.showModal();
+        try {
+            const response = await fetch(`checklist.php?detail=${encodeURIComponent(tcDetail)}&from=${from}&to=${to}`, { credentials: 'same-origin', headers: { Accept: 'application/json' } });
+            const data = await response.json();
+            if (!data.ok) throw new Error(data.message || 'Could not load the records.');
+            const period = from === to ? day(from) : `${day(from)} – ${day(to)}`;
+            records.innerHTML = `<header class="report-sheet-head"><div class="report-sheet-title"><h2 id="tc-records-title">${esc(data.title)}</h2><p>${esc(label)} · ${period} · <strong>${data.rows.length}</strong> record${data.rows.length === 1 ? '' : 's'}</p></div>`
+                + `<button type="button" class="user-manage-close" data-records-close aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></header>`
+                + `<div class="report-sheet-body">${data.note ? `<p class="tc-records-note">${esc(data.note)}</p>` : ''}`
+                + (data.rows.length ? `<label class="user-filter-search tc-records-filter"><span class="visually-hidden">Filter</span><input type="search" placeholder="Filter these records" data-records-filter></label>`
+                    + `<div class="tc-records-wrap"><table class="tc-records-table"><thead><tr><th>#</th>${data.columns.map((c) => `<th>${esc(c)}</th>`).join('')}</tr></thead><tbody>`
+                    + data.rows.map((row, i) => `<tr><td>${i + 1}</td>${row.map((cell) => `<td>${esc(cell)}</td>`).join('')}</tr>`).join('') + '</tbody></table></div>'
+                    : '<p class="tc-records-empty">No records for this number in this period.</p>')
+                + `<p class="tc-records-privacy">Names are censored and card numbers masked. Opening this list is recorded in the audit log.</p></div>`;
+            records.querySelector('[data-records-filter]')?.focus();
+        } catch (error) {
+            records.querySelector('.report-sheet-title p').textContent = error.message;
+        }
+    }
+    document.addEventListener('click', (event) => {
+        const tile = event.target.closest('[data-tc-detail]');
+        if (tile && !event.target.closest('.tc-tile-add')) openRecords(tile);
+        if (event.target.closest('[data-records-close]') || event.target === records) records.close();
+    });
+    document.addEventListener('keydown', (event) => {
+        const tile = event.target.closest?.('[data-tc-detail]');
+        if (tile && event.target === tile && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); openRecords(tile); }
+    });
+    records.addEventListener('input', (event) => {
+        if (!event.target.matches('[data-records-filter]')) return;
+        const text = event.target.value.trim().toLowerCase();
+        records.querySelectorAll('tbody tr').forEach((row) => { row.hidden = text !== '' && !row.textContent.toLowerCase().includes(text); });
+    });
     // Printing: every section open, so the paper has all of them.
     const openAll = () => document.querySelectorAll('.tc-section, .tc-coverage').forEach((section) => { section.open = true; });
     window.addEventListener('beforeprint', openAll);
