@@ -1,5 +1,5 @@
 <?php
-// Checks the Test checklist (admin/test_checklist.php, includes/test_checklist.php): the page opens only after
+// Checks the Test checklist (admin/checklist.php, includes/test_checklist.php): the page opens only after
 // unlocking Advanced database settings and only for staff with the Admin permission; manual records save (cleaned,
 // unknown items refused, result changes audited) without a fresh unlock; the database tab measures known synthetic
 // taps correctly and writes findings; scenarios that need people are marked "Needs manual input".
@@ -65,9 +65,9 @@ $signInStaff = static function (string $role) use ($conn, $prefix): int {
 $unlock = static function (int $adminId): void { $_SESSION['data_reset_unlock'] = ['admin' => $adminId, 'until' => time() + 300]; };
 $post = static function (array $fields): void { $_SERVER['REQUEST_METHOD'] = 'POST'; $_POST = $fields + ['_csrf' => csrf_token()]; };
 $json = static fn(string $html): array => json_decode($html, true) ?: [];
-$page = 'admin/test_checklist.php';
+$page = 'admin/checklist.php';
 $_SERVER['REQUEST_METHOD'] = 'GET';
-$_SERVER['SCRIPT_NAME'] = '/CampusPresense_2.0/admin/test_checklist.php';
+$_SERVER['SCRIPT_NAME'] = '/CampusPresense_2.0/admin/checklist.php';
 $_GET = [];
 $_POST = [];
 
@@ -151,7 +151,7 @@ switch ($scenario) {
         $unlock($signInStaff('admin'));
         $page = 'admin/backup.php';
         $_SERVER['SCRIPT_NAME'] = '/CampusPresense_2.0/admin/backup.php';
-        $testCheck = static fn(string $html) => [str_contains($html, 'href="test_checklist.php"') && str_contains($html, 'href="secret.php"'), 'the unlocked Advanced database settings show the test checklist button beside Map Studio'];
+        $testCheck = static fn(string $html) => [str_contains($html, 'href="checklist.php"') && str_contains($html, 'href="secret.php"'), 'the unlocked Advanced database settings show the test checklist button beside Map Studio'];
         break;
 }
 if ($page) {

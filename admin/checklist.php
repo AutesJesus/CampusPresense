@@ -101,14 +101,14 @@ $svg = static fn(string $path): string => '<svg viewBox="0 0 24 24" aria-hidden=
     <div><h2>Test checklist</h2><p class="page-subtitle">Simulation checklist and data collection · a check means the data was recorded, not that the test passed</p></div>
     <div class="dashboard-head-actions tc-head-actions">
         <a class="btn btn-outline" href="backup.php#reset"><?php echo $svg('<path d="m15 6-6 6 6 6"/>'); ?>Advanced settings</a>
-        <a class="btn btn-outline" href="test_checklist.php?export=csv" data-native><?php echo $svg('<path d="M12 3v12m0 0-4.5-4.5M12 15l4.5-4.5M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/>'); ?>Manual records (CSV)</a>
+        <a class="btn btn-outline" href="checklist.php?export=csv" data-native><?php echo $svg('<path d="M12 3v12m0 0-4.5-4.5M12 15l4.5-4.5M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/>'); ?>Manual records (CSV)</a>
         <button type="button" class="btn btn-outline" data-print-page><?php echo $svg('<path d="M7 9V3h10v6M7 17H4.5A1.5 1.5 0 0 1 3 15.5v-5A1.5 1.5 0 0 1 4.5 9h15a1.5 1.5 0 0 1 1.5 1.5v5a1.5 1.5 0 0 1-1.5 1.5H17"/><path d="M7 14h10v7H7z"/>'); ?>Print / PDF</button>
     </div>
 </div>
 
 <nav class="tc-tabs" aria-label="Kind of evidence">
-    <a href="test_checklist.php" class="<?php echo $tab === 'manual' ? 'is-active' : ''; ?>"<?php echo $tab === 'manual' ? ' aria-current="page"' : ''; ?>><?php echo $svg('<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13.5 6.5 4 4"/>'); ?><span><strong>1 · Manual input</strong><small>What testers observed</small></span><b><?php echo $doneCount; ?> / <?php echo $total; ?></b></a>
-    <a href="test_checklist.php?<?php echo e(http_build_query(['tab' => 'database', 'from' => $from, 'to' => $to])); ?>" class="<?php echo $tab === 'database' ? 'is-active' : ''; ?>"<?php echo $tab === 'database' ? ' aria-current="page"' : ''; ?>><?php echo $svg('<ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v6c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 11v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"/>'); ?><span><strong>2 · From the database</strong><small>Measured from stored records, with findings</small></span></a>
+    <a href="checklist.php" class="<?php echo $tab === 'manual' ? 'is-active' : ''; ?>"<?php echo $tab === 'manual' ? ' aria-current="page"' : ''; ?>><?php echo $svg('<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13.5 6.5 4 4"/>'); ?><span><strong>1 · Manual input</strong><small>What testers observed</small></span><b><?php echo $doneCount; ?> / <?php echo $total; ?></b></a>
+    <a href="checklist.php?<?php echo e(http_build_query(['tab' => 'database', 'from' => $from, 'to' => $to])); ?>" class="<?php echo $tab === 'database' ? 'is-active' : ''; ?>"<?php echo $tab === 'database' ? ' aria-current="page"' : ''; ?>><?php echo $svg('<ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v6c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 11v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"/>'); ?><span><strong>2 · From the database</strong><small>Measured from stored records, with findings</small></span></a>
 </nav>
 
 <p class="tc-legend"><span class="tc-kind is-db">From the database</span><span class="tc-kind is-both">Partly from the database</span><span class="tc-kind is-manual">Needs manual input</span><small>Each scenario shows where its evidence comes from.</small></p>
@@ -169,7 +169,7 @@ $svg = static fn(string $path): string => '<svg viewBox="0 0 24 24" aria-hidden=
 <?php endforeach; ?>
 
 <?php else: ?>
-<form class="card tc-period" method="get" action="test_checklist.php">
+<form class="card tc-period" method="get" action="checklist.php">
     <?php echo $keepPeriods(null); ?>
     <label>From<input type="date" name="from" value="<?php echo e($from); ?>" max="<?php echo date('Y-m-d'); ?>" required></label>
     <label>To<input type="date" name="to" value="<?php echo e($to); ?>" max="<?php echo date('Y-m-d'); ?>" required></label>
@@ -186,12 +186,12 @@ $svg = static fn(string $path): string => '<svg viewBox="0 0 24 24" aria-hidden=
 <?php foreach ($sections as $key => [$title, $sop, , $interpretation, $scenarios]): $m = $measured[$key]; [$sf, $st, $own] = $periods[$key]; ?>
 <section class="card tc-db-section" id="tc-db-<?php echo e(strtolower($key)); ?>">
     <header><h3><?php echo e($title); ?></h3><small><?php echo e($sop); ?></small>
-        <form class="tc-section-period" method="get" action="test_checklist.php#tc-db-<?php echo e(strtolower($key)); ?>">
+        <form class="tc-section-period" method="get" action="checklist.php#tc-db-<?php echo e(strtolower($key)); ?>">
             <?php echo $keepPeriods($key); ?>
             <label>From<input type="date" name="sf[<?php echo e($key); ?>]" value="<?php echo e($sf); ?>" max="<?php echo date('Y-m-d'); ?>" required></label>
             <label>To<input type="date" name="st[<?php echo e($key); ?>]" value="<?php echo e($st); ?>" max="<?php echo date('Y-m-d'); ?>" required></label>
             <button type="submit" class="btn-outline btn-sm">Measure</button>
-            <?php if ($own): ?><a class="tc-period-reset" href="test_checklist.php?<?php echo e(http_build_query(['tab' => 'database', 'from' => $from, 'to' => $to] + array_filter(['sf' => array_map(static fn($p) => $p[0], array_filter($periods, static fn($p, $k) => $p[2] && $k !== $key, ARRAY_FILTER_USE_BOTH)), 'st' => array_map(static fn($p) => $p[1], array_filter($periods, static fn($p, $k) => $p[2] && $k !== $key, ARRAY_FILTER_USE_BOTH))]))); ?>#tc-db-<?php echo e(strtolower($key)); ?>">Use the page's dates</a><?php endif; ?>
+            <?php if ($own): ?><a class="tc-period-reset" href="checklist.php?<?php echo e(http_build_query(['tab' => 'database', 'from' => $from, 'to' => $to] + array_filter(['sf' => array_map(static fn($p) => $p[0], array_filter($periods, static fn($p, $k) => $p[2] && $k !== $key, ARRAY_FILTER_USE_BOTH)), 'st' => array_map(static fn($p) => $p[1], array_filter($periods, static fn($p, $k) => $p[2] && $k !== $key, ARRAY_FILTER_USE_BOTH))]))); ?>#tc-db-<?php echo e(strtolower($key)); ?>">Use the page's dates</a><?php endif; ?>
         </form>
     </header>
     <table class="tc-metrics">
@@ -243,7 +243,7 @@ $svg = static fn(string $path): string => '<svg viewBox="0 0 24 24" aria-hidden=
         if (stamp) stamp.textContent = 'Saving…';
         try {
             const body = new URLSearchParams({ _csrf: csrf, action: 'save', item, data: JSON.stringify(data) });
-            const response = await fetch('test_checklist.php', { method: 'POST', body, credentials: 'same-origin', headers: { Accept: 'application/json' } });
+            const response = await fetch('checklist.php', { method: 'POST', body, credentials: 'same-origin', headers: { Accept: 'application/json' } });
             const answer = await response.json();
             if (!answer.ok) throw new Error(answer.message || 'Not saved');
             if (stamp) stamp.textContent = `Saved ${answer.savedAt}`;

@@ -1,6 +1,6 @@
 <?php
 /**
- * Test checklist (admin/test_checklist.php): the team's simulation checklist and data collection, with two kinds of
+ * Test checklist (admin/checklist.php): the team's simulation checklist and data collection, with two kinds of
  * evidence. Manual input: what testers observed and typed in (saved in test_checklist). From the database: counts
  * measured from the stored records for a chosen period, each section with a findings paragraph. Counts only, no names.
  *
