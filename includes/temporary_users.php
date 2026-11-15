@@ -8,25 +8,45 @@ function temporary_card_profile(mysqli $conn, string $card): ?array
     return $stmt->get_result()->fetch_assoc() ?: null;
 }
 
-function temporary_scan_identity(array $profile): array
+/** "BSIT · 2nd year", or '' when neither is known. */
+function temporary_course_label(array $profile): string
 {
-    return ['id' => null, 'username' => 'Temporary user', 'first_name' => $profile['full_name'], 'last_name' => '',
-        'id_number' => $profile['student_id'], 'department_course' => 'Temporary user', 'profile_picture' => $profile['profile_picture'] ?? null];
+    $year = (int) ($profile['year_level'] ?? 0);
+    $suffix = [1 => 'st', 2 => 'nd', 3 => 'rd'][$year] ?? 'th';
+    return implode(' · ', array_filter([(string) ($profile['course'] ?? ''), $year ? "{$year}{$suffix} year" : '']));
 }
 
-function temporary_card_save(mysqli $conn, int $scanId, string $name, string $studentId, bool $removePhoto = false): ?string
+function temporary_scan_identity(array $profile): array
 {
-    $name = trim($name);
-    $studentId = trim($studentId);
-    if ($name === '' || mb_strlen($name) > 200 || $studentId === '' || mb_strlen($studentId) > 30) {
-        return 'Enter a full name (up to 200 characters) and student ID (up to 30 characters).';
+    $course = temporary_course_label($profile);
+    return ['id' => null, 'username' => 'Temporary user', 'first_name' => $profile['full_name'], 'last_name' => '',
+        'id_number' => $profile['student_id'], 'department_course' => $course !== '' ? 'Temporary user · ' . $course : 'Temporary user', 'profile_picture' => $profile['profile_picture'] ?? null];
+}
+
+/**
+ * The details form, cleaned up: [details, error]. $withCourse: course, year level and sex are asked too
+ * (the full form); without it only the name and school ID are checked and the others are left as they are.
+ */
+function temporary_details(array $input, bool $withCourse = true): array
+{
+    $details = ['full_name' => trim((string) ($input['full_name'] ?? '')), 'student_id' => trim((string) ($input['student_id'] ?? '')),
+        'course' => null, 'year_level' => null, 'sex' => null];
+    if ($details['full_name'] === '' || mb_strlen($details['full_name']) > 200 || $details['student_id'] === '' || mb_strlen($details['student_id']) > 30) {
+        return [$details, 'Enter a full name (up to 200 characters) and school ID number (up to 30 characters).'];
     }
-    $stmt = $conn->prepare("SELECT s.rfid_number FROM rfid_scans s WHERE s.id = ? AND s.user_id IS NULL
-        AND NOT EXISTS (SELECT 1 FROM users u WHERE u.rfid_number = s.rfid_number AND u.deleted_at IS NULL) LIMIT 1");
-    $stmt->bind_param('i', $scanId);
-    $stmt->execute();
-    $card = $stmt->get_result()->fetch_assoc()['rfid_number'] ?? '';
-    if ($card === '') return 'This card is already registered, or the scan no longer exists.';
+    if (!$withCourse) return [$details, null];
+    $details['course'] = trim((string) ($input['course'] ?? ''));
+    $details['year_level'] = (int) ($input['year_level'] ?? 0);
+    $details['sex'] = (string) ($input['sex'] ?? '');
+    if ($details['course'] === '' || mb_strlen($details['course']) > 150) return [$details, 'Choose a course.'];
+    if ($details['year_level'] < 1 || $details['year_level'] > 5) return [$details, 'Choose a year level.'];
+    if (!isset(SEX_OPTIONS[$details['sex']])) return [$details, 'Choose a gender.'];
+    return [$details, null];
+}
+
+/** Saves the details for a card (new or existing profile) and tags the card's earlier unknown taps. */
+function temporary_card_store(mysqli $conn, string $card, array $details, bool $removePhoto = false): ?string
+{
     try {
         $photo = save_profile_image_upload('temporary_photo');
     } catch (RuntimeException $error) {
@@ -34,8 +54,10 @@ function temporary_card_save(mysqli $conn, int $scanId, string $name, string $st
     }
     $remove = $removePhoto && $photo === null ? 1 : 0;
     $adminId = (int) current_admin()['id'];
-    $stmt = $conn->prepare('INSERT INTO temporary_rfid_profiles (rfid_number, full_name, student_id, created_by, profile_picture) VALUES (?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE full_name = VALUES(full_name), student_id = VALUES(student_id), profile_picture = IF(? = 1, NULL, COALESCE(VALUES(profile_picture), profile_picture))');
-    $stmt->bind_param('sssisi', $card, $name, $studentId, $adminId, $photo, $remove);
+    $stmt = $conn->prepare('INSERT INTO temporary_rfid_profiles (rfid_number, full_name, student_id, course, year_level, sex, created_by, profile_picture) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        ON DUPLICATE KEY UPDATE full_name = VALUES(full_name), student_id = VALUES(student_id), course = COALESCE(VALUES(course), course),
+        year_level = COALESCE(VALUES(year_level), year_level), sex = COALESCE(VALUES(sex), sex), profile_picture = IF(? = 1, NULL, COALESCE(VALUES(profile_picture), profile_picture))');
+    $stmt->bind_param('ssssisisi', $card, $details['full_name'], $details['student_id'], $details['course'], $details['year_level'], $details['sex'], $adminId, $photo, $remove);
     $stmt->execute();
     $profile = temporary_card_profile($conn, $card);
     // Attach earlier unknown taps for context; their original result and direction stay unchanged.
@@ -44,4 +66,90 @@ function temporary_card_save(mysqli $conn, int $scanId, string $name, string $st
     $stmt->execute();
     admin_audit_log($conn, 'temporary_rfid_saved', 'temporary_rfid_profile', (int) $profile['id'], ['card' => rfid_mask_text($card)]);
     return null;
+}
+
+/** From Scan History: details for the card of an unknown (or temporary) tap. $more: the course, year and sex form fields. */
+function temporary_card_save(mysqli $conn, int $scanId, string $name, string $studentId, bool $removePhoto = false, ?array $more = null): ?string
+{
+    [$details, $problem] = temporary_details(['full_name' => $name, 'student_id' => $studentId] + ($more ?? []), $more !== null);
+    if ($problem) return $problem;
+    $stmt = $conn->prepare("SELECT s.rfid_number FROM rfid_scans s WHERE s.id = ? AND s.user_id IS NULL
+        AND NOT EXISTS (SELECT 1 FROM users u WHERE u.rfid_number = s.rfid_number AND u.deleted_at IS NULL) LIMIT 1");
+    $stmt->bind_param('i', $scanId);
+    $stmt->execute();
+    $card = $stmt->get_result()->fetch_assoc()['rfid_number'] ?? '';
+    if ($card === '') return 'This card is already registered, or the scan no longer exists.';
+    return temporary_card_store($conn, $card, $details, $removePhoto);
+}
+
+/** Add temporary user (Dashboard, User Management): a card number and its holder's details, before any tap. */
+function temporary_user_create(mysqli $conn, string $card, array $input): ?string
+{
+    $card = trim($card);
+    if ($card === '' || strlen($card) > 64) return 'Tap the card on the reader or type its number (up to 64 characters).';
+    [$details, $problem] = temporary_details($input);
+    if ($problem) return $problem;
+    $stmt = $conn->prepare("SELECT (SELECT id FROM users WHERE rfid_number = ? AND deleted_at IS NULL LIMIT 1) AS owner,
+        (SELECT id FROM temporary_rfid_profiles WHERE rfid_number = ? LIMIT 1) AS temporary,
+        (SELECT card_disabled FROM security_reports WHERE rfid_number = ? AND report_type = 'lost_id' ORDER BY created_at DESC, id DESC LIMIT 1) AS blocked");
+    $stmt->bind_param('sss', $card, $card, $card);
+    $stmt->execute();
+    $check = $stmt->get_result()->fetch_assoc();
+    if ($check['owner']) return 'This card already belongs to a registered account.';
+    if ($check['temporary']) return 'This card already has a temporary user. Find it in User Management › Temporary Users to edit it.';
+    if (!empty($check['blocked'])) return 'This card was reported missing or flagged, so it is blocked.';
+    return temporary_card_store($conn, $card, $details);
+}
+
+/** Edit from the Temporary Users list. */
+function temporary_user_update(mysqli $conn, int $profileId, array $input, bool $removePhoto = false): ?string
+{
+    [$details, $problem] = temporary_details($input);
+    if ($problem) return $problem;
+    $stmt = $conn->prepare('SELECT t.rfid_number FROM temporary_rfid_profiles t WHERE t.id = ?
+        AND NOT EXISTS (SELECT 1 FROM users u WHERE u.rfid_number = t.rfid_number AND u.deleted_at IS NULL) LIMIT 1');
+    $stmt->bind_param('i', $profileId);
+    $stmt->execute();
+    $card = $stmt->get_result()->fetch_assoc()['rfid_number'] ?? '';
+    if ($card === '') return 'This temporary user was already assigned to an account, or no longer exists.';
+    return temporary_card_store($conn, $card, $details, $removePhoto);
+}
+
+/**
+ * A temporary card now belongs to a registered account (assigned by staff, added at sign-up or in Profile):
+ * its taps move to that account, so the owner's history and on-campus status carry on, and the temporary
+ * user is removed. Called right after each place that saves a card to an account. Returns how many moved.
+ */
+function temporary_cards_settle(mysqli $conn): int
+{
+    $owned = $conn->query("SELECT t.id, t.rfid_number, t.profile_picture, u.id AS user_id FROM temporary_rfid_profiles t
+        JOIN users u ON u.rfid_number = t.rfid_number AND u.deleted_at IS NULL")->fetch_all(MYSQLI_ASSOC);
+    foreach ($owned as $row) {
+        $stmt = $conn->prepare('UPDATE rfid_scans SET user_id = ?, temporary_profile_id = NULL WHERE temporary_profile_id = ?');
+        $stmt->bind_param('ii', $row['user_id'], $row['id']);
+        $stmt->execute();
+        $moved = $stmt->affected_rows;
+        $stmt = $conn->prepare('DELETE FROM temporary_rfid_profiles WHERE id = ?');
+        $stmt->bind_param('i', $row['id']);
+        $stmt->execute();
+        $photo = (string) ($row['profile_picture'] ?? '');
+        if (preg_match('~^uploads/profile/[0-9a-f]{32}\.(jpg|png|webp)$~', $photo)) @unlink(__DIR__ . '/../' . $photo);
+        admin_audit_log($conn, 'temporary_rfid_transferred', 'user', (int) $row['user_id'], ['card' => rfid_mask_text($row['rfid_number']), 'taps_moved' => $moved]);
+    }
+    return count($owned);
+}
+
+/** Registered accounts without a card whose ID number matches the temporary user's school ID: [profile id => user row]. */
+function temporary_account_matches(mysqli $conn, array $profiles): array
+{
+    $matches = [];
+    $stmt = $conn->prepare("SELECT id, username, first_name, last_name FROM users WHERE id_number = ? AND deleted_at IS NULL AND COALESCE(rfid_number, '') = '' LIMIT 1");
+    foreach ($profiles as $profile) {
+        $number = id_number_normalize((string) $profile['student_id']);
+        if ($number === '') continue;
+        $stmt->bind_param('s', $number);
+        $stmt->execute();
+        if ($user = $stmt->get_result()->fetch_assoc()) $matches[(int) $profile['id']] = $user;
+    }
+    return $matches;
 }

@@ -5,7 +5,7 @@ require_permission('scans.view');
 
 if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && ($_POST['action'] ?? '') === 'save_temporary') {
     require_permission('users.manage');
-    $problem = temporary_card_save($conn, (int) ($_POST['scan_id'] ?? 0), (string) ($_POST['full_name'] ?? ''), (string) ($_POST['student_id'] ?? ''), !empty($_POST['remove_temporary_photo']));
+    $problem = temporary_card_save($conn, (int) ($_POST['scan_id'] ?? 0), (string) ($_POST['full_name'] ?? ''), (string) ($_POST['student_id'] ?? ''), !empty($_POST['remove_temporary_photo']), $_POST);
     flash($problem ? 'error' : 'ok', $problem ?? 'Temporary details saved. Future taps record entry and exit for this card.');
     redirect('scan_history.php');
 }
@@ -32,17 +32,26 @@ if (isset($_GET['assign_search'])) {
     echo json_encode(['users' => $users], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT);
     exit;
 }
-// Link the card from an unknown scan to the chosen person (replacing their old card, if any). Past taps stay as they were.
+// Link the card from an unknown scan, or a temporary user's card, to the chosen person (replacing their old card, if any).
+// Taps made under a temporary user move to the person (temporary_cards_settle); other past taps stay as they were.
 if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && ($_POST['action'] ?? '') === 'assign_card') {
     require_permission('users.manage', true);
-    $back = 'scan_history.php' . (preg_match('/^[A-Za-z0-9_=&%.-]*$/', (string) ($_POST['return_query'] ?? '')) && ($_POST['return_query'] ?? '') !== '' ? '?' . $_POST['return_query'] : '');
+    $back = ($_POST['return_to'] ?? '') === 'temporary_users' ? 'users.php?status=temporary'
+        : 'scan_history.php' . (preg_match('/^[A-Za-z0-9_=&%.-]*$/', (string) ($_POST['return_query'] ?? '')) && ($_POST['return_query'] ?? '') !== '' ? '?' . $_POST['return_query'] : '');
     $scanId = (int) ($_POST['scan_id'] ?? 0);
+    $profileId = (int) ($_POST['profile_id'] ?? 0);
     $userId = (int) ($_POST['user_id'] ?? 0);
-    $stmt = $conn->prepare("SELECT rfid_number FROM rfid_scans WHERE id = ? AND user_id IS NULL AND (result = 'unrecognized' OR temporary_profile_id IS NOT NULL) LIMIT 1");
-    $stmt->bind_param('i', $scanId);
+    if ($profileId) {
+        $stmt = $conn->prepare('SELECT rfid_number FROM temporary_rfid_profiles WHERE id = ? LIMIT 1');
+        $stmt->bind_param('i', $profileId);
+    } else {
+        $stmt = $conn->prepare("SELECT rfid_number FROM rfid_scans WHERE id = ? AND user_id IS NULL AND (result = 'unrecognized' OR temporary_profile_id IS NOT NULL) LIMIT 1");
+        $stmt->bind_param('i', $scanId);
+    }
     $stmt->execute();
     $card = trim((string) ($stmt->get_result()->fetch_assoc()['rfid_number'] ?? ''));
     $stmt->close();
+    $temporary = $card !== '' ? temporary_card_profile($conn, $card) : null;
     $stmt = $conn->prepare('SELECT id, username, first_name, last_name, rfid_number FROM users WHERE id = ? AND deleted_at IS NULL LIMIT 1');
     $stmt->bind_param('i', $userId);
     $stmt->execute();
@@ -64,9 +73,10 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && ($_POST['action'] ?? '')
         redirect($back);
     }
     $stmt->close();
+    temporary_cards_settle($conn); // a temporary user's taps move to the person
     $name = trim($person['first_name'] . ' ' . $person['last_name']) ?: $person['username'];
-    admin_audit_log($conn, 'rfid_card_assigned', 'user', $userId, ['from_scan' => $scanId, 'card' => rfid_mask_text($card), 'replaced' => trim((string) $person['rfid_number']) !== '' ? rfid_mask_text((string) $person['rfid_number']) : 'none']);
-    flash('ok', "Card linked to {$name}. Their next tap with it is recognized.");
+    admin_audit_log($conn, 'rfid_card_assigned', 'user', $userId, ['from_scan' => $scanId ?: null, 'from_temporary_user' => $temporary ? (int) $temporary['id'] : null, 'card' => rfid_mask_text($card), 'replaced' => trim((string) $person['rfid_number']) !== '' ? rfid_mask_text((string) $person['rfid_number']) : 'none']);
+    flash('ok', $temporary ? "Card linked to {$name}. The temporary user's taps are now in {$name}'s history." : "Card linked to {$name}. Their next tap with it is recognized.");
     redirect($back);
 }
 
@@ -182,7 +192,7 @@ if ($params['to'] !== '') { $where[] = 's.scanned_at < ? + INTERVAL 1 DAY'; $typ
 if ($params['reader'] !== '') { $where[] = "COALESCE(NULLIF(s.reader_location, ''), 'Main Gate') = ?"; $types .= 's'; $values[] = $params['reader']; }
 $whereSql = implode(' AND ', $where);
 $columns = "s.id, s.rfid_number, s.client_uuid, s.synced_at, s.result, s.direction, s.scanned_at, s.reader_location, s.processing_duration_ms,
-    s.temporary_profile_id, tp.profile_picture AS temporary_photo, tp.full_name AS temporary_name, tp.student_id AS temporary_student_id,
+    s.temporary_profile_id, tp.profile_picture AS temporary_photo, tp.full_name AS temporary_name, tp.student_id AS temporary_student_id, tp.course AS temporary_course, tp.year_level AS temporary_year, tp.sex AS temporary_sex,
     COALESCE(u.id, mu.id) AS person_id, COALESCE(u.first_name, mu.first_name, tp.full_name) AS first_name, COALESCE(u.last_name, mu.last_name, '') AS last_name,
     COALESCE(u.username, mu.username, 'Temporary user') AS username, COALESCE(u.id_number, mu.id_number, tp.student_id) AS id_number, COALESCE(u.department_course, mu.department_course, IF(tp.id IS NOT NULL, CONCAT('Temporary user ? ', tp.student_id), NULL)) AS department_course,
     COALESCE(u.profile_picture, mu.profile_picture, tp.profile_picture) AS profile_picture, a.username AS scanned_by,
@@ -384,8 +394,8 @@ $latestHidden = ($_COOKIE['scan_latest_hidden'] ?? '') === '1';
                     <td>
                         <?php if ($canAssignCards && !$row['person_id'] && $row['temporary_profile_id']): ?>
 <span class="scan-row-actions" style="float:right">
-<button type="button" class="scan-icon-btn" data-temporary-scan="<?php echo (int) $row['id']; ?>" data-temporary-name="<?php echo e($row['temporary_name'] ?? ''); ?>" data-temporary-photo="<?php echo e($row['temporary_photo'] ?? ''); ?>" data-temporary-student="<?php echo e($row['temporary_student_id'] ?? ''); ?>" data-tip="Temporary info" aria-label="Add or edit temporary info"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="7" r="3"/><path d="M3 21v-3a6 6 0 0 1 12 0v3M19 8v8M15 12h8"/></svg></button>
-<?php if ($row['temporary_profile_id']): ?><button type="button" class="btn-outline btn-sm" data-assign-scan="<?php echo (int) $row['id']; ?>" data-assign-card="<?php echo e(rfid_mask_text($row['rfid_number'])); ?>">Assign card</button><?php endif; ?>
+<button type="button" class="scan-icon-btn" data-temporary-scan="<?php echo (int) $row['id']; ?>" data-temporary-name="<?php echo e($row['temporary_name'] ?? ''); ?>" data-temporary-photo="<?php echo e($row['temporary_photo'] ?? ''); ?>" data-temporary-student="<?php echo e($row['temporary_student_id'] ?? ''); ?>" data-temporary-course="<?php echo e((string) ($row['temporary_course'] ?? '')); ?>" data-temporary-year="<?php echo e((string) ($row['temporary_year'] ?? '')); ?>" data-temporary-sex="<?php echo e((string) ($row['temporary_sex'] ?? '')); ?>" data-tip="Temporary info" aria-label="Add or edit temporary info"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="7" r="3"/><path d="M3 21v-3a6 6 0 0 1 12 0v3M19 8v8M15 12h8"/></svg></button>
+<?php if ($row['temporary_profile_id']): ?><button type="button" class="btn-outline btn-sm" data-assign-scan="<?php echo (int) $row['id']; ?>" data-assign-card="<?php echo e(rfid_mask_text($row['rfid_number'])); ?>" data-assign-prefill="<?php echo e($row['temporary_student_id'] ?? ''); ?>">Assign card</button><?php endif; ?>
 </span><?php endif; ?><?php if ($name !== ''): ?>
                             <div class="user-identity user-identity-sm"><?php echo user_avatar($row); ?><div><?php if ($row['person_id']): ?><a class="user-name-link" href="users.php?id=<?php echo (int) $row['person_id']; ?>"><?php echo e($name); ?></a><?php else: ?><strong><?php echo e($name); ?></strong><?php endif; ?><small><?php echo e($isFlagged ? 'Card owner · reported missing' : ($row['department_course'] ?: '@' . $row['username'])); ?></small></div></div>
                         <?php else: ?>
@@ -414,75 +424,7 @@ $latestHidden = ($_COOKIE['scan_latest_hidden'] ?? '') === '1';
     <?php endif; ?>
     <?php endif; ?>
 </section>
-<?php if ($canAssignCards): ?>
-<dialog class="report-sheet assign-card-dialog" id="assign-card-dialog" aria-labelledby="assign-card-title">
-    <form method="post" action="scan_history.php" data-native data-assign-form>
-        <input type="hidden" name="action" value="assign_card">
-        <input type="hidden" name="scan_id" value="" data-assign-scan-id>
-        <input type="hidden" name="user_id" value="" data-assign-user-id>
-        <input type="hidden" name="return_query" value="<?php echo e((string) parse_url(scan_history_url($params), PHP_URL_QUERY)); ?>">
-        <header class="report-sheet-head">
-            <span class="occ-dialog-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="12" rx="2"/><path d="M7 12h4M15 10v4"/></svg></span>
-            <div class="report-sheet-title"><h2 id="assign-card-title">Assign card <span class="assign-card-number" data-assign-card-label></span></h2><p>Link it to a student or employee. Their next tap is recognized.</p></div>
-            <button type="button" class="user-manage-close" data-assign-close aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
-        </header>
-        <div class="report-sheet-body">
-            <label class="user-filter-search assign-search"><span class="visually-hidden">Find a person</span><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 5 5"/></svg><input type="search" placeholder="Name, student number or username" autocomplete="off" data-assign-q></label>
-            <ul class="assign-results" data-assign-results></ul>
-            <p class="assign-warning" data-assign-warning hidden>This person already has a card linked. Assigning replaces it with this one.</p>
-        </div>
-        <footer class="report-sheet-foot"><span></span><div class="report-sheet-actions"><button type="button" class="btn-outline" data-assign-close>Cancel</button><button type="submit" data-assign-submit disabled>Assign card</button></div></footer>
-    </form>
-</dialog>
-<script>
-    (() => {
-        // Assign an unknown card: search a person, choose them, confirm.
-        const dialog = document.getElementById('assign-card-dialog');
-        const q = dialog.querySelector('[data-assign-q]'), list = dialog.querySelector('[data-assign-results]'), submit = dialog.querySelector('[data-assign-submit]');
-        const userId = dialog.querySelector('[data-assign-user-id]'), warning = dialog.querySelector('[data-assign-warning]');
-        const esc = (text) => String(text ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-        let timer = 0, request = 0;
-        const reset = () => { userId.value = ''; submit.disabled = true; warning.hidden = true; list.innerHTML = '<li class="assign-hint">Type at least 2 letters to search.</li>'; };
-        document.addEventListener('click', (event) => {
-            const button = event.target.closest('[data-assign-scan]');
-            if (!button) return;
-            dialog.querySelector('[data-assign-scan-id]').value = button.dataset.assignScan;
-            dialog.querySelector('[data-assign-card-label]').textContent = button.dataset.assignCard;
-            q.value = '';
-            reset();
-            dialog.showModal();
-            q.focus();
-        });
-        dialog.querySelectorAll('[data-assign-close]').forEach((button) => button.addEventListener('click', () => dialog.close()));
-        q.addEventListener('input', () => {
-            clearTimeout(timer);
-            const text = q.value.trim();
-            userId.value = ''; submit.disabled = true; warning.hidden = true;
-            if (text.length < 2) { reset(); return; }
-            timer = setTimeout(async () => {
-                const mine = ++request;
-                try {
-                    const response = await fetch(`scan_history.php?assign_search=1&q=${encodeURIComponent(text)}`, { credentials: 'same-origin', headers: { Accept: 'application/json' } });
-                    const data = await response.json();
-                    if (mine !== request) return;
-                    list.innerHTML = data.users.length ? data.users.map((u) => `<li><button type="button" class="assign-person" data-id="${u.id}" data-has-card="${u.hasCard ? 1 : 0}">
-                        <span class="user-avatar">${u.photo ? `<img src="${esc(u.photo)}" alt="">` : esc(u.initials)}</span>
-                        <span class="assign-person-copy"><strong>${esc(u.name)}</strong><small>${esc([u.idNumber, u.role, u.department].filter(Boolean).join(' · '))}${u.hasCard ? ' · has a card' : ''}</small></span></button></li>`).join('')
-                        : '<li class="assign-hint">Nobody matches. Try another name or number.</li>';
-                } catch (_) { list.innerHTML = '<li class="assign-hint">Could not search right now. Try again.</li>'; }
-            }, 220);
-        });
-        list.addEventListener('click', (event) => {
-            const person = event.target.closest('.assign-person');
-            if (!person) return;
-            list.querySelectorAll('.assign-person').forEach((other) => other.classList.toggle('is-chosen', other === person));
-            userId.value = person.dataset.id;
-            warning.hidden = person.dataset.hasCard !== '1';
-            submit.disabled = false;
-        });
-    })();
-</script>
-<?php endif; ?>
+<?php if ($canAssignCards) { $assignReturnQuery = (string) parse_url(scan_history_url($params), PHP_URL_QUERY); require __DIR__ . '/../includes/assign_card_dialog.php'; } ?>
 <script>
     (() => {
         // Fold the latest entry/exit cards away (or back) with a slide; the button stays so they can come back.

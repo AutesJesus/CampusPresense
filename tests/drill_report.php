@@ -109,12 +109,14 @@ switch ($scenario) {
         break;
     case 'record_every_five_minutes':
         // A quiet drill: no emergency, but "Record every 5 minutes" on.
-        $now = strtotime('today 10:07');
+        // 7 minutes past the current quarter hour, inside the hour "Record every 5 minutes" stays on from now.
+        $quarter = intdiv(time(), 900) * 900;
+        $now = $quarter + 420;
         $normal = occupancy_history_due($conn, $now);
         drill_set_fast($conn, 60);
         $fast = occupancy_history_due($conn, $now);
-        $testCheck = static fn() => [$normal[0] === strtotime('today 10:00') && $fast[0] === strtotime('today 10:05') && $fast[1] === false,
-            'normally every 15 minutes (10:00); with Record every 5 minutes on, 10:05, and it is not marked as an emergency'];
+        $testCheck = static fn() => [$normal[0] === $quarter && $fast[0] === $quarter + 300 && $fast[1] === false,
+            'normally every 15 minutes (:00); with Record every 5 minutes on, :05, and it is not marked as an emergency'];
         break;
     case 'page_renders':
         $staff('drrm');

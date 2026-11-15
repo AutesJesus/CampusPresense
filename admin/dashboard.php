@@ -205,6 +205,7 @@ $chartTotalExits = array_sum(array_column($chartDays, 'exit'));
                 </form>
             </details>
         </nav>
+        <?php if (admin_can('users.manage')): ?><button type="button" class="btn btn-outline" data-temporary-add title="RFID only: a card that works at the gate before its owner registers"><svg class="nav-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Add temporary user</button><?php endif; ?>
         <a class="btn btn-primary" href="scanner.php"><svg class="nav-icon" aria-hidden="true"><use href="#icon-scan"/></svg>Open scanner</a>
     </div>
 </div>
@@ -438,4 +439,5 @@ $chartTotalExits = array_sum(array_column($chartDays, 'exit'));
     }));
 })();
 </script>
+<?php $temporaryFormAction = 'users.php'; require __DIR__ . '/../includes/temporary_user_dialog.php'; ?>
 <?php require __DIR__ . '/../includes/admin_layout_end.php'; ?>

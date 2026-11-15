@@ -213,6 +213,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
     $newUserId = (int) $conn->insert_id;
     $insert->close();
+    temporary_cards_settle($conn); // A card that had a temporary user: its taps move to this account.
     accessibility_save($conn, $newUserId, $accessibility);
     unset($_SESSION['old']);
     // On their first portal page (on the web), offer the Android app or the web version (app_choice_dialog()).
