@@ -7,11 +7,14 @@
 /** How far back an offline tap may be synced, and how far ahead of the server clock one may claim to be. */
 const SCAN_SYNC_MAX_AGE_DAYS = 30;
 const SCAN_SYNC_FUTURE_SECONDS = 300;
+/** Cooldown: the same card again within this many seconds is not saved again (no extra entry / exit, no repeat alert). */
+const SCAN_REPEAT_COOLDOWN_SECONDS = 10;
 
 /**
  * Records one tap and returns what happened:
  * ['id', 'result' => recognized|unrecognized|flagged, 'direction' => entry|exit, 'user' => matched account row or null,
- *  'missing' => lost-ID report row or null, 'duration_ms' => save time (live taps only), 'duplicate' => already synced].
+ *  'missing' => lost-ID report row or null, 'duration_ms' => save time (live taps only), 'duplicate' => already synced,
+ *  'repeat' => seconds since the same card's last tap when inside the cooldown (nothing new saved), else null].
  * $options: 'scanned_at' (Y-m-d H:i:s, app time zone; default now) for taps made earlier offline,
  *           'client_uuid' so a tap sent twice is saved once, 'started' (hrtime) to time the save,
  *           'from_device' => true for taps synced from a device's queue (then 'device_save_ms' is how long
@@ -32,7 +35,7 @@ function scan_record(mysqli $conn, int $adminId, string $rfidNumber, string $dir
         if ($row) {
             $temporaryRow = $row['temporary_profile_id'] ? temporary_card_profile($conn, $row['rfid_number']) : null;
             return ['id' => (int) $row['id'], 'result' => $row['result'], 'direction' => $row['direction'] ?: $direction,
-                'user' => $row['user_id'] ? scan_user_row($conn, (int) $row['user_id']) : ($temporaryRow ? temporary_scan_identity($temporaryRow) : null), 'missing' => null, 'duration_ms' => null, 'duplicate' => true];
+                'user' => $row['user_id'] ? scan_user_row($conn, (int) $row['user_id']) : ($temporaryRow ? temporary_scan_identity($temporaryRow) : null), 'missing' => null, 'duration_ms' => null, 'duplicate' => true, 'repeat' => null];
         }
     }
 
@@ -41,6 +44,21 @@ function scan_record(mysqli $conn, int $adminId, string $rfidNumber, string $dir
     $missingLookup->execute();
     $missing = $missingLookup->get_result()->fetch_assoc() ?: null;
     $missingLookup->close();
+
+    // Cooldown: a card tapped again moments later (a double tap, or held on the reader) answers with its last tap.
+    $cooldown = SCAN_REPEAT_COOLDOWN_SECONDS;
+    $recent = $conn->prepare("SELECT id, result, direction, user_id, temporary_profile_id, TIMESTAMPDIFF(SECOND, scanned_at, ?) AS age FROM rfid_scans
+        WHERE rfid_number = ? AND source = 'card' AND scanned_at BETWEEN ? - INTERVAL ? SECOND AND ? ORDER BY scanned_at DESC, id DESC LIMIT 1");
+    $recent->bind_param('sssis', $scannedAt, $rfidNumber, $scannedAt, $cooldown, $scannedAt);
+    $recent->execute();
+    $row = $recent->get_result()->fetch_assoc();
+    $recent->close();
+    if ($row) {
+        $temporaryRow = $row['temporary_profile_id'] ? temporary_card_profile($conn, $rfidNumber) : null;
+        return ['id' => (int) $row['id'], 'result' => $row['result'], 'direction' => $row['direction'] ?: $direction,
+            'user' => $row['user_id'] ? scan_user_row($conn, (int) $row['user_id']) : ($temporaryRow ? temporary_scan_identity($temporaryRow) : null),
+            'missing' => $row['result'] === 'flagged' ? $missing : null, 'duration_ms' => null, 'duplicate' => true, 'repeat' => max(0, (int) $row['age'])];
+    }
 
     $nextDirection = static function (?int $userId) use ($conn, $scannedAt, $rfidNumber): string {
         if (!$userId) return 'entry';
@@ -124,7 +142,7 @@ function scan_record(mysqli $conn, int $adminId, string $rfidNumber, string $dir
             campus_send_email($missing['email'], 'Security alert: missing ID scan detected', 'A scan of an RFID number you reported missing was detected at ' . $scannedAt . ' (' . $readerLocation . '). Campus security has recorded it for review. If you have recovered your ID, update its status in your account settings.');
         }
     }
-    return ['id' => $scanId, 'result' => $result, 'direction' => $direction, 'user' => $user, 'missing' => $missing, 'duration_ms' => $durationMs, 'duplicate' => false];
+    return ['id' => $scanId, 'result' => $result, 'direction' => $direction, 'user' => $user, 'missing' => $missing, 'duration_ms' => $durationMs, 'duplicate' => false, 'repeat' => null];
 }
 
 function scan_user_row(mysqli $conn, int $userId): ?array

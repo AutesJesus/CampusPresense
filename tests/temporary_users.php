@@ -8,6 +8,8 @@ $check = static function (bool $ok, string $message): void {
     if (!$ok) throw new RuntimeException($message);
     echo "PASS {$message}\n";
 };
+// Earlier taps move a minute back, so the next tap is outside the repeat cooldown.
+$later = static fn() => $conn->query("UPDATE rfid_scans SET scanned_at = scanned_at - INTERVAL 1 MINUTE WHERE rfid_number LIKE '{$prefix}%'");
 try {
     $hash = password_hash('Temporary-test-42!', PASSWORD_DEFAULT);
     $stmt = $conn->prepare("INSERT INTO admins (username, password_hash, role) VALUES (?, ?, 'admin')");
@@ -34,13 +36,20 @@ try {
     $old = $conn->query('SELECT result, direction, temporary_profile_id FROM rfid_scans WHERE id = ' . $unknown['id'])->fetch_assoc();
     $check($old['result'] === 'unrecognized' && $old['direction'] === null && (int) $old['temporary_profile_id'] === (int) $profile['id'], 'old tap gets identity without rewriting its result');
     $uuid = '12345678-1234-1234-1234-' . bin2hex(random_bytes(6));
+    $later();
     $entry = scan_record($conn, $adminId, $prefix, 'auto', 'entry', 'Main Gate', ['client_uuid' => $uuid]);
     $check($entry['result'] === 'recognized' && $entry['direction'] === 'entry' && $entry['user']['first_name'] === 'Temporary Test Person', 'next tap recognizes temporary name and enters');
     $check($entry['user']['profile_picture'] === $photoPath, 'scanner result includes temporary photo');
     $duplicate = scan_record($conn, $adminId, $prefix, 'auto', 'entry', 'Main Gate', ['client_uuid' => $uuid]);
     $check($duplicate['duplicate'] && $duplicate['user']['first_name'] === 'Temporary Test Person', 'offline retry keeps temporary identity without adding a tap');
+    $count = static fn() => (int) $conn->query("SELECT COUNT(*) FROM rfid_scans WHERE rfid_number = '{$prefix}'")->fetch_row()[0];
+    $before = $count();
+    $repeat = scan_record($conn, $adminId, $prefix, 'auto', 'entry', 'Main Gate');
+    $check($repeat['repeat'] !== null && $repeat['direction'] === 'entry' && $repeat['id'] === $entry['id'] && $count() === $before, 'a second tap within the cooldown saves nothing and keeps the entry');
+    $later();
     $exit = scan_record($conn, $adminId, $prefix, 'auto', 'entry', 'Main Gate');
     $check($exit['direction'] === 'exit', 'automatic next tap exits');
+    $later();
     $manual = scan_record($conn, $adminId, $prefix, 'manual', 'entry', 'Main Gate');
     $check($manual['direction'] === 'entry', 'manual direction is respected');
     $check(temporary_card_save($conn, $unknown['id'], 'Updated Temporary Name', '2026-002') === null, 'temporary identity can be edited');
@@ -50,10 +59,12 @@ try {
     $email = $prefix . '@example.test';
     $stmt->bind_param('ssss', $prefix, $hash, $email, $prefix); $stmt->execute();
     $userId = (int) $conn->insert_id;
+    $later();
     $registered = scan_record($conn, $adminId, $prefix, 'auto', 'entry', 'Main Gate');
     $check((int) $registered['user']['id'] === $userId && $registered['user']['first_name'] === 'Registered' && $registered['direction'] === 'exit', 'registered account takes over card and continues entry/exit');
     $check(temporary_card_save($conn, $unknown['id'], 'Should not overwrite', '2026-003') !== null, 'registered card rejects temporary edits');
     $conn->query('UPDATE users SET is_banned = 1 WHERE id = ' . $userId);
+    $later();
     $banned = scan_record($conn, $adminId, $prefix, 'auto', 'entry', 'Main Gate');
     $check($banned['result'] === 'unrecognized', 'banned user cannot fall back to temporary identity');
     $blockedCard = $prefix . 'blocked';
@@ -61,6 +72,7 @@ try {
     temporary_card_save($conn, $unknownBlocked['id'], 'Blocked Temporary', '2026-004');
     $stmt = $conn->prepare("INSERT INTO security_reports (report_type, rfid_number, details, card_disabled) VALUES ('lost_id', ?, 'Test', 1)");
     $stmt->bind_param('s', $blockedCard); $stmt->execute();
+    $later();
     $blocked = scan_record($conn, $adminId, $blockedCard, 'auto', 'entry', 'Main Gate');
     $check($blocked['result'] === 'flagged', 'blocked card remains flagged despite temporary profile');
     $_SERVER['REQUEST_METHOD'] = 'GET';

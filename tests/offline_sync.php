@@ -10,7 +10,7 @@ if (PHP_SAPI !== 'cli') {
     exit;
 }
 
-$scenarios = ['sync_saves_once', 'keeps_real_time_and_direction', 'refuses_bad_taps', 'flagged_card_synced', 'signed_out_device', 'roster_has_no_card_numbers', 'live_scanner_unchanged', 'speed_is_recorded', 'analytics_reports_sync_speed'];
+$scenarios = ['sync_saves_once', 'keeps_real_time_and_direction', 'refuses_bad_taps', 'flagged_card_synced', 'signed_out_device', 'roster_has_no_card_numbers', 'live_scanner_unchanged', 'synced_repeat_cooldown', 'speed_is_recorded', 'analytics_reports_sync_speed'];
 $scenario = $argv[1] ?? null;
 
 if ($scenario === null) {
@@ -157,11 +157,32 @@ switch ($scenario) {
         $adminId = $signIn();
         $makeUser();
         $first = scan_record($conn, $adminId, $card, 'auto', 'entry', 'Main Gate', ['started' => hrtime(true)]);
+        $repeat = scan_record($conn, $adminId, $card, 'auto', 'entry', 'Main Gate', ['started' => hrtime(true)]);
+        $conn->query("UPDATE rfid_scans SET scanned_at = scanned_at - INTERVAL 1 MINUTE WHERE rfid_number = '{$card}'");
         $second = scan_record($conn, $adminId, $card, 'auto', 'entry', 'Main Gate', ['started' => hrtime(true)]);
         $unknown = scan_record($conn, $adminId, $card . 'X', 'manual', 'exit', 'Main Gate');
         $testCheck = static fn() => [$first['result'] === 'recognized' && $first['direction'] === 'entry' && $second['direction'] === 'exit' && $first['duration_ms'] !== null
+            && $repeat['repeat'] !== null && $repeat['id'] === $first['id'] && $repeat['direction'] === 'entry'
             && $unknown['result'] === 'unrecognized' && $rows()[0]['client_uuid'] === null,
-            'live taps still alternate entry/exit, are timed, and have no device ID'];
+            'live taps still alternate entry/exit (a tap within the cooldown is not saved again), are timed, and have no device ID'];
+        break;
+    case 'synced_repeat_cooldown':
+        // Offline taps of one card 4 seconds apart (a double tap) and then 2 minutes later: the double tap is saved once.
+        $signIn();
+        $makeUser();
+        $base = time() - 900;
+        $taps = [
+            ['id' => $uuid(), 'rfid' => $card, 'mode' => 'auto', 'reader' => 'Main Gate', 'at' => date(DATE_ATOM, $base)],
+            ['id' => $uuid(), 'rfid' => $card, 'mode' => 'auto', 'reader' => 'Main Gate', 'at' => date(DATE_ATOM, $base + 4)],
+            ['id' => $uuid(), 'rfid' => $card, 'mode' => 'auto', 'reader' => 'Main Gate', 'at' => date(DATE_ATOM, $base + 120)],
+        ];
+        $testCheck = static function () use ($rows, $json): array {
+            $saved = $rows();
+            $answers = array_column($json()['results'] ?? [], 'status');
+            return [count($saved) === 2 && $saved[0]['direction'] === 'entry' && $saved[1]['direction'] === 'exit' && $answers === ['synced', 'synced', 'synced'],
+                'a synced double tap inside the cooldown is saved once (and still answered as synced); a later tap counts'];
+        };
+        $post($taps);
         break;
     case 'speed_is_recorded':
         $adminId = $signIn();
