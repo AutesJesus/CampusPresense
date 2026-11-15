@@ -106,7 +106,7 @@ $currentMode = $isAutoMode ? 'auto' : ($isExitMode ? 'exit' : 'entry');
 ?>
 <div class="dashboard-head">
     <div><h2>RFID Scanner</h2><p class="page-subtitle">Scan a campus ID — the result shows here instantly</p></div>
-    <div class="dashboard-head-actions"><button type="button" class="scan-sync-chip" data-scan-queue-status data-scan-queue-sync data-state="synced" title="Scans saved on this device"><span class="sync-dot" aria-hidden="true"></span><span data-scan-queue-text>All scans synced</span></button><a class="btn btn-outline" href="offline_scanner.php" title="Keeps recording taps without internet and syncs them later"><svg class="nav-icon" aria-hidden="true"><use href="#icon-scan"/></svg>Offline scanner</a><?php if (!$scannerOnly): ?><a class="btn btn-outline" href="scan_history.php"><svg class="nav-icon" aria-hidden="true"><use href="#icon-history"/></svg>Scan history</a><?php endif; ?></div>
+    <div class="dashboard-head-actions"><button type="button" class="scan-sync-chip" data-scan-queue-status data-scan-queue-sync data-state="synced" title="Scans saved on this device"><span class="sync-dot" aria-hidden="true"></span><span data-scan-queue-text>All scans synced</span></button><a class="btn btn-outline" href="offline_scanner.php" title="Keeps recording taps without internet and syncs them later"><svg class="nav-icon" aria-hidden="true"><use href="#icon-scan"/></svg>Offline scanner</a><?php if (!$scannerOnly): ?><a class="btn btn-outline" href="scan_history.php"><svg class="nav-icon" aria-hidden="true"><use href="#icon-history"/></svg>Scan history</a><?php endif; ?><?php if (admin_can('users.manage')): ?><button type="button" class="btn btn-outline" data-temporary-add title="RFID only: a card that works at the gate before its owner registers"><svg class="nav-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Add temporary user</button><?php endif; ?></div>
 </div>
 
 <div class="scanner-layout">
@@ -369,6 +369,9 @@ $currentMode = $isAutoMode ? 'auto' : ($isExitMode ? 'exit' : 'entry');
             }
             function submitValue(value) {
                 if (!value) return;
+                const temporaryForm = document.getElementById('temporary-user-dialog');
+                const temporaryCard = temporaryForm?.open && !temporaryForm.querySelector('[data-temporary-card-field]').hidden ? temporaryForm.querySelector('[data-temporary-card]') : null;
+                if (temporaryCard) { temporaryCard.value = value; temporaryForm.querySelector('[data-temporary-full-name]').focus(); return; }
                 input.value = value;
                 input.form.requestSubmit();
             }
@@ -423,4 +426,5 @@ $currentMode = $isAutoMode ? 'auto' : ($isExitMode ? 'exit' : 'entry');
         scanInput.focus({ preventScroll: true });
     })();
 </script>
+<?php $temporaryFormAction = 'users.php'; require __DIR__ . '/../includes/temporary_user_dialog.php'; ?>
 <?php require __DIR__ . '/../includes/admin_layout_end.php'; ?>
