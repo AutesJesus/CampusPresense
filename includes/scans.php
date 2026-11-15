@@ -8,7 +8,7 @@
 const SCAN_SYNC_MAX_AGE_DAYS = 30;
 const SCAN_SYNC_FUTURE_SECONDS = 300;
 /** Cooldown: the same card again within this many seconds is not saved again (no extra entry / exit, no repeat alert). */
-const SCAN_REPEAT_COOLDOWN_SECONDS = 10;
+const SCAN_REPEAT_COOLDOWN_SECONDS = 5;
 
 /**
  * Records one tap and returns what happened:
