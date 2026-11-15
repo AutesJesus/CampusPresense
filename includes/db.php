@@ -662,6 +662,15 @@ try {
         updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
         CONSTRAINT fk_custom_map_admin FOREIGN KEY (updated_by_admin_id) REFERENCES admins(id) ON DELETE SET NULL
     ) ENGINE=InnoDB");
+    // Test checklist (admin/test_checklist.php): the team's manual test records, one row per scenario, plus the
+    // header details ('meta') and each section's notes ('notes:RFID'). Test records only, no personal data.
+    $conn->query("CREATE TABLE IF NOT EXISTS test_checklist (
+        item VARCHAR(40) NOT NULL PRIMARY KEY,
+        data_json TEXT NOT NULL,
+        updated_by_admin_id INT UNSIGNED NULL,
+        updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        CONSTRAINT fk_test_checklist_admin FOREIGN KEY (updated_by_admin_id) REFERENCES admins(id) ON DELETE SET NULL
+    ) ENGINE=InnoDB");
     // Emergency hotlines kept by admins and shown to users (call, text, copy).
     $conn->query("CREATE TABLE IF NOT EXISTS emergency_hotlines (
         id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
