@@ -9501,6 +9501,14 @@ body.is-printing .geo-map-frame { flex: none !important; height: auto !important
 .staff-role-tag-drrm { color: var(--warn); background: color-mix(in srgb, var(--warn) 13%, transparent); }
 .staff-role-tag-security { color: var(--info, #4a8bd8); background: color-mix(in srgb, var(--info, #4a8bd8) 13%, transparent); }
 
+/* Scan History header: one row of controls, all the same height, radius, type and icon size. */
+.dashboard-head-actions.scan-history-actions { align-items: center; gap: 8px; }
+.scan-history-actions > .btn, body:not(.is-app) .scan-history-actions > .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 38px; min-height: 38px; padding: 0 14px; border-radius: 10px; font-size: 13px; font-weight: 700; line-height: 1; white-space: nowrap; }
+.scan-history-actions > .btn svg, .scan-history-actions > .btn .nav-icon { width: 16px; height: 16px; margin: 0; flex: none; vertical-align: 0; }
+.scan-history-actions > .listen-control { box-sizing: border-box; height: 38px; border-radius: 10px; }
+.scan-history-actions .listen-toggle, .scan-history-actions .listen-modes button, body:not(.is-app) .scan-history-actions .listen-control button { height: 30px; min-height: 30px; padding-block: 0; font-size: 13px; font-weight: 700; }
+@media (max-width: 620px) { .scan-history-actions > .listen-control { height: auto; } }
+
 /* Temporary users (RFID only): add / edit form, list notes */
 .temporary-user-dialog { width: min(560px, calc(100vw - 24px)); }
 .temporary-user-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 14px; }
