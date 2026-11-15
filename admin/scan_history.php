@@ -267,8 +267,7 @@ $latestHidden = ($_COOKIE['scan_latest_hidden'] ?? '') === '1';
 ?>
 <div class="dashboard-head">
     <div><h2>Scan History</h2><p class="page-subtitle">Every card read at campus gates</p></div>
-    <div class="dashboard-head-actions">
-        <?php if (admin_can('users.manage')): ?><button type="button" class="btn btn-outline" data-temporary-add title="RFID only: a card that works at the gate before its owner registers"><svg class="nav-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Add temporary user</button><?php endif; ?>
+    <div class="dashboard-head-actions scan-history-actions">
         <div class="listen-control" data-listen-control>
             <button type="button" class="listen-toggle is-active" data-history-scanner-toggle aria-pressed="true" title="When on, a card scanned while this page is open is recorded without opening the scanner">
                 <span class="listen-dot" aria-hidden="true"></span><span data-listen-label>Listening for cards</span>
@@ -282,7 +281,8 @@ $latestHidden = ($_COOKIE['scan_latest_hidden'] ?? '') === '1';
         <button type="button" class="btn btn-outline latest-gate-toggle" data-latest-toggle aria-controls="latest-gate-panel" aria-expanded="<?php echo $latestHidden ? 'false' : 'true'; ?>">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg><span data-latest-toggle-label><?php echo $latestHidden ? 'Show latest' : 'Hide latest'; ?></span>
         </button>
-        <a class="btn btn-outline" href="<?php echo e(scan_history_url($params, ['export' => 'csv', 'page' => null])); ?>">Export CSV</a>
+        <a class="btn btn-outline" href="<?php echo e(scan_history_url($params, ['export' => 'csv', 'page' => null])); ?>"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0-4.5-4.5M12 15l4.5-4.5M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>Export CSV</a>
+        <?php if (admin_can('users.manage')): ?><button type="button" class="btn btn-outline" data-temporary-add title="RFID only: a card that works at the gate before its owner registers"><svg class="nav-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Add temporary user</button><?php endif; ?>
         <a class="btn btn-primary" href="scanner.php"><svg class="nav-icon" aria-hidden="true"><use href="#icon-scan"/></svg>Open scanner</a>
     </div>
 </div>
