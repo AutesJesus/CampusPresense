@@ -127,7 +127,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 <label class="auth-remember" for="remember_me"><input id="remember_me" name="remember_me" type="checkbox" value="1"<?php echo is_staff_app() ? ' checked' : ''; ?>><span>Remember me on this device <small>Stay signed in for <?php echo STAFF_REMEMBER_DAYS; ?> days. Only on your own computer or the gate PC, never a shared one.</small></span></label>
 <button type="submit" class="auth-submit"><?php echo $staffUserPortal ? 'Sign in to user portal' : 'Sign in to console'; ?> <?php echo auth_icon('arrow'); ?></button>
 </form>
-<p class="auth-note"><?php echo auth_icon('shield'); ?>Sign-ins are recorded in the admin audit log. Too many failed attempts lock the account for 15 minutes.</p>
+<p class="auth-note"><?php echo auth_icon('shield'); ?>Sign-ins are recorded in the admin audit log. After 5 wrong passwords, sign-in pauses for 5 minutes, and each further 5 make the pause longer.</p>
 <?php if (!is_staff_app()): ?><p class="auth-switch">Not staff? <a href="../login.php">Go to the campus sign in</a></p><?php endif; ?>
 <?php echo app_download_buttons('../', true); ?>
 <?php auth_page_end('../'); ?>
