@@ -8,7 +8,7 @@ if (PHP_SAPI !== 'cli') {
     exit;
 }
 
-$scenarios = ['parse_rules', 'save_and_load_replace', 'summary_for_staff', 'profile_saves_and_clears', 'profile_page_shows_fields', 'staff_see_summary', 'counts_by_building'];
+$scenarios = ['parse_rules', 'save_and_load_replace', 'summary_for_staff', 'profile_saves_and_clears', 'profile_page_shows_fields', 'staff_see_summary', 'adviser_does_not_see_summary', 'counts_by_building'];
 $scenario = $argv[1] ?? null;
 
 if ($scenario === null) {
@@ -124,6 +124,17 @@ switch ($scenario) {
         $page = 'admin/users.php';
         $testCheck = static fn() => [str_contains($GLOBALS['testHtml'], 'Sex and assistance') && str_contains($GLOBALS['testHtml'], 'Senior Citizen') && str_contains($GLOBALS['testHtml'], '>Male<'),
             'staff see the person\'s sex and assistance on the Users page'];
+        break;
+    case 'adviser_does_not_see_summary':
+        // Privacy notice: only Admin, DRRM and Security see a person's sex and assistance; the adviser may open Users.
+        $id = $makeUser('v');
+        accessibility_save($conn, $id, accessibility_parse(['sex' => 'female', 'assistance' => '1', 'needs' => ['pregnant']], true));
+        $conn->query("INSERT INTO admins (username, password_hash, must_change_password, role, is_active) VALUES ('{$prefix}-adv', 'x', 0, 'adviser', 1)");
+        $_SESSION['admin'] = ['id' => (int) $conn->insert_id, 'username' => "{$prefix}-adv", 'role' => 'adviser'];
+        $_GET = ['id' => (string) $id];
+        $page = 'admin/users.php';
+        $testCheck = static fn() => [str_contains($GLOBALS['testHtml'], 'user-manage-form') && !str_contains($GLOBALS['testHtml'], 'Sex and assistance') && !str_contains($GLOBALS['testHtml'], 'Pregnant'),
+            'the adviser opens the person on the Users page without their sex and assistance'];
         break;
     case 'counts_by_building':
         // The data is ready for the heat maps: people needing assistance per building is one join.
