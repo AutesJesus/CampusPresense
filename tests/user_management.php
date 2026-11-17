@@ -7,7 +7,7 @@ if (PHP_SAPI !== 'cli') {
     exit;
 }
 
-$scenarios = ['update_claimed_rfid', 'create_claimed_rfid', 'filter_temporary', 'update_temporary', 'add_temporary', 'add_temporary_back_to_page', 'add_temporary_refused', 'assign_temporary_moves_taps', 'list_search', 'filter_role', 'filter_no_rfid', 'filter_banned', 'sort_last_scan', 'sort_newest', 'dialog', 'update_profile', 'bulk_flag', 'set_status', 'delete_guard', 'create_user', 'create_user_duplicate'];
+$scenarios = ['update_claimed_rfid', 'create_claimed_rfid', 'filter_temporary', 'update_temporary', 'add_temporary', 'add_temporary_back_to_page', 'delete_temporary', 'add_temporary_refused', 'assign_temporary_moves_taps', 'list_search', 'filter_role', 'filter_no_rfid', 'filter_banned', 'sort_last_scan', 'sort_newest', 'dialog', 'update_profile', 'bulk_flag', 'set_status', 'delete_guard', 'create_user', 'create_user_duplicate'];
 $scenario = $argv[1] ?? null;
 
 if ($scenario === null) {
@@ -167,6 +167,23 @@ switch ($scenario) {
             return [temporary_card_profile($conn, $fromScanner) && is_array($notice) && $notice[0] === 'ok' && str_contains($notice[1], 'Temporary user added')
                 && !isset($_SESSION['flash']['ok']),
                 'a temporary user added from the RFID Scanner sends staff back to the scanner with the result'];
+        };
+        break;
+    case 'delete_temporary':
+        // Delete from the Temporary Users list: the person is gone, the card is unknown again, past taps stay as taps of the card.
+        $deleteCard = $testPrefix . 'DELTEMP';
+        temporary_user_create($conn, $deleteCard, ['full_name' => 'Delete Me', 'student_id' => '2026-DEL', 'course' => 'BSIT', 'year_level' => '1', 'sex' => 'male']);
+        $deleteId = (int) temporary_card_profile($conn, $deleteCard)['id'];
+        $deleteTap = (int) scan_record($conn, (int) current_admin()['id'], $deleteCard, 'auto', 'entry', 'Main Gate')['id'];
+        $testPost(['action' => 'delete_temporary', 'profile_id' => (string) $deleteId]);
+        $_GET['status'] = 'temporary';
+        $testCheck = static function () use ($conn, $deleteCard, $deleteId, $deleteTap): array {
+            $tap = $conn->query("SELECT rfid_number, temporary_profile_id FROM rfid_scans WHERE id = {$deleteTap}")->fetch_assoc();
+            $again = scan_record($conn, (int) current_admin()['id'], $deleteCard, 'auto', 'entry', 'Main Gate', ['scanned_at' => date('Y-m-d H:i:s', time() + 60)]); // a minute later, past the repeat-tap cooldown
+            $logged = (int) $conn->query("SELECT COUNT(*) AS n FROM admin_audit_logs WHERE action = 'temporary_rfid_deleted' AND entity_id = {$deleteId}")->fetch_assoc()['n'];
+            return [!temporary_card_profile($conn, $deleteCard) && $tap && $tap['rfid_number'] === $deleteCard && $tap['temporary_profile_id'] === null
+                && $again['result'] === 'unrecognized' && $logged === 1 && str_contains($_SESSION['flash']['ok'] ?? '', 'Temporary user deleted'),
+                'deleting a temporary user keeps their past taps, makes the card unknown again and is audit-logged'];
         };
         break;
     case 'add_temporary_refused':

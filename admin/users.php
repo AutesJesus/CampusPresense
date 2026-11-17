@@ -83,6 +83,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         flash($problem ? 'error' : 'ok', $problem ?? 'Temporary details updated.');
         redirect('users.php?status=temporary');
     }
+    if ($action === 'delete_temporary') {
+        $problem = temporary_user_delete($conn, (int) ($_POST['profile_id'] ?? 0));
+        flash($problem ? 'error' : 'ok', $problem ?? 'Temporary user deleted. Their card is unknown at the gate again; past taps stay in Scan History.');
+        redirect('users.php?status=temporary');
+    }
     // Add temporary user (from here, the Dashboard, the RFID Scanner or Scan History): RFID only, no sign-in. Their taps
     // move to them when they register. Staff go back to the page they added it from, so they can add the next one.
     if ($action === 'add_temporary') {

@@ -109,6 +109,11 @@ unset($_SESSION['temporary_notice']);
     controller.signal.addEventListener('abort', clearObjectUrl, { once: true });
     // Not saved last time: open again with what was typed.
     if (dialog.hasAttribute('data-open-add')) open({}, true, true);
+    // Delete (Temporary Users list): ask first. The list is reloaded by AJAX, so listen on the document.
+    document.addEventListener('click', (event) => {
+        const button = event.target.closest('[data-temporary-delete]');
+        if (button && !confirm(`Delete the temporary user ${button.dataset.temporaryDelete}?\n\nTheir card will be unknown at the gate again. Past taps stay in Scan History.`)) event.preventDefault();
+    }, { signal: controller.signal });
     // The "added" message fades on its own; an error stays until the form is closed.
     const notice = document.querySelector('[data-temporary-notice]');
     if (notice && notice.classList.contains('alert-ok')) setTimeout(() => notice.remove(), 5000);
