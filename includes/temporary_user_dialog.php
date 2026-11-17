@@ -5,13 +5,20 @@
 $temporaryOld = $_SESSION['temporary_old'] ?? [];
 unset($_SESSION['temporary_old']);
 $temporaryOpenAdd = isset($_GET['add_temporary']);
+// Added from the Dashboard, RFID Scanner or Scan History: users.php sends staff back here with the result.
+$temporaryNotice = $_SESSION['temporary_notice'] ?? null;
+unset($_SESSION['temporary_notice']);
 ?>
+<?php if (is_array($temporaryNotice)): ?>
+<div class="alert alert-<?php echo $temporaryNotice[0] === 'ok' ? 'ok' : 'error'; ?> temporary-notice" role="<?php echo $temporaryNotice[0] === 'ok' ? 'status' : 'alert'; ?>" data-temporary-notice style="position:fixed;right:20px;bottom:20px;z-index:1000;max-width:380px;box-shadow:0 8px 24px rgba(0,0,0,.18)"><?php echo e($temporaryNotice[1]); ?></div>
+<?php endif; ?>
 <dialog class="report-sheet history-report-sheet assign-card-dialog temporary-user-dialog" id="temporary-user-dialog" aria-labelledby="temporary-user-title"<?php echo $temporaryOpenAdd ? ' data-open-add' : ''; ?>>
     <form method="post" action="<?php echo e($temporaryFormAction ?? 'scan_history.php'); ?>" enctype="multipart/form-data" data-native data-temporary-form>
         <input type="hidden" name="_csrf" value="<?php echo e(csrf_token()); ?>">
         <input type="hidden" name="action" value="save_temporary" data-temporary-action>
         <input type="hidden" name="scan_id" data-temporary-scan-id>
         <input type="hidden" name="profile_id" data-temporary-profile-id>
+        <input type="hidden" name="temporary_back" value="<?php echo e(basename((string) ($_SERVER['SCRIPT_NAME'] ?? ''))); ?>">
         <header class="report-sheet-head"><div class="report-sheet-title"><h2 id="temporary-user-title" data-temporary-title>Temporary user</h2><p data-temporary-intro>For RFID only: their card works at the gate without an account. When they register, their taps move to them.</p></div></header>
         <div class="report-sheet-body temporary-user-fields">
             <label class="is-wide" data-temporary-card-field hidden>RFID card number<input name="rfid_number" maxlength="64" autocomplete="off" spellcheck="false" class="settings-mono" placeholder="Tap the card on the reader, or type its number" value="<?php echo e($temporaryOld['rfid_number'] ?? ''); ?>" data-temporary-card></label>
@@ -102,6 +109,10 @@ $temporaryOpenAdd = isset($_GET['add_temporary']);
     controller.signal.addEventListener('abort', clearObjectUrl, { once: true });
     // Not saved last time: open again with what was typed.
     if (dialog.hasAttribute('data-open-add')) open({}, true, true);
+    // The "added" message fades on its own; an error stays until the form is closed.
+    const notice = document.querySelector('[data-temporary-notice]');
+    if (notice && notice.classList.contains('alert-ok')) setTimeout(() => notice.remove(), 5000);
+    dialog.addEventListener('close', () => notice?.remove(), { signal: controller.signal });
 })();
 </script>
 <?php endif; ?>
