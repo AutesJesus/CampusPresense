@@ -7,7 +7,7 @@ if (PHP_SAPI !== 'cli') {
     exit;
 }
 
-$scenarios = ['update_claimed_rfid', 'create_claimed_rfid', 'filter_temporary', 'update_temporary', 'add_temporary', 'add_temporary_refused', 'assign_temporary_moves_taps', 'list_search', 'filter_role', 'filter_no_rfid', 'filter_banned', 'sort_last_scan', 'sort_newest', 'dialog', 'update_profile', 'bulk_flag', 'set_status', 'delete_guard', 'create_user', 'create_user_duplicate'];
+$scenarios = ['update_claimed_rfid', 'create_claimed_rfid', 'filter_temporary', 'update_temporary', 'add_temporary', 'add_temporary_back_to_page', 'add_temporary_refused', 'assign_temporary_moves_taps', 'list_search', 'filter_role', 'filter_no_rfid', 'filter_banned', 'sort_last_scan', 'sort_newest', 'dialog', 'update_profile', 'bulk_flag', 'set_status', 'delete_guard', 'create_user', 'create_user_duplicate'];
 $scenario = $argv[1] ?? null;
 
 if ($scenario === null) {
@@ -155,6 +155,18 @@ switch ($scenario) {
             return [$profile && $profile['course'] === 'BSIT' && (int) $profile['year_level'] === 3 && $profile['sex'] === 'male' && str_contains($_SESSION['flash']['ok'] ?? '', 'Temporary user added')
                 && $tap['result'] === 'recognized' && $tap['direction'] === 'entry' && $tap['user']['first_name'] === 'Added Temporary Person',
                 'a temporary user added from a card number (course, year, gender) is recognized at the gate'];
+        };
+        break;
+    case 'add_temporary_back_to_page':
+        // Added from the RFID Scanner: staff go back there with the result, not to User Management.
+        $fromScanner = $testPrefix . 'FROMSCAN';
+        $testPost(['action' => 'add_temporary', 'rfid_number' => $fromScanner, 'full_name' => 'Scanner Added', 'student_id' => '2026-SCAN', 'course' => 'BSIT', 'year_level' => '2', 'sex' => 'female', 'temporary_back' => 'scanner.php']);
+        $_GET['status'] = 'temporary';
+        $testCheck = static function () use ($conn, $fromScanner): array {
+            $notice = $_SESSION['temporary_notice'] ?? null;
+            return [temporary_card_profile($conn, $fromScanner) && is_array($notice) && $notice[0] === 'ok' && str_contains($notice[1], 'Temporary user added')
+                && !isset($_SESSION['flash']['ok']),
+                'a temporary user added from the RFID Scanner sends staff back to the scanner with the result'];
         };
         break;
     case 'add_temporary_refused':

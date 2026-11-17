@@ -83,12 +83,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         flash($problem ? 'error' : 'ok', $problem ?? 'Temporary details updated.');
         redirect('users.php?status=temporary');
     }
-    // Add temporary user (from here or the Dashboard): RFID only, no sign-in. Their taps move to them when they register.
+    // Add temporary user (from here, the Dashboard, the RFID Scanner or Scan History): RFID only, no sign-in. Their taps
+    // move to them when they register. Staff go back to the page they added it from, so they can add the next one.
     if ($action === 'add_temporary') {
         $problem = temporary_user_create($conn, (string) ($_POST['rfid_number'] ?? ''), $_POST);
         // Not saved: the form opens again with what was typed.
         if ($problem) $_SESSION['temporary_old'] = array_map('strval', array_intersect_key($_POST, array_flip(['rfid_number', 'full_name', 'student_id', 'course', 'year_level', 'sex'])));
-        flash($problem ? 'error' : 'ok', $problem ?? 'Temporary user added. Their card is recognized at the gate from the next tap.');
+        $message = $problem ?? 'Temporary user added. Their card is recognized at the gate from the next tap.';
+        $from = basename((string) ($_POST['temporary_back'] ?? ''));
+        if (in_array($from, ['dashboard.php', 'scanner.php', 'scan_history.php'], true)) {
+            $_SESSION['temporary_notice'] = [$problem ? 'error' : 'ok', $message];
+            redirect($from . ($problem ? '?add_temporary=1' : ''));
+        }
+        flash($problem ? 'error' : 'ok', $message);
         redirect('users.php?status=temporary' . ($problem ? '&add_temporary=1' : ''));
     }
     if ($action === 'bulk_status') {
