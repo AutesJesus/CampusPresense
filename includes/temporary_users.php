@@ -116,6 +116,31 @@ function temporary_user_update(mysqli $conn, int $profileId, array $input, bool 
 }
 
 /**
+ * Delete from the Temporary Users list (added by mistake, or no longer needed). The card becomes unknown again at the
+ * gate. Its past taps stay in Scan History as taps of that card, so gate records and counts are not rewritten.
+ */
+function temporary_user_delete(mysqli $conn, int $profileId): ?string
+{
+    $stmt = $conn->prepare('SELECT t.id, t.rfid_number, t.full_name, t.profile_picture FROM temporary_rfid_profiles t WHERE t.id = ?
+        AND NOT EXISTS (SELECT 1 FROM users u WHERE u.rfid_number = t.rfid_number AND u.deleted_at IS NULL) LIMIT 1');
+    $stmt->bind_param('i', $profileId);
+    $stmt->execute();
+    $profile = $stmt->get_result()->fetch_assoc();
+    if (!$profile) return 'This temporary user was already assigned to an account, or no longer exists.';
+    $stmt = $conn->prepare('UPDATE rfid_scans SET temporary_profile_id = NULL WHERE temporary_profile_id = ?');
+    $stmt->bind_param('i', $profileId);
+    $stmt->execute();
+    $taps = $stmt->affected_rows;
+    $stmt = $conn->prepare('DELETE FROM temporary_rfid_profiles WHERE id = ?');
+    $stmt->bind_param('i', $profileId);
+    $stmt->execute();
+    $photo = (string) ($profile['profile_picture'] ?? '');
+    if (preg_match('~^uploads/profile/[0-9a-f]{32}\.(jpg|png|webp)$~', $photo)) @unlink(__DIR__ . '/../' . $photo);
+    admin_audit_log($conn, 'temporary_rfid_deleted', 'temporary_rfid_profile', $profileId, ['card' => rfid_mask_text($profile['rfid_number']), 'taps_kept' => $taps]);
+    return null;
+}
+
+/**
  * A temporary card now belongs to a registered account (assigned by staff, added at sign-up or in Profile):
  * its taps move to that account, so the owner's history and on-campus status carry on, and the temporary
  * user is removed. Called right after each place that saves a card to an account. Returns how many moved.
