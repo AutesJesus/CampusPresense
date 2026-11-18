@@ -44,8 +44,11 @@ function temporary_details(array $input, bool $withCourse = true): array
     return [$details, null];
 }
 
-/** Saves the details for a card (new or existing profile) and tags the card's earlier unknown taps. */
-function temporary_card_store(mysqli $conn, string $card, array $details, bool $removePhoto = false): ?string
+/**
+ * Saves the details for a card (new or existing profile) and tags the card's earlier unknown taps.
+ * $firstEntry: log a new temporary user's first entry here (false when the device that added it offline has queued it).
+ */
+function temporary_card_store(mysqli $conn, string $card, array $details, bool $removePhoto = false, bool $firstEntry = true): ?string
 {
     try {
         $photo = save_profile_image_upload('temporary_photo');
@@ -66,8 +69,8 @@ function temporary_card_store(mysqli $conn, string $card, array $details, bool $
     $stmt->bind_param('is', $profile['id'], $card);
     $stmt->execute();
     // A new temporary user is usually added at the gate while the person is coming in: log their first entry.
-    $firstEntry = $isNew ? temporary_first_entry($conn, (int) $profile['id'], $card) : null;
-    admin_audit_log($conn, 'temporary_rfid_saved', 'temporary_rfid_profile', (int) $profile['id'], ['card' => rfid_mask_text($card)] + ($firstEntry ? ['first_entry' => $firstEntry] : []));
+    $logged = $isNew && $firstEntry ? temporary_first_entry($conn, (int) $profile['id'], $card) : null;
+    admin_audit_log($conn, 'temporary_rfid_saved', 'temporary_rfid_profile', (int) $profile['id'], ['card' => rfid_mask_text($card)] + ($logged ? ['first_entry' => $logged] : []));
     return null;
 }
 
@@ -113,8 +116,11 @@ function temporary_card_save(mysqli $conn, int $scanId, string $name, string $st
     return temporary_card_store($conn, $card, $details, $removePhoto);
 }
 
-/** Add temporary user (Dashboard, User Management): a card number and its holder's details, before any tap. */
-function temporary_user_create(mysqli $conn, string $card, array $input): ?string
+/**
+ * Add temporary user (Dashboard, User Management, or synced from a device that added it offline): a card number and its
+ * holder's details. $firstEntry false: the offline device queued the first entry itself, so none is logged here.
+ */
+function temporary_user_create(mysqli $conn, string $card, array $input, bool $firstEntry = true): ?string
 {
     $card = trim($card);
     if ($card === '' || strlen($card) > 64) return 'Tap the card on the reader or type its number (up to 64 characters).';
@@ -129,7 +135,7 @@ function temporary_user_create(mysqli $conn, string $card, array $input): ?strin
     if ($check['owner']) return 'This card already belongs to a registered account.';
     if ($check['temporary']) return 'This card already has a temporary user. Find it in User Management › Temporary Users to edit it.';
     if (!empty($check['blocked'])) return 'This card was reported missing or flagged, so it is blocked.';
-    return temporary_card_store($conn, $card, $details);
+    return temporary_card_store($conn, $card, $details, false, $firstEntry);
 }
 
 /** Edit from the Temporary Users list. */

@@ -43,7 +43,7 @@ $layoutPrint = in_array($activeNav, ['map-manager', 'occupancy', 'analytics', 's
     <link rel="stylesheet" href="../assets/css/style.css?v=<?php echo (int) filemtime(__DIR__ . '/../assets/css/style.css'); ?>">
     <?php echo $layoutHead ?? ''; ?>
 </head>
-<body class="page-enter" data-theme="<?php echo $uiTheme === 'dark' ? 'dark' : 'light'; ?>" data-print="<?php echo $layoutPrint; ?>" data-offline-message="You're offline. You can still look around, but most features need internet. Gate scans are saved on this device and sync later.">
+<body class="page-enter" data-theme="<?php echo $uiTheme === 'dark' ? 'dark' : 'light'; ?>" data-print="<?php echo $layoutPrint; ?>" data-offline-message="No internet connection. Other features need internet, but you can keep recording gate taps and adding temporary users in the Offline Scanner." data-offline-map="offline_scanner.php" data-offline-map-label="Open offline scanner">
 <div class="app-shell">
     <aside class="sidebar" id="site-sidebar" aria-label="Admin navigation">
         <a class="brand sidebar-brand" href="<?php echo $layoutScannerOnly ? 'scanner.php' : 'dashboard.php'; ?>">

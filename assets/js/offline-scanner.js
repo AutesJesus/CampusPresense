@@ -22,6 +22,7 @@
     const esc = (text) => String(text ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
     const dotClass = (status) => status === 'synced' ? 'synced' : status === 'failed' ? 'failed' : 'pending';
 
+    const addUnknown = document.querySelector('[data-osc-add-unknown]');
     const resultBox = $('[data-osc-result]');
     const showResult = (state, title, detail, dot) => {
         resultBox.dataset.state = state;
@@ -45,6 +46,8 @@
         }
         if (tap.ignored) return showResult('repeat', 'Already recorded', 'The same card was tapped a moment ago.');
         lastTapId = tap.id;
+        // An unknown card: offer to add its holder as a temporary user right here (works offline too).
+        if (addUnknown) { addUnknown.hidden = tap.state !== 'unknown'; addUnknown.dataset.card = String(value).trim(); }
         const arrow = tap.direction === 'entry' ? 'Entry' : 'Exit';
         if (tap.state === 'flagged') showResult('flagged', `Flagged: ${tap.name || 'reported missing'}`, 'This card was reported missing. Recorded for security review.', 'pending');
         else if (tap.state === 'known') showResult(tap.direction, `${arrow} · ${tap.name}`, `${tap.department ? tap.department + ' · ' : ''}${clock(tap.created)} · saved on this device`, 'pending');
@@ -108,6 +111,7 @@
                 : waiting ? `Sending ${waiting} tap${waiting === 1 ? '' : 's'} automatically… ${lastSync}`
                 : `Everything is synced. Auto-sync is on. ${lastSync}`;
             $('[data-osc-signin]').hidden = !queue.state.signedOut;
+            await renderTemporaries();
             $('[data-osc-roster]').textContent = roster.at
                 ? `Card list: ${roster.count} cards, updated ${day(roster.at)}. Names show even without internet.`
                 : 'Card list not downloaded yet: names will show after the first sync. Taps still save.';
@@ -115,6 +119,65 @@
             rendering = false;
         }
     };
+
+    // ---------- temporary users added on this device (offline too) ----------
+    const temps = document.querySelector('[data-osc-temps]');
+    const tempDialog = document.querySelector('[data-osc-temp-dialog]');
+    const tempStatus = (row) => {
+        if (row.status === 'synced') return `Synced ${day(row.synced_at)}`;
+        if (row.status === 'syncing') return 'Sending…';
+        if (row.status === 'pending') return navigator.onLine && queue.state.reachable !== false ? 'Sending soon' : 'Waiting for internet';
+        if (row.next_try >= NEVER) return `Not accepted: ${row.message}`;
+        return `${row.message || 'Failed'} · trying again soon`;
+    };
+    const renderTemporaries = async () => {
+        if (!temps) return;
+        const rows = await queue.listTemporaries();
+        temps.hidden = rows.length === 0;
+        document.querySelector('[data-osc-temp-list]').innerHTML = rows.map((row) => {
+            const status = dotClass(row.status);
+            const action = row.status === 'failed' ? `<button type="button" class="btn-outline btn-sm" data-osc-temp-retry="${esc(row.id)}">Retry</button>` : '';
+            return `<li class="osc-row is-${status}${row.status === 'syncing' ? ' is-sending' : ''}">
+                <span class="osc-dot is-${status}" title="${esc(status)}"></span>
+                <span class="osc-row-main"><strong>${esc(row.full_name)}</strong><small>Temporary user · ${esc(row.student_id)} · ${esc(masked(row.rfid))}</small></span>
+                <span class="osc-row-side"><time>${esc(day(row.created))}</time><small>${esc(tempStatus(row))}</small></span>${action}
+            </li>`;
+        }).join('');
+    };
+    const openTemp = (cardNumber = '') => {
+        const form = tempDialog.querySelector('[data-osc-temp-form]');
+        form.reset();
+        form.elements.rfid.value = cardNumber;
+        tempDialog.querySelector('[data-osc-temp-error]').hidden = true;
+        tempDialog.showModal();
+        (cardNumber ? form.elements.full_name : form.elements.rfid).focus();
+    };
+    if (tempDialog) {
+        const form = tempDialog.querySelector('[data-osc-temp-form]');
+        document.querySelector('[data-osc-temp-open]')?.addEventListener('click', () => openTemp());
+        addUnknown?.addEventListener('click', () => { openTemp(addUnknown.dataset.card || ''); addUnknown.hidden = true; });
+        tempDialog.querySelector('[data-osc-temp-close]').addEventListener('click', () => tempDialog.close());
+        // Card readers type the number and press Enter: go on to the name instead of sending the form.
+        form.elements.rfid.addEventListener('keydown', (event) => { if (event.key === 'Enter') { event.preventDefault(); form.elements.full_name.focus(); } });
+        form.addEventListener('submit', async (event) => {
+            event.preventDefault();
+            const values = Object.fromEntries(new FormData(form));
+            try {
+                const added = await queue.addTemporary(values);
+                tempDialog.close();
+                showResult('entry', `Entry · ${values.full_name.trim()}`, `Temporary user added${added.firstEntry === 'from_tap' ? ' (their last tap counts as the entry)' : ''} · saved on this device`, 'pending');
+                card.focus();
+            } catch (error) {
+                const box = tempDialog.querySelector('[data-osc-temp-error]');
+                box.textContent = error.message;
+                box.hidden = false;
+            }
+        });
+        document.querySelector('[data-osc-temp-list]').addEventListener('click', (event) => {
+            const button = event.target.closest('[data-osc-temp-retry]');
+            if (button) queue.retryTemporary(button.dataset.oscTempRetry);
+        });
+    }
 
     // ---------- controls ----------
     const card = $('[data-osc-card]');

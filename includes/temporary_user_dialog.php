@@ -109,6 +109,31 @@ unset($_SESSION['temporary_notice']);
     controller.signal.addEventListener('abort', clearObjectUrl, { once: true });
     // Not saved last time: open again with what was typed.
     if (dialog.hasAttribute('data-open-add')) open({}, true, true);
+    // No internet: adding saves the temporary user on this device instead (scan-queue.js), with their first entry, and it
+    // syncs when the connection is back (green in the Offline Scanner). Editing and the picture still need internet.
+    const offlineNotice = (text, ok) => {
+        const box = document.createElement('div');
+        box.className = 'alert ' + (ok ? 'alert-ok' : 'alert-error') + ' temporary-notice';
+        box.setAttribute('role', ok ? 'status' : 'alert');
+        box.style.cssText = 'position:fixed;right:20px;bottom:20px;z-index:1000;max-width:380px;box-shadow:0 8px 24px rgba(0,0,0,.18)';
+        box.textContent = text;
+        document.body.appendChild(box);
+        setTimeout(() => box.remove(), ok ? 6000 : 9000);
+    };
+    form.addEventListener('submit', async (event) => {
+        const queue = window.CampusScanQueue;
+        const offline = !navigator.onLine || queue?.state?.reachable === false;
+        if (!offline || !queue?.addTemporary || field('action').value !== 'add_temporary') return;
+        event.preventDefault();
+        try {
+            await queue.addTemporary({ rfid: card.value, full_name: field('full-name').value, student_id: field('student-id').value,
+                course: field('course').value, year_level: field('year').value, sex: field('sex').value });
+            dialog.close();
+            offlineNotice('No internet, so the temporary user was saved on this device with their first entry. It syncs automatically when the connection is back.' + (photo.files[0] ? ' Add the picture later.' : ''), true);
+        } catch (error) {
+            offlineNotice(error.message, false);
+        }
+    }, { signal: controller.signal });
     // Delete (Temporary Users list): ask first. The list is reloaded by AJAX, so listen on the document.
     document.addEventListener('click', (event) => {
         const button = event.target.closest('[data-temporary-delete]');

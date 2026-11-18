@@ -21,6 +21,8 @@
             .map((link) => new URL(link.getAttribute('href'), location.href))
             .filter((url) => url.origin === location.origin && url.pathname.endsWith('.php'))
             .map((url) => url.href);
+        // The Offline Scanner is what works without internet (the offline bar and the desktop app open it): keep it ready.
+        if (document.querySelector('.side-nav a[href$="scanner.php"]')) urls.unshift(new URL('offline_scanner.php', location.href).href);
         if (urls.length) navigator.serviceWorker.controller.postMessage({ type: 'warm', urls: [...new Set(urls)] });
     };
     window.addEventListener('load', () => setTimeout(warm, 4000));

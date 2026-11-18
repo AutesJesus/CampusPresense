@@ -10,7 +10,7 @@ if (PHP_SAPI !== 'cli') {
     exit;
 }
 
-$scenarios = ['sync_saves_once', 'keeps_real_time_and_direction', 'refuses_bad_taps', 'flagged_card_synced', 'signed_out_device', 'roster_has_no_card_numbers', 'live_scanner_unchanged', 'synced_repeat_cooldown', 'speed_is_recorded', 'analytics_reports_sync_speed'];
+$scenarios = ['sync_saves_once', 'keeps_real_time_and_direction', 'refuses_bad_taps', 'flagged_card_synced', 'signed_out_device', 'roster_has_no_card_numbers', 'live_scanner_unchanged', 'synced_repeat_cooldown', 'speed_is_recorded', 'analytics_reports_sync_speed', 'temporary_added_offline', 'temporary_offline_sent_twice', 'temporary_offline_refused'];
 $scenario = $argv[1] ?? null;
 
 if ($scenario === null) {
@@ -67,9 +67,57 @@ $post = static function (array $scans) use ($conn): void {
     ob_start();
     require __DIR__ . '/../admin/scan_sync.php';
 };
+/** Sends temporary users added offline, like the device does before its taps. The endpoint ends the run. */
+$postTemps = static function (array $items) use ($conn): void {
+    $_SERVER['REQUEST_METHOD'] = 'POST';
+    $_SERVER['SCRIPT_NAME'] = '/CampusPresense_2.0/admin/scan_sync.php';
+    $_POST = ['_csrf' => csrf_token(), 'temporaries' => json_encode($items)];
+    ob_start();
+    require __DIR__ . '/../admin/scan_sync.php';
+};
+$tempItem = static fn(string $id, string $rfid): array => ['id' => $id, 'rfid' => $rfid, 'full_name' => 'Offline Temp', 'student_id' => '2026-OFF', 'course' => 'BSIT', 'year_level' => '2', 'sex' => 'female'];
 $rows = static fn() => $conn->query("SELECT result, direction, scanned_at, client_uuid, synced_at FROM rfid_scans WHERE rfid_number = '{$card}' ORDER BY scanned_at, id")->fetch_all(MYSQLI_ASSOC);
 
 switch ($scenario) {
+    case 'temporary_added_offline':
+        // Added on a device while offline: saved on sync without a server-side first entry (the device queued that tap),
+        // and the queued entry tap that follows is recognized under the temporary name.
+        $signIn();
+        $id = $uuid();
+        $testCheck = static function () use ($json, $conn, $card, $id): array {
+            $answer = $json()['results'][0] ?? [];
+            $profile = temporary_card_profile($conn, $card);
+            $before = (int) $conn->query("SELECT COUNT(*) FROM rfid_scans WHERE rfid_number = '{$card}'")->fetch_row()[0];
+            $tap = scan_record($conn, (int) $_SESSION['admin']['id'], $card, 'manual', 'entry', 'Main Gate', ['client_uuid' => vsprintf('%s%s-%s-%s-%s-%s%s%s', str_split(bin2hex(random_bytes(16)), 4)), 'from_device' => true]);
+            return [($answer['id'] ?? '') === $id && ($answer['status'] ?? '') === 'synced' && $profile && $profile['course'] === 'BSIT' && (int) $profile['year_level'] === 2 && $profile['sex'] === 'female'
+                && $before === 0 && $tap['result'] === 'recognized' && $tap['direction'] === 'entry' && $tap['user']['first_name'] === 'Offline Temp',
+                'a temporary user added offline syncs without a duplicate entry, and their queued entry is recognized'];
+        };
+        $postTemps([$tempItem($id, $card)]);
+        break;
+    case 'temporary_offline_sent_twice':
+        // The answer got lost and the device sends it again: still one temporary user, reported as synced.
+        $signIn();
+        temporary_user_create($conn, $card, $tempItem('x', $card), false);
+        $id = $uuid();
+        $testCheck = static function () use ($json, $conn, $card): array {
+            $count = (int) $conn->query("SELECT COUNT(*) FROM temporary_rfid_profiles WHERE rfid_number = '{$card}'")->fetch_row()[0];
+            return [($json()['results'][0]['status'] ?? '') === 'synced' && $count === 1, 'a temporary user sent twice is saved once and reported as synced'];
+        };
+        $postTemps([$tempItem($id, $card)]);
+        break;
+    case 'temporary_offline_refused':
+        // A card that belongs to an account is refused for good (the device shows "Not accepted" and a Retry button).
+        $signIn();
+        $makeUser();
+        $id = $uuid();
+        $testCheck = static function () use ($json, $conn, $card): array {
+            $answer = $json()['results'][0] ?? [];
+            return [($answer['status'] ?? '') === 'rejected' && str_contains($answer['message'] ?? '', 'registered account') && !temporary_card_profile($conn, $card),
+                "a card that belongs to an account is refused and adds no temporary user"];
+        };
+        $postTemps([$tempItem($id, $card)]);
+        break;
     case 'sync_saves_once':
         $signIn();
         $makeUser();

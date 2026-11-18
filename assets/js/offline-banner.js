@@ -21,6 +21,8 @@
     const mapLink = bar.querySelector('.offline-banner-map');
     const mapHref = document.body.dataset.offlineMap;
     if (mapHref) mapLink.href = mapHref;
+    // Staff portal: the same button opens the Offline Scanner (body data-offline-map-label).
+    if (document.body.dataset.offlineMapLabel) mapLink.textContent = document.body.dataset.offlineMapLabel;
     const showMap = (on) => { mapLink.hidden = !(on && mapHref && !location.pathname.endsWith('/' + mapHref)); };
     reload.addEventListener('click', () => location.reload());
     const savedTime = () => {
