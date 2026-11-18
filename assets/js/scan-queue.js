@@ -70,13 +70,17 @@
                 result TEXT, direction TEXT, server_name TEXT, synced_at INTEGER);
                 CREATE INDEX IF NOT EXISTS idx_scans_status ON scans (status, next_try);
                 CREATE TABLE IF NOT EXISTS roster (h TEXT PRIMARY KEY, n TEXT, d TEXT, s TEXT, l TEXT);
-                CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT);`);
+                CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT);
+                CREATE TABLE IF NOT EXISTS temporaries (
+                    id TEXT PRIMARY KEY, rfid TEXT NOT NULL, full_name TEXT NOT NULL, student_id TEXT NOT NULL, course TEXT, year_level TEXT, sex TEXT,
+                    created INTEGER NOT NULL, status TEXT NOT NULL DEFAULT 'pending', attempts INTEGER NOT NULL DEFAULT 0, next_try INTEGER NOT NULL DEFAULT 0,
+                    message TEXT, synced_at INTEGER);`);
             // How long saving each tap on this device took (ms), for Analytics. Added to older saved files.
             if (!db.all('PRAGMA table_info(scans)').some((column) => column.name === 'save_ms')) db.exec('ALTER TABLE scans ADD COLUMN save_ms REAL');
             const result = await fn(db);
             if (write || !saved) {
                 await idbPut(raw.export());
-                const open = db.one("SELECT COUNT(*) AS n FROM scans WHERE status <> 'synced'").n;
+                const open = db.one("SELECT COUNT(*) AS n FROM scans WHERE status <> 'synced'").n + db.one("SELECT COUNT(*) AS n FROM temporaries WHERE status <> 'synced'").n;
                 try { localStorage.setItem(OPEN_KEY, String(open)); } catch (_) {}
             }
             return result;
@@ -118,6 +122,51 @@
         const r = crypto.getRandomValues(new Uint8Array(1))[0] % 16;
         return (c === 'x' ? r : (r & 3) | 8).toString(16);
     }));
+
+    /**
+     * Sends temporary users added on this device. Returns false when the sync should stop here (no connection or signed
+     * out), true otherwise. Each one turns synced (green), or failed (red: retried later; refused ones wait for "Retry").
+     */
+    const syncTemporaries = async () => {
+        const due = await withDb(true, (db) => {
+            const rows = db.all("SELECT id, rfid, full_name, student_id, course, year_level, sex, attempts FROM temporaries WHERE status IN ('pending', 'failed') AND next_try <= ? ORDER BY created LIMIT 50", [Date.now()]);
+            if (rows.length) db.run(`UPDATE temporaries SET status = 'syncing' WHERE id IN (${rows.map(() => '?').join(',')})`, rows.map((r) => r.id));
+            return rows;
+        });
+        if (!due.length) return true;
+        changed({ type: 'syncing' });
+        const ids = due.map((r) => r.id);
+        const putBack = () => withDb(true, (db) => db.run(`UPDATE temporaries SET status = 'pending' WHERE id IN (${ids.map(() => '?').join(',')}) AND status = 'syncing'`, ids));
+        const failAll = (message) => withDb(true, (db) => { for (const r of due) db.run("UPDATE temporaries SET status = 'failed', attempts = attempts + 1, next_try = ?, message = ? WHERE id = ?", [Date.now() + backoff(r.attempts + 1), message, r.id]); });
+        const send = () => fetch(SYNC_URL, { method: 'POST', credentials: 'same-origin', cache: 'no-store',
+            body: new URLSearchParams({ _csrf: csrf, temporaries: JSON.stringify(due.map(({ attempts, ...item }) => item)) }) });
+        let response;
+        try {
+            response = await send();
+            if (response.status === 419 && await api.refreshState()) response = await send();
+        } catch (error) {
+            state.reachable = false;
+            await failAll(navigator.onLine ? CONNECTION_FAILURES[0] : CONNECTION_FAILURES[1]);
+            return false;
+        }
+        state.reachable = true;
+        const data = await response.json().catch(() => null);
+        if (response.status === 401 || data?.signedOut) { state.signedOut = true; await putBack(); return false; }
+        if (!response.ok || !data?.ok) { await failAll(data?.message || `Server error (${response.status})`); return true; }
+        await withDb(true, (db) => {
+            const answered = new Set();
+            for (const item of data.results) {
+                answered.add(item.id);
+                const row = due.find((r) => r.id === item.id);
+                if (item.status === 'synced') db.run("UPDATE temporaries SET status = 'synced', synced_at = ?, message = NULL WHERE id = ?", [Date.now(), item.id]);
+                else if (item.status === 'rejected') db.run("UPDATE temporaries SET status = 'failed', attempts = attempts + 1, next_try = ?, message = ? WHERE id = ?", [NEVER, item.message, item.id]);
+                else db.run("UPDATE temporaries SET status = 'failed', attempts = attempts + 1, next_try = ?, message = ? WHERE id = ?", [Date.now() + backoff((row?.attempts || 0) + 1), item.message || 'Not saved', item.id]);
+            }
+            for (const r of due) if (!answered.has(r.id)) db.run("UPDATE temporaries SET status = 'failed', attempts = attempts + 1, next_try = ?, message = ? WHERE id = ?", [Date.now() + backoff(r.attempts + 1), 'No answer for this one', r.id]);
+        });
+        changed({ type: 'synced' });
+        return true;
+    };
 
     // ---------- public ----------
     const api = {
@@ -187,6 +236,48 @@
             return api.sync({ manual: true });
         },
 
+        /**
+         * Adds a temporary user on this device (no internet needed). It syncs before the taps, so their taps are recognized.
+         * Their first entry is queued too: a refused tap of the card in the last 30 minutes becomes it, otherwise a new entry
+         * is saved now. details: { rfid, full_name, student_id, course, year_level, sex }. Returns { id, firstEntry: 'from_tap'|'new' }.
+         */
+        async addTemporary(details) {
+            const clean = (value, max) => String(value ?? '').trim().slice(0, max);
+            const item = { rfid: clean(details.rfid, 64), full_name: clean(details.full_name, 200), student_id: clean(details.student_id, 30),
+                course: clean(details.course, 150), year_level: clean(details.year_level, 2), sex: clean(details.sex, 12) };
+            if (!item.rfid) throw new Error('Tap the card on the reader or type its number.');
+            if (!item.full_name || !item.student_id || !item.course || !item.year_level || !item.sex) throw new Error('Fill in every field.');
+            const hash = await cardHash(item.rfid);
+            const result = await withDb(true, (db) => {
+                if (db.one("SELECT id FROM temporaries WHERE rfid = ? AND status <> 'synced'", [item.rfid])) throw new Error('This card was already added on this device and is waiting to sync.');
+                const known = db.one('SELECT s FROM roster WHERE h = ?', [hash]);
+                if (known && known.s === 'flagged') throw new Error('This card was reported missing or flagged, so it is blocked.');
+                const now = Date.now();
+                const id = newId();
+                db.run('INSERT INTO temporaries (id, rfid, full_name, student_id, course, year_level, sex, created) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+                    [id, item.rfid, item.full_name, item.student_id, item.course, item.year_level, item.sex, now]);
+                db.run('INSERT OR REPLACE INTO roster (h, n, d, s, l) VALUES (?, ?, ?, ?, ?)', [hash, item.full_name, 'Temporary user · ' + item.student_id, 'ok', 'entry']);
+                const refused = db.one("SELECT id FROM scans WHERE rfid = ? AND local_state = 'unknown' AND status <> 'synced' AND created >= ? ORDER BY created DESC LIMIT 1", [item.rfid, now - 30 * 60000]);
+                if (refused) {
+                    db.run("UPDATE scans SET mode = 'entry', local_state = 'known', local_name = ?, local_direction = 'entry' WHERE id = ?", [item.full_name, refused.id]);
+                    return { id, firstEntry: 'from_tap' };
+                }
+                db.run("INSERT INTO scans (id, rfid, mode, reader, at, created, local_name, local_state, local_direction) VALUES (?, ?, 'entry', ?, ?, ?, ?, 'known', 'entry')",
+                    [newId(), item.rfid, db.meta('reader') || 'Main Gate', new Date(now).toISOString(), now, item.full_name]);
+                return { id, firstEntry: 'new' };
+            });
+            changed({ type: 'temporary', id: result.id });
+            if (navigator.onLine) api.sync();
+            return result;
+        },
+        /** Temporary users added on this device, newest first. */
+        listTemporaries(limit = 30) { return withDb(false, (db) => db.all(`SELECT * FROM temporaries ORDER BY created DESC LIMIT ${Number(limit) | 0}`)); },
+        async retryTemporary(id) {
+            await withDb(true, (db) => db.run("UPDATE temporaries SET status = 'pending', next_try = 0 WHERE id = ?", [id]));
+            changed({ type: 'retry' });
+            return api.sync({ manual: true });
+        },
+
         async refreshState() {
             let response;
             try {
@@ -236,6 +327,10 @@
                     if (!csrf || state.signedOut || manual || !state.reachable) { if (!(await api.refreshState())) return; }
                     // The server answers again: taps that failed only for lack of a connection go now, not after their timer.
                     await withDb(true, (db) => db.run(`UPDATE scans SET next_try = 0 WHERE status = 'failed' AND next_try < ? AND message IN (${CONNECTION_FAILURES.map(() => '?').join(',')})`, [NEVER, ...CONNECTION_FAILURES]));
+                    // Temporary users added offline go first, so the server recognizes their taps.
+                    if (manual) await withDb(true, (db) => db.run("UPDATE temporaries SET next_try = 0 WHERE status = 'failed' AND next_try < ?", [NEVER]));
+                    await withDb(true, (db) => db.run(`UPDATE temporaries SET next_try = 0 WHERE status = 'failed' AND next_try < ? AND message IN (${CONNECTION_FAILURES.map(() => '?').join(',')})`, [NEVER, ...CONNECTION_FAILURES]));
+                    if (!(await syncTemporaries())) return;
                     api.refreshRoster();
                     for (let round = 0; round < 20; round++) {
                         const due = await withDb(true, (db) => {
@@ -282,7 +377,9 @@
                 } finally {
                     await withDb(true, (db) => {
                         db.run("UPDATE scans SET status = 'pending' WHERE status = 'syncing'");
+                        db.run("UPDATE temporaries SET status = 'pending' WHERE status = 'syncing'");
                         db.run("DELETE FROM scans WHERE status = 'synced' AND synced_at < ?", [Date.now() - KEEP_SYNCED_DAYS * 86400000]);
+                        db.run("DELETE FROM temporaries WHERE status = 'synced' AND synced_at < ?", [Date.now() - KEEP_SYNCED_DAYS * 86400000]);
                     }).catch(() => {});
                     state.syncing = false;
                     changed({ type: 'state' });

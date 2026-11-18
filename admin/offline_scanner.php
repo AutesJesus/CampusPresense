@@ -28,7 +28,7 @@ $themeQuery->close();
     <?php echo page_head_guard() . page_head_icons('../'); ?>
     <link rel="stylesheet" href="<?php echo e($asset('assets/css/style.css')); ?>">
 </head>
-<body class="osc-body page-enter" data-theme="<?php echo $uiTheme; ?>" data-offline-message="You're offline. Scans are saved on this device and will sync when the connection is back.">
+<body class="osc-body page-enter" data-theme="<?php echo $uiTheme; ?>" data-offline-message="No internet connection. You can keep recording gate taps and adding temporary users here; they sync when the connection is back. Other features need internet.">
 <div class="osc" data-osc data-sqljs="<?php echo e('../assets/vendor/sqljs/'); ?>" data-sync-url="scan_sync.php" data-operator="<?php echo e($operator); ?>">
     <header class="osc-head">
         <a class="osc-brand" href="scanner.php" title="Back to the portal"><span class="brand-mark"><?php echo brand_logo(); ?></span><span><strong>Offline scanner</strong><small>Campus Presence</small></span></a>
@@ -68,7 +68,15 @@ $themeQuery->close();
                 <div><strong data-osc-result-title>Ready</strong><span data-osc-result-detail>Taps are saved on this device first, then synced.</span></div>
                 <span class="osc-dot" data-osc-result-dot hidden></span>
             </div>
+            <?php if (admin_can('users.manage')): ?><button type="button" class="btn-sm osc-add-unknown" data-osc-add-unknown hidden>Add as temporary user</button><?php endif; ?>
             <p class="osc-roster" data-osc-roster>Card list not downloaded yet.</p>
+            <?php if (admin_can('users.manage')): ?>
+            <div class="osc-temp-actions"><button type="button" class="btn-outline btn-sm" data-osc-temp-open>Add temporary user</button><small class="muted">Works without internet: saved here, synced when the connection is back.</small></div>
+            <section class="osc-temps" data-osc-temps hidden aria-labelledby="osc-temps-title">
+                <h3 id="osc-temps-title">Temporary users added here</h3>
+                <ul class="osc-list" data-osc-temp-list></ul>
+            </section>
+            <?php endif; ?>
         </section>
 
         <!-- Scanner accounts (gate stations, IoT devices) see no tap log: taps still queue and sync. -->
@@ -87,6 +95,23 @@ $themeQuery->close();
         </section>
     </main>
 </div>
+<?php if (admin_can('users.manage')): ?>
+<dialog class="report-sheet history-report-sheet assign-card-dialog temporary-user-dialog" data-osc-temp-dialog aria-labelledby="osc-temp-title">
+    <form method="dialog" data-osc-temp-form>
+        <header class="report-sheet-head"><div class="report-sheet-title"><h2 id="osc-temp-title">Add temporary user</h2><p>For RFID only. Saved on this device and synced when there's internet; their first entry is saved too.</p></div></header>
+        <div class="report-sheet-body temporary-user-fields">
+            <label class="is-wide">RFID card number<input name="rfid" maxlength="64" required autocomplete="off" spellcheck="false" class="settings-mono" placeholder="Tap the card on the reader, or type its number" data-osc-temp-card></label>
+            <label class="is-wide">Full name<input name="full_name" maxlength="200" required autocomplete="off"></label>
+            <label>School ID number<input name="student_id" maxlength="30" required autocomplete="off"></label>
+            <label>Gender<select name="sex" required><option value="" disabled selected>Choose…</option><?php foreach (SEX_OPTIONS as $key => $label): ?><option value="<?php echo e($key); ?>"><?php echo e($label); ?></option><?php endforeach; ?></select></label>
+            <label>Course<select name="course" required><?php echo program_options($conn, '', ['student']); ?></select></label>
+            <label>Year level<select name="year_level" required><option value="" disabled selected>Choose…</option><?php foreach ([1 => '1st', 2 => '2nd', 3 => '3rd', 4 => '4th', 5 => '5th'] as $year => $label): ?><option value="<?php echo $year; ?>"><?php echo $label; ?> year</option><?php endforeach; ?></select></label>
+            <p class="is-wide osc-temp-error" data-osc-temp-error role="alert" hidden></p>
+        </div>
+        <footer class="report-sheet-foot"><button type="button" class="btn-outline" data-osc-temp-close>Cancel</button><button type="submit">Add temporary user</button></footer>
+    </form>
+</dialog>
+<?php endif; ?>
 <noscript><p class="osc-signin">The offline scanner needs JavaScript.</p></noscript>
 <script src="<?php echo e($asset('assets/js/scan-queue.js')); ?>"></script>
 <script src="<?php echo e($asset('assets/js/admin-offline.js')); ?>"></script>

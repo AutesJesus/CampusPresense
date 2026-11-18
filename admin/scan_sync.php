@@ -64,6 +64,43 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     exit;
 }
 
+// Temporary users added on a device while offline (same queue as the taps). Sent before the taps, so their taps are
+// recognized. The device queued their first entry as a tap, so none is logged here. Sent twice (the answer was lost):
+// the same card with the same name and school ID counts as saved.
+if (isset($_POST['temporaries'])) {
+    $items = json_decode((string) $_POST['temporaries'], true);
+    if (!is_array($items) || count($items) > 50) {
+        http_response_code(400);
+        echo json_encode(['ok' => false, 'message' => 'Send between 1 and 50 temporary users at a time.']);
+        exit;
+    }
+    $canAdd = admin_can('users.manage');
+    $results = [];
+    foreach ($items as $item) {
+        $id = is_array($item) ? (string) ($item['id'] ?? '') : '';
+        if (!preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/', $id)) { $results[] = ['id' => $id, 'status' => 'rejected', 'message' => 'No valid ID.']; continue; }
+        if (!$canAdd) { $results[] = ['id' => $id, 'status' => 'rejected', 'message' => 'Your account cannot add temporary users.']; continue; }
+        $card = trim((string) ($item['rfid'] ?? ''));
+        $input = ['full_name' => (string) ($item['full_name'] ?? ''), 'student_id' => (string) ($item['student_id'] ?? ''), 'course' => (string) ($item['course'] ?? ''),
+            'year_level' => (string) ($item['year_level'] ?? ''), 'sex' => (string) ($item['sex'] ?? '')];
+        $existing = $card !== '' ? temporary_card_profile($conn, $card) : null;
+        if ($existing && trim($existing['full_name']) === trim($input['full_name']) && trim($existing['student_id']) === trim($input['student_id'])) {
+            $results[] = ['id' => $id, 'status' => 'synced', 'name' => $existing['full_name']];
+            continue;
+        }
+        try {
+            $problem = temporary_user_create($conn, $card, $input, false);
+        } catch (Throwable $error) {
+            error_log('Offline temporary user sync failed: ' . $error->getMessage());
+            $results[] = ['id' => $id, 'status' => 'error', 'message' => 'The server could not save it right now.'];
+            continue;
+        }
+        $results[] = $problem ? ['id' => $id, 'status' => 'rejected', 'message' => $problem] : ['id' => $id, 'status' => 'synced', 'name' => trim($input['full_name'])];
+    }
+    echo json_encode(['ok' => true, 'results' => $results], JSON_UNESCAPED_UNICODE);
+    exit;
+}
+
 $scans = json_decode((string) ($_POST['scans'] ?? ''), true);
 if (!is_array($scans) || count($scans) > 100) {
     http_response_code(400);
