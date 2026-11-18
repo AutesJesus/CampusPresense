@@ -9,6 +9,39 @@ const SCAN_SYNC_MAX_AGE_DAYS = 30;
 const SCAN_SYNC_FUTURE_SECONDS = 300;
 /** Cooldown: the same card again within this many seconds is not saved again (no extra entry / exit, no repeat alert). */
 const SCAN_REPEAT_COOLDOWN_SECONDS = 5;
+/** An entry with no exit counts as inside for this long (as OCCUPANCY_WINDOW_HOURS and ALERT_PRESENCE_HOURS). After it,
+ * the entry has expired: the person forgot to tap out, so their next tap in auto mode is an entry again, not an exit. */
+const SCAN_ENTRY_EXPIRES_HOURS = 16;
+
+/**
+ * The direction of a tap at $scannedAt after the person's last recognized tap $last (['direction', 'scanned_at'] or null):
+ * the opposite of it, but an entry that has expired (no exit tapped within SCAN_ENTRY_EXPIRES_HOURS) is followed by an entry.
+ */
+function scan_direction_after(?array $last, string $scannedAt): string
+{
+    if (($last['direction'] ?? '') !== 'entry') return 'entry';
+    return strtotime($scannedAt) - strtotime((string) $last['scanned_at']) > SCAN_ENTRY_EXPIRES_HOURS * 3600 ? 'entry' : 'exit';
+}
+
+/**
+ * Scan History: an entry ($row: id, scanned_at, scan_user_id, rfid_number) whose person did not tap out within
+ * SCAN_ENTRY_EXPIRES_HOURS, so it expired ("No exit recorded"). False while the entry is still within that time.
+ */
+function scan_entry_expired(mysqli $conn, array $row): bool
+{
+    if (time() - strtotime((string) $row['scanned_at']) <= SCAN_ENTRY_EXPIRES_HOURS * 3600) return false;
+    $userId = (int) ($row['scan_user_id'] ?? 0);
+    $who = $userId ? 'user_id = ?' : 'user_id IS NULL AND rfid_number = ?';
+    $stmt = $conn->prepare("SELECT direction, scanned_at FROM rfid_scans WHERE {$who} AND result = 'recognized'
+        AND (scanned_at > ? OR (scanned_at = ? AND id > ?)) ORDER BY scanned_at, id LIMIT 1");
+    $key = $userId ? (string) $userId : (string) $row['rfid_number'];
+    $id = (int) $row['id'];
+    $stmt->bind_param('sssi', $key, $row['scanned_at'], $row['scanned_at'], $id);
+    $stmt->execute();
+    $next = $stmt->get_result()->fetch_assoc();
+    $stmt->close();
+    return !$next || $next['direction'] !== 'exit' || strtotime($next['scanned_at']) - strtotime((string) $row['scanned_at']) > SCAN_ENTRY_EXPIRES_HOURS * 3600;
+}
 
 /**
  * Records one tap and returns what happened:
@@ -19,7 +52,8 @@ const SCAN_REPEAT_COOLDOWN_SECONDS = 5;
  *           'client_uuid' so a tap sent twice is saved once, 'started' (hrtime) to time the save,
  *           'from_device' => true for taps synced from a device's queue (then 'device_save_ms' is how long
  *           saving it on the device took; the server time goes to sync_server_ms, not the live save time).
- * In auto mode the direction is the opposite of the person's last recognized tap before this one.
+ * In auto mode the direction is the opposite of the person's last recognized tap before this one, except that an entry
+ * older than SCAN_ENTRY_EXPIRES_HOURS (no exit was tapped) is followed by an entry.
  */
 function scan_record(mysqli $conn, int $adminId, string $rfidNumber, string $directionMode, string $direction, string $readerLocation, array $options = []): array
 {
@@ -62,12 +96,12 @@ function scan_record(mysqli $conn, int $adminId, string $rfidNumber, string $dir
 
     $nextDirection = static function (?int $userId) use ($conn, $scannedAt, $rfidNumber): string {
         if (!$userId) return 'entry';
-        $last = $conn->prepare("SELECT direction FROM rfid_scans WHERE (user_id = ? OR (rfid_number = ? AND temporary_profile_id IS NOT NULL)) AND result = 'recognized' AND direction IN ('entry', 'exit') AND scanned_at <= ? ORDER BY scanned_at DESC, id DESC LIMIT 1");
+        $last = $conn->prepare("SELECT direction, scanned_at FROM rfid_scans WHERE (user_id = ? OR (rfid_number = ? AND temporary_profile_id IS NOT NULL)) AND result = 'recognized' AND direction IN ('entry', 'exit') AND scanned_at <= ? ORDER BY scanned_at DESC, id DESC LIMIT 1");
         $last->bind_param('iss', $userId, $rfidNumber, $scannedAt);
         $last->execute();
-        $lastDirection = $last->get_result()->fetch_assoc()['direction'] ?? '';
+        $row = $last->get_result()->fetch_assoc();
         $last->close();
-        return $lastDirection === 'entry' ? 'exit' : 'entry';
+        return scan_direction_after($row, $scannedAt);
     };
 
     $user = null;
@@ -97,10 +131,10 @@ function scan_record(mysqli $conn, int $adminId, string $rfidNumber, string $dir
             if ($temporary) {
                 $result = 'recognized';
                 if ($directionMode === 'auto') {
-                    $last = $conn->prepare("SELECT direction FROM rfid_scans WHERE rfid_number = ? AND result = 'recognized' AND scanned_at <= ? ORDER BY scanned_at DESC, id DESC LIMIT 1");
+                    $last = $conn->prepare("SELECT direction, scanned_at FROM rfid_scans WHERE rfid_number = ? AND result = 'recognized' AND scanned_at <= ? ORDER BY scanned_at DESC, id DESC LIMIT 1");
                     $last->bind_param('ss', $rfidNumber, $scannedAt);
                     $last->execute();
-                    $direction = ($last->get_result()->fetch_assoc()['direction'] ?? '') === 'entry' ? 'exit' : 'entry';
+                    $direction = scan_direction_after($last->get_result()->fetch_assoc(), $scannedAt);
                 }
             }
         }

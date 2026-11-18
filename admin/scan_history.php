@@ -191,7 +191,7 @@ if ($params['from'] !== '') { $where[] = 's.scanned_at >= ?'; $types .= 's'; $va
 if ($params['to'] !== '') { $where[] = 's.scanned_at < ? + INTERVAL 1 DAY'; $types .= 's'; $values[] = $params['to']; }
 if ($params['reader'] !== '') { $where[] = "COALESCE(NULLIF(s.reader_location, ''), 'Main Gate') = ?"; $types .= 's'; $values[] = $params['reader']; }
 $whereSql = implode(' AND ', $where);
-$columns = "s.id, s.rfid_number, s.client_uuid, s.synced_at, s.result, s.direction, s.scanned_at, s.reader_location, s.processing_duration_ms,
+$columns = "s.id, s.user_id AS scan_user_id, s.rfid_number, s.client_uuid, s.synced_at, s.result, s.direction, s.scanned_at, s.reader_location, s.processing_duration_ms,
     s.temporary_profile_id, tp.profile_picture AS temporary_photo, tp.full_name AS temporary_name, tp.student_id AS temporary_student_id, tp.course AS temporary_course, tp.year_level AS temporary_year, tp.sex AS temporary_sex,
     COALESCE(u.id, mu.id) AS person_id, COALESCE(u.first_name, mu.first_name, tp.full_name) AS first_name, COALESCE(u.last_name, mu.last_name, '') AS last_name,
     COALESCE(u.username, mu.username, 'Temporary user') AS username, COALESCE(u.id_number, mu.id_number, tp.student_id) AS id_number, COALESCE(u.department_course, mu.department_course, IF(tp.id IS NOT NULL, CONCAT('Temporary user ? ', tp.student_id), NULL)) AS department_course,
@@ -406,6 +406,7 @@ $latestHidden = ($_COOKIE['scan_latest_hidden'] ?? '') === '1';
                     </td>
                     <td>
                         <span class="scan-badge <?php echo $isRecognized ? 'scan-badge-' . $direction : ($isFlagged ? 'scan-badge-error' : 'scan-badge-warn'); ?>"><?php echo $isRecognized ? ucfirst($direction) : ($isFlagged ? 'Flagged · Missing ID' : 'Unrecognized'); ?></span>
+                        <?php if ($isRecognized && $direction === 'entry' && scan_entry_expired($conn, $row)): ?><small class="muted scan-no-exit" title="No exit within <?php echo SCAN_ENTRY_EXPIRES_HOURS; ?> hours. They stopped counting as inside, and their next tap counted as an entry.">No exit recorded</small><?php endif; ?>
                         <?php if ($isFlagged && $row['report_id']): ?><a class="scan-row-link" href="security.php?report=<?php echo (int) $row['report_id']; ?>">View report</a><?php endif; ?>
                     </td>
                     <td><?php echo rfid_masked($row['rfid_number']); ?></td>
