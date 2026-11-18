@@ -7,7 +7,7 @@ if (PHP_SAPI !== 'cli') {
     exit;
 }
 
-$scenarios = ['update_claimed_rfid', 'create_claimed_rfid', 'filter_temporary', 'update_temporary', 'add_temporary', 'add_temporary_back_to_page', 'delete_temporary', 'add_temporary_refused', 'assign_temporary_moves_taps', 'list_search', 'filter_role', 'filter_no_rfid', 'filter_banned', 'sort_last_scan', 'sort_newest', 'dialog', 'update_profile', 'bulk_flag', 'set_status', 'delete_guard', 'create_user', 'create_user_duplicate'];
+$scenarios = ['update_claimed_rfid', 'create_claimed_rfid', 'filter_temporary', 'update_temporary', 'add_temporary', 'add_temporary_back_to_page', 'delete_temporary', 'add_temporary_logs_entry', 'add_temporary_refused', 'assign_temporary_moves_taps', 'list_search', 'filter_role', 'filter_no_rfid', 'filter_banned', 'sort_last_scan', 'sort_newest', 'dialog', 'update_profile', 'bulk_flag', 'set_status', 'delete_guard', 'create_user', 'create_user_duplicate'];
 $scenario = $argv[1] ?? null;
 
 if ($scenario === null) {
@@ -184,6 +184,24 @@ switch ($scenario) {
             return [!temporary_card_profile($conn, $deleteCard) && $tap && $tap['rfid_number'] === $deleteCard && $tap['temporary_profile_id'] === null
                 && $again['result'] === 'unrecognized' && $logged === 1 && str_contains($_SESSION['flash']['ok'] ?? '', 'Temporary user deleted'),
                 'deleting a temporary user keeps their past taps, makes the card unknown again and is audit-logged'];
+        };
+        break;
+    case 'add_temporary_logs_entry':
+        // Adding a temporary user logs their first entry: at the reader this staff member's scanner last used. A refused
+        // tap older than TEMPORARY_FIRST_ENTRY_MINUTES is not theirs to take over, and editing the details logs nothing more.
+        $entryCard = $testPrefix . 'FIRSTIN';
+        $oldTap = (int) scan_record($conn, (int) current_admin()['id'], $entryCard, 'auto', 'entry', 'Back Gate', ['scanned_at' => date('Y-m-d H:i:s', time() - 40 * 60)])['id'];
+        $_SESSION['scanner_location'] = 'Side Gate';
+        $testPost(['action' => 'add_temporary', 'rfid_number' => $entryCard, 'full_name' => 'First Entry', 'student_id' => '2026-IN', 'course' => 'BSIT', 'year_level' => '1', 'sex' => 'female']);
+        $_GET['status'] = 'temporary';
+        $testCheck = static function () use ($conn, $entryCard, $oldTap): array {
+            $profile = temporary_card_profile($conn, $entryCard);
+            temporary_user_update($conn, (int) $profile['id'], ['full_name' => 'First Entry Edited', 'student_id' => '2026-IN', 'course' => 'BSIT', 'year_level' => '2', 'sex' => 'female']);
+            $entries = $conn->query("SELECT direction, reader_location, temporary_profile_id FROM rfid_scans WHERE rfid_number = '{$entryCard}' AND result = 'recognized'")->fetch_all(MYSQLI_ASSOC);
+            $old = $conn->query("SELECT result FROM rfid_scans WHERE id = {$oldTap}")->fetch_assoc();
+            return [count($entries) === 1 && $entries[0]['direction'] === 'entry' && $entries[0]['reader_location'] === 'Side Gate'
+                && (int) $entries[0]['temporary_profile_id'] === (int) $profile['id'] && $old['result'] === 'unrecognized',
+                'adding a temporary user logs one entry at the last reader; an old refused tap and later edits add nothing'];
         };
         break;
     case 'add_temporary_refused':
