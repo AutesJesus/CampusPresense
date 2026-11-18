@@ -54,6 +54,7 @@ function temporary_card_store(mysqli $conn, string $card, array $details, bool $
     }
     $remove = $removePhoto && $photo === null ? 1 : 0;
     $adminId = (int) current_admin()['id'];
+    $isNew = temporary_card_profile($conn, $card) === null;
     $stmt = $conn->prepare('INSERT INTO temporary_rfid_profiles (rfid_number, full_name, student_id, course, year_level, sex, created_by, profile_picture) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
         ON DUPLICATE KEY UPDATE full_name = VALUES(full_name), student_id = VALUES(student_id), course = COALESCE(VALUES(course), course),
         year_level = COALESCE(VALUES(year_level), year_level), sex = COALESCE(VALUES(sex), sex), profile_picture = IF(? = 1, NULL, COALESCE(VALUES(profile_picture), profile_picture))');
@@ -64,8 +65,38 @@ function temporary_card_store(mysqli $conn, string $card, array $details, bool $
     $stmt = $conn->prepare('UPDATE rfid_scans SET temporary_profile_id = ? WHERE rfid_number = ? AND user_id IS NULL AND temporary_profile_id IS NULL');
     $stmt->bind_param('is', $profile['id'], $card);
     $stmt->execute();
-    admin_audit_log($conn, 'temporary_rfid_saved', 'temporary_rfid_profile', (int) $profile['id'], ['card' => rfid_mask_text($card)]);
+    // A new temporary user is usually added at the gate while the person is coming in: log their first entry.
+    $firstEntry = $isNew ? temporary_first_entry($conn, (int) $profile['id'], $card) : null;
+    admin_audit_log($conn, 'temporary_rfid_saved', 'temporary_rfid_profile', (int) $profile['id'], ['card' => rfid_mask_text($card)] + ($firstEntry ? ['first_entry' => $firstEntry] : []));
     return null;
+}
+
+/** Minutes back that an unknown tap of the card still counts as the person arriving (it becomes their first entry). */
+const TEMPORARY_FIRST_ENTRY_MINUTES = 30;
+
+/**
+ * The first entry of a new temporary user. If the card was just refused at the gate (an unknown tap in the last
+ * TEMPORARY_FIRST_ENTRY_MINUTES), that tap becomes the entry, with its own time and reader, so nothing is recorded
+ * twice. Otherwise an entry is logged now at the reader this staff member's scanner last used.
+ * Returns 'from_tap' or 'new'.
+ */
+function temporary_first_entry(mysqli $conn, int $profileId, string $card): string
+{
+    $minutes = TEMPORARY_FIRST_ENTRY_MINUTES;
+    $stmt = $conn->prepare("SELECT id FROM rfid_scans WHERE rfid_number = ? AND result = 'unrecognized' AND user_id IS NULL AND source = 'card'
+        AND scanned_at >= NOW() - INTERVAL ? MINUTE ORDER BY scanned_at DESC, id DESC LIMIT 1");
+    $stmt->bind_param('si', $card, $minutes);
+    $stmt->execute();
+    $tapId = (int) ($stmt->get_result()->fetch_assoc()['id'] ?? 0);
+    if ($tapId) {
+        $stmt = $conn->prepare("UPDATE rfid_scans SET result = 'recognized', direction = 'entry', temporary_profile_id = ? WHERE id = ?");
+        $stmt->bind_param('ii', $profileId, $tapId);
+        $stmt->execute();
+        return 'from_tap';
+    }
+    $reader = trim((string) ($_SESSION['scanner_location'] ?? '')) ?: 'Main Gate';
+    scan_record($conn, (int) current_admin()['id'], $card, 'entry', 'entry', $reader);
+    return 'new';
 }
 
 /** From Scan History: details for the card of an unknown (or temporary) tap. $more: the course, year and sex form fields. */
