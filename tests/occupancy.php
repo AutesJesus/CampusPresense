@@ -8,7 +8,7 @@ if (PHP_SAPI !== 'cli') {
 }
 
 $scenarios = ['gate_entry_on_grounds', 'building_entry_inside', 'building_exit_back_to_grounds', 'gate_exit_leaves_campus', 'old_scans_ignored', 'over_capacity',
-    'drrm_can_view', 'security_cannot_view', 'save_building', 'reader_used_once', 'setup_needs_map_permission', 'live_data', 'roll_call_export', 'off_campus_count', 'dashboard_outside_counts',
+    'drrm_can_view', 'security_cannot_view', 'save_building', 'reader_used_once', 'setup_needs_map_permission', 'live_data', 'roll_call_export', 'off_campus_count', 'dashboard_outside_counts', 'dashboard_counts_temporary_users',
     'sex_and_needs_in_snapshot', 'needs_only_for_safety_staff', 'export_has_sex_and_needs', 'page_has_people_window', 'area_counts_by_kind',
     'roll_call_locked', 'occupancy_names_censored'];
 $scenario = $argv[1] ?? null;
@@ -178,6 +178,29 @@ switch ($scenario) {
                 && $now['inside'] === $before['inside'] + 2 && $now['inside'] + $now['outside'] === $now['total']
                 && $now['studentsInside'] === $before['studentsInside'] + 1 && $now['staffInside'] === $before['staffInside'] + 1 && $now['studentsInside'] + $now['staffInside'] === $now['inside'],
                 'the dashboard splits who is outside into students and staff, and on + off campus = every account'];
+        };
+        break;
+    case 'dashboard_counts_temporary_users':
+        // Temporary users count as students on the Dashboard: one tapped in (inside), one with no tap and one whose entry
+        // expired (both outside). Map Studio's list of accounts (accountsInside) does not change.
+        $staff('admin');
+        $before = campus_presence_counts($conn);
+        $details = ['full_name' => 'Zz Temp', 'student_id' => '2026-ZZ', 'course' => 'BSIT', 'year_level' => '1', 'sex' => 'male'];
+        $tempTap = static function (string $card, int $hoursAgo) use ($conn): void {
+            $profile = (int) temporary_card_profile($conn, $card)['id'];
+            $at = date('Y-m-d H:i:s', time() - $hoursAgo * 3600);
+            $stmt = $conn->prepare("INSERT INTO rfid_scans (rfid_number, temporary_profile_id, result, direction, reader_location, scanned_at) VALUES (?, ?, 'recognized', 'entry', 'Main Gate', ?)");
+            $stmt->bind_param('sis', $card, $profile, $at);
+            $stmt->execute();
+        };
+        foreach (['IN', 'NONE', 'OLD'] as $kind) temporary_user_create($conn, "{$prefix}TMP{$kind}", $details, false);
+        $tempTap("{$prefix}TMPIN", 1);
+        $tempTap("{$prefix}TMPOLD", SCAN_ENTRY_EXPIRES_HOURS + 4);
+        $testCheck = static function () use ($conn, $before): array {
+            $now = campus_presence_counts($conn);
+            return [$now['inside'] === $before['inside'] + 1 && $now['studentsInside'] === $before['studentsInside'] + 1 && $now['studentsOutside'] === $before['studentsOutside'] + 2
+                && $now['total'] === $before['total'] + 3 && $now['inside'] + $now['outside'] === $now['total'] && $now['accountsInside'] === $before['accountsInside'],
+                'temporary users count as students on the Dashboard (inside while their entry is fresh), and the accounts-only count is unchanged'];
         };
         break;
     case 'off_campus_count':

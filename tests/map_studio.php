@@ -214,7 +214,7 @@ switch ($scenario) {
                 if (!$p || $p['inside'] !== $inside || $p['source'] !== $source || $p['why'] === '') $wrong[] = $key . '=' . json_encode($p ? [$p['inside'], $p['source']] : null);
             }
             $audit = (int) $conn->query("SELECT COUNT(*) AS n FROM admin_audit_logs WHERE admin_id = {$adminId} AND action = 'presence_people_viewed'")->fetch_assoc()['n'];
-            $sameAsDashboard = ($data['inside'] ?? -1) === campus_presence_counts($conn)['inside'];
+            $sameAsDashboard = ($data['inside'] ?? -1) === campus_presence_counts($conn)['accountsInside'];
             $noLocation = !preg_match('/"(lat|lng|latitude|longitude)"/', $html);
             return [!$wrong && $sameAsDashboard && $audit === 1 && $noLocation,
                 'each person is inside or outside with the right reason (scan, old scan, none, phone in, phone left), counts match the dashboard, no locations, opening is audited' . ($wrong ? ' — wrong: ' . implode(', ', $wrong) : '')];
