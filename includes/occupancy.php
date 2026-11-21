@@ -282,7 +282,8 @@ function occupancy_building_input(array $post): array
 
 /**
  * Dashboard headline: who is on campus now (last recognized gate scan is an entry, see alert_on_campus_sql) and
- * everyone else with an account, split into students and staff. Counts only, never names.
+ * everyone else with an account, split into students and staff; temporary users are counted as students.
+ * accountsInside: the same without temporary users (Map Studio's list). Counts only, never names.
  */
 function campus_presence_counts(mysqli $conn): array
 {
@@ -290,16 +291,27 @@ function campus_presence_counts(mysqli $conn): array
     $row = $conn->query("SELECT COUNT(*) AS total, COALESCE(SUM(u.account_role = 'student'), 0) AS students,
             COALESCE(SUM({$onCampus}), 0) AS inside, COALESCE(SUM(u.account_role = 'student' AND {$onCampus}), 0) AS students_inside
         FROM users u WHERE u.deleted_at IS NULL")->fetch_assoc();
-    $inside = (int) $row['inside'];
-    $studentsOut = max(0, (int) $row['students'] - (int) $row['students_inside']);
-    $staffOut = max(0, ((int) $row['total'] - (int) $row['students']) - ($inside - (int) $row['students_inside']));
-    $studentsIn = (int) $row['students_inside'];
-    return ['total' => (int) $row['total'], 'inside' => $inside, 'outside' => $studentsOut + $staffOut, 'studentsOutside' => $studentsOut, 'staffOutside' => $staffOut,
-        'studentsInside' => $studentsIn, 'staffInside' => max(0, $inside - $studentsIn)];
+    // Temporary users (RFID only, not yet assigned to an account) count as students: inside when their latest tap is an
+    // entry that hasn't expired (SCAN_ENTRY_EXPIRES_HOURS, the same rule as for accounts).
+    $hours = (int) SCAN_ENTRY_EXPIRES_HOURS;
+    $temporary = $conn->query("SELECT COUNT(*) AS total, COALESCE(SUM(EXISTS (SELECT 1 FROM rfid_scans s WHERE s.id = (SELECT s2.id FROM rfid_scans s2
+                WHERE s2.temporary_profile_id = t.id AND s2.result = 'recognized' AND s2.direction IN ('entry', 'exit') ORDER BY s2.scanned_at DESC, s2.id DESC LIMIT 1)
+            AND s.direction = 'entry' AND s.scanned_at >= NOW() - INTERVAL {$hours} HOUR)), 0) AS inside
+        FROM temporary_rfid_profiles t WHERE NOT EXISTS (SELECT 1 FROM users u WHERE u.rfid_number = t.rfid_number AND u.deleted_at IS NULL)")->fetch_assoc();
+    $temporaryIn = (int) $temporary['inside'];
+    $temporaryOut = max(0, (int) $temporary['total'] - $temporaryIn);
+    $accountsIn = (int) $row['inside'];
+    $studentsOut = max(0, (int) $row['students'] - (int) $row['students_inside']) + $temporaryOut;
+    $staffOut = max(0, ((int) $row['total'] - (int) $row['students']) - ($accountsIn - (int) $row['students_inside']));
+    $studentsIn = (int) $row['students_inside'] + $temporaryIn;
+    $inside = $accountsIn + $temporaryIn;
+    return ['total' => (int) $row['total'] + (int) $temporary['total'], 'inside' => $inside, 'outside' => $studentsOut + $staffOut, 'studentsOutside' => $studentsOut, 'staffOutside' => $staffOut,
+        'studentsInside' => $studentsIn, 'staffInside' => max(0, $accountsIn - (int) $row['students_inside']), 'accountsInside' => $accountsIn];
 }
 
 /**
- * Everyone with an account, inside or outside campus right now (the same rule as campus_presence_counts), with why:
+ * Everyone with an account, inside or outside campus right now (the same rule as campus_presence_counts, whose
+ * accountsInside it matches; temporary users have no account and are counted only on the Dashboard), with why:
  * their latest gate scan and, for people who linked "Count me on campus", their phone's latest side of the fence.
  * For Map Studio's testing view (Admins, behind the Advanced settings unlock). No locations.
  */
