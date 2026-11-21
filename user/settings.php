@@ -217,6 +217,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         flash('error', 'Choose your program or department from the list.');
         redirect('settings.php');
     }
+    // Students keep their year level up to date (1st to 5th year, as at sign-up); employees have none.
+    $isStudentAccount = ($profile['account_role'] ?? 'student') !== 'employee';
+    $yearLevelInput = (string) ($_POST['year_level'] ?? '');
+    if ($isStudentAccount && !in_array($yearLevelInput, ['1', '2', '3', '4', '5'], true)) {
+        flash('error', 'Choose your year level.');
+        redirect('settings.php');
+    }
 
     if (!$noMiddleName && $middleName === '') {
         flash('error', 'Enter a middle name or check that you do not have one.');
@@ -346,6 +353,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $update->close();
     temporary_cards_settle($conn); // A card that had a temporary user: its taps move to this account.
     accessibility_save($conn, $userId, $accessibility);
+    if ($isStudentAccount) {
+        $yearLevel = (int) $yearLevelInput;
+        $yearUpdate = $conn->prepare('UPDATE users SET year_level = ? WHERE id = ?');
+        $yearUpdate->bind_param('ii', $yearLevel, $userId); $yearUpdate->execute(); $yearUpdate->close();
+    }
     if ($emailChanged) {
         $securityUpdate = $conn->prepare('UPDATE users SET email_verified_at = NULL WHERE id = ?');
         $securityUpdate->bind_param('i', $userId); $securityUpdate->execute(); $securityUpdate->close();
@@ -482,6 +494,9 @@ $icon = static fn(string $name): string => '<svg viewBox="0 0 24 24" aria-hidden
                     <div><label for="phone">Phone number <span class="settings-optional">optional</span></label><input id="phone" name="phone" type="tel" autocomplete="tel" value="<?php echo e($profile['phone']); ?>"></div>
                     <?php $isEmployee = ($profile['account_role'] ?? 'student') === 'employee'; ?>
                     <div class="settings-field-wide"><label for="department_course"><?php echo $isEmployee ? 'Department' : 'Program'; ?></label><select id="department_course" name="department_course" required><?php echo program_options($conn, (string) $profile['department_course'], [$isEmployee ? 'employee' : 'student']); ?></select></div>
+                    <?php if (!$isEmployee): $currentYear = (string) ($profile['year_level'] ?? ''); ?>
+                    <div><label for="year_level">Year level</label><select id="year_level" name="year_level" required><option value="" disabled<?php echo in_array($currentYear, ['1', '2', '3', '4', '5'], true) ? '' : ' selected'; ?>>Choose your year</option><?php foreach ([1 => '1st', 2 => '2nd', 3 => '3rd', 4 => '4th', 5 => '5th'] as $year => $label): ?><option value="<?php echo $year; ?>"<?php echo $currentYear === (string) $year ? ' selected' : ''; ?>><?php echo $label; ?> year</option><?php endforeach; ?></select><small class="settings-help">Update it when you move up a year.</small></div>
+                    <?php endif; ?>
                     <!-- Sex and accessibility / special assistance, at the bottom of Personal info (includes/accessibility.php). -->
                     <div class="settings-field-wide settings-a11y" id="accessibility"><?php echo accessibility_fields(accessibility_load($conn, (int) current_user()['id']), '../', false); ?></div>
                 </div>

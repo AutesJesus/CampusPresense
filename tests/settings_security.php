@@ -70,7 +70,7 @@ $makeAdmin = static function () use ($conn, $prefix, $oldPassword): int {
 $hashOf = static fn(string $table, int $id): string => (string) $conn->query("SELECT password_hash FROM {$table} WHERE id = {$id}")->fetch_row()[0];
 /** The fields the user Profile form sends, with a password change. */
 $userForm = static fn(string $current) => ['_csrf' => csrf_token(), 'first_name' => 'Zz', 'last_name' => 'Security', 'middle_name' => 'Test', 'email' => "{$prefix}@example.test",
-    'phone' => '09170000000', 'department_course' => 'BS Testing', 'rfid_supported' => '0', 'ui_theme' => 'light',
+    'phone' => '09170000000', 'department_course' => 'BS Testing', 'year_level' => '2', 'rfid_supported' => '0', 'ui_theme' => 'light',
     'current_password' => $current, 'new_password' => $newPassword, 'confirm_password' => $newPassword];
 $adminForm = static fn(string $current) => ['_csrf' => csrf_token(), 'first_name' => 'Zz', 'last_name' => 'Admin', 'email' => "{$prefix}-admin@example.test", 'ui_theme' => 'light',
     'current_password' => $current, 'new_password' => $newPassword, 'confirm_password' => $newPassword];

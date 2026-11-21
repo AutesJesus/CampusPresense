@@ -8,7 +8,7 @@ if (PHP_SAPI !== 'cli') {
     exit;
 }
 
-$scenarios = ['parse_rules', 'save_and_load_replace', 'summary_for_staff', 'profile_saves_and_clears', 'profile_page_shows_fields', 'staff_see_summary', 'adviser_does_not_see_summary', 'counts_by_building'];
+$scenarios = ['parse_rules', 'save_and_load_replace', 'summary_for_staff', 'profile_saves_and_clears', 'profile_year_level', 'profile_year_refused', 'profile_page_shows_year', 'profile_page_shows_fields', 'staff_see_summary', 'adviser_does_not_see_summary', 'counts_by_building'];
 $scenario = $argv[1] ?? null;
 
 if ($scenario === null) {
@@ -97,12 +97,38 @@ switch ($scenario) {
         $_SERVER['REQUEST_METHOD'] = 'POST';
         // The whole Profile form, with the assistance box now unticked: the needs are removed, sex changes.
         $_POST = ['first_name' => 'Acc', 'last_name' => 'Tester', 'no_middle_name' => '1', 'email' => "{$prefix}-p@example.test", 'phone' => '09170000000',
-            'department_course' => 'BSIT', 'rfid_supported' => '0', 'ui_theme' => 'light', 'sex' => 'prefer_not'];
+            'department_course' => 'BSIT', 'year_level' => '2', 'rfid_supported' => '0', 'ui_theme' => 'light', 'sex' => 'prefer_not'];
         $page = 'user/settings.php';
         $testCheck = static function () use ($conn, $id): array {
             $data = accessibility_load($conn, $id);
             return [$data['sex'] === 'prefer_not' && $data['needs'] === [] && empty($_SESSION['flash']['error']), 'Profile saves sex, and unticking the assistance box removes the needs'];
         };
+        break;
+    case 'profile_year_level':
+    case 'profile_year_refused':
+        // Students update their year level in Profile (1st to 5th year, as at sign-up); anything else is refused.
+        $id = $makeUser('y');
+        $conn->query("UPDATE users SET year_level = 1 WHERE id = {$id}");
+        $_SESSION['user'] = ['id' => $id, 'username' => "{$prefix}-y"];
+        $_SERVER['REQUEST_METHOD'] = 'POST';
+        $year = $scenario === 'profile_year_level' ? '3' : '7';
+        $_POST = ['first_name' => 'Acc', 'last_name' => 'Tester', 'no_middle_name' => '1', 'email' => "{$prefix}-y@example.test", 'phone' => '09170000000',
+            'department_course' => 'BSIT', 'year_level' => $year, 'rfid_supported' => '0', 'ui_theme' => 'light', 'sex' => 'prefer_not'];
+        $page = 'user/settings.php';
+        $testCheck = static function () use ($conn, $id, $scenario): array {
+            $saved = (int) $conn->query("SELECT year_level FROM users WHERE id = {$id}")->fetch_row()[0];
+            return $scenario === 'profile_year_level'
+                ? [$saved === 3 && empty($_SESSION['flash']['error']), 'a student moves up to 3rd year in Profile']
+                : [$saved === 1 && ($_SESSION['flash']['error'] ?? '') === 'Choose your year level.', 'a year level outside 1st to 5th is refused and nothing changes'];
+        };
+        break;
+    case 'profile_page_shows_year':
+        $id = $makeUser('w');
+        $conn->query("UPDATE users SET year_level = 4 WHERE id = {$id}");
+        $_SESSION['user'] = ['id' => $id, 'username' => "{$prefix}-w"];
+        $page = 'user/settings.php';
+        $testCheck = static fn(): array => [str_contains($GLOBALS['testHtml'], 'name="year_level"') && str_contains($GLOBALS['testHtml'], '<option value="4" selected>4th year</option>'),
+            "Profile shows the student's saved year level"];
         break;
     case 'profile_page_shows_fields':
         $id = $makeUser('v');
