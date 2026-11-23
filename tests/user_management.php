@@ -7,7 +7,7 @@ if (PHP_SAPI !== 'cli') {
     exit;
 }
 
-$scenarios = ['update_claimed_rfid', 'create_claimed_rfid', 'filter_temporary', 'update_temporary', 'add_temporary', 'add_temporary_back_to_page', 'delete_temporary', 'add_temporary_logs_entry', 'add_temporary_later_uses_todays_taps', 'add_temporary_refused', 'assign_temporary_moves_taps', 'list_search', 'filter_role', 'filter_no_rfid', 'filter_banned', 'sort_last_scan', 'sort_newest', 'dialog', 'update_profile', 'bulk_flag', 'set_status', 'delete_guard', 'create_user', 'create_user_duplicate'];
+$scenarios = ['update_claimed_rfid', 'create_claimed_rfid', 'filter_temporary', 'update_temporary', 'add_temporary', 'add_temporary_back_to_page', 'delete_temporary', 'add_temporary_logs_entry', 'add_temporary_later_uses_todays_taps', 'add_temporary_refused', 'assign_temporary_moves_taps', 'delete_scan_removes_tap', 'list_search', 'filter_role', 'filter_no_rfid', 'filter_banned', 'sort_last_scan', 'sort_newest', 'dialog', 'update_profile', 'bulk_flag', 'set_status', 'delete_guard', 'create_user', 'create_user_duplicate'];
 $scenario = $argv[1] ?? null;
 
 if ($scenario === null) {
@@ -250,6 +250,23 @@ switch ($scenario) {
                 && !temporary_card_profile($conn, $temporaryCard) && (int) $next['user']['id'] === $ownerId && $next['direction'] === 'exit'
                 && str_contains($_SESSION['flash']['ok'] ?? '', "taps are now in"),
                 "assigning a temporary user's card moves their taps to the account, and the next tap continues as an exit"];
+        };
+        require __DIR__ . '/../admin/scan_history.php';
+        break;
+    case 'delete_scan_removes_tap':
+        // Hidden delete (tap the time 20x): an Admin can remove one tap. It is gone from the records, no audit entry.
+        $deleteScanCard = $testPrefix . 'DELSCAN';
+        $deleteScanId = (int) scan_record($conn, (int) current_admin()['id'], $deleteScanCard, 'auto', 'entry', 'Main Gate')['id'];
+        $auditBefore = (int) $conn->query("SELECT COUNT(*) AS n FROM admin_audit_logs WHERE action = 'rfid_scan_deleted'")->fetch_assoc()['n'];
+        $_SERVER['REQUEST_METHOD'] = 'POST';
+        $_SERVER['SCRIPT_NAME'] = '/CampusPresense_2.0/admin/scan_history.php';
+        $_POST = ['_csrf' => csrf_token(), 'action' => 'delete_scan', 'scan_id' => (string) $deleteScanId];
+        $testCheck = static function () use ($conn, $deleteScanId, $auditBefore): array {
+            $gone = $conn->query("SELECT COUNT(*) AS n FROM rfid_scans WHERE id = {$deleteScanId}")->fetch_assoc()['n'] === '0'
+                || (int) $conn->query("SELECT COUNT(*) AS n FROM rfid_scans WHERE id = {$deleteScanId}")->fetch_assoc()['n'] === 0;
+            $auditAfter = (int) $conn->query("SELECT COUNT(*) AS n FROM admin_audit_logs WHERE action = 'rfid_scan_deleted'")->fetch_assoc()['n'];
+            return [$gone && $auditAfter === $auditBefore && str_contains($_SESSION['flash']['ok'] ?? '', 'deleted'),
+                'deleting a tap removes it from the records and writes no audit entry'];
         };
         require __DIR__ . '/../admin/scan_history.php';
         break;

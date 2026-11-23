@@ -123,6 +123,27 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && in_array($_POST['action'
     redirect($back);
 }
 
+// ---------- delete one tap (hidden: tap its time 20 times; Admin only, not audit-logged) ----------
+// For taps that should not be there (a test card, a mistaken scan). The tap is removed with no trail.
+if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && ($_POST['action'] ?? '') === 'delete_scan') {
+    require_permission('backup.manage', true);
+    $back = 'scan_history.php' . (preg_match('/^[A-Za-z0-9_=&%.-]*$/', (string) ($_POST['return_query'] ?? '')) && ($_POST['return_query'] ?? '') !== '' ? '?' . $_POST['return_query'] : '');
+    $scanId = (int) ($_POST['scan_id'] ?? 0);
+    $stmt = $conn->prepare('SELECT scanned_at FROM rfid_scans WHERE id = ? LIMIT 1');
+    $stmt->bind_param('i', $scanId);
+    $stmt->execute();
+    $scan = $stmt->get_result()->fetch_assoc();
+    $stmt->close();
+    if (!$scan) { flash('error', 'That tap could not be found. It may already be deleted.'); redirect($back); }
+    $conn->query('UPDATE security_reports SET scan_id = NULL WHERE scan_id = ' . $scanId);
+    $stmt = $conn->prepare('DELETE FROM rfid_scans WHERE id = ?');
+    $stmt->bind_param('i', $scanId);
+    $stmt->execute();
+    $stmt->close();
+    flash('ok', 'Tap from ' . date('M j, g:i:s A', strtotime((string) $scan['scanned_at'])) . ' deleted.');
+    redirect($back);
+}
+
 const SCAN_HISTORY_PER_PAGE = 50;
 const SCAN_HISTORY_DEFAULTS = ['type' => 'all', 'q' => '', 'from' => '', 'to' => '', 'reader' => '', 'page' => 1, 'temporary' => 0];
 
@@ -247,6 +268,7 @@ $assignOk = flash('ok');
 $assignError = flash('error');
 $canAssignCards = admin_can('users.manage');
 $canFlagCards = admin_can('security.manage');
+$canDeleteScans = admin_can('backup.manage');
 $scanReturnQuery = (string) parse_url(scan_history_url($params), PHP_URL_QUERY);
 unset($_SESSION['scan_preview']);
 
@@ -391,7 +413,7 @@ $latestHidden = ($_COOKIE['scan_latest_hidden'] ?? '') === '1';
                 <tr class="day-row"><th colspan="6" scope="colgroup"><?php echo e($day === date('Y-m-d') ? 'Today' : ($day === date('Y-m-d', strtotime('-1 day')) ? 'Yesterday' : date('l, M j, Y', strtotime($day)))); ?></th></tr>
             <?php endif; ?>
                 <tr id="scan-<?php echo (int) $row['id']; ?>" class="scan-row scan-row-<?php echo $isRecognized ? $direction : $row['result']; ?>"<?php echo $row['client_uuid'] ? ' data-client-uuid="' . e($row['client_uuid']) . '"' : ''; ?>>
-                    <td class="cell-nowrap"><span class="sync-dot is-synced" title="Saved in the database<?php echo $row['client_uuid'] && $row['synced_at'] ? ' (synced from a device ' . e(date('M j, g:i A', strtotime($row['synced_at']))) . ')' : ''; ?>"></span><strong><?php echo e(date('g:i:s A', strtotime($row['scanned_at']))); ?></strong></td>
+                    <td class="cell-nowrap"><span class="sync-dot is-synced" title="Saved in the database<?php echo $row['client_uuid'] && $row['synced_at'] ? ' (synced from a device ' . e(date('M j, g:i A', strtotime($row['synced_at']))) . ')' : ''; ?>"></span><strong<?php echo $canDeleteScans ? ' data-secret-tap' : ''; ?>><?php echo e(date('g:i:s A', strtotime($row['scanned_at']))); ?></strong><?php if ($canDeleteScans): ?><form method="post" action="scan_history.php" class="scan-secret-delete" data-secret-delete data-native hidden onsubmit="return confirm('Delete this tap from <?php echo e(date('M j, g:i:s A', strtotime($row['scanned_at']))); ?>? It is removed from the records. This cannot be undone.')"><input type="hidden" name="_csrf" value="<?php echo e(csrf_token()); ?>"><input type="hidden" name="action" value="delete_scan"><input type="hidden" name="scan_id" value="<?php echo (int) $row['id']; ?>"><input type="hidden" name="return_query" value="<?php echo e($scanReturnQuery); ?>"><button type="submit" class="btn-sm scan-secret-delete-btn">Delete</button></form><?php endif; ?></td>
                     <td>
                         <?php if ($canAssignCards && !$row['person_id'] && $row['temporary_profile_id']): ?>
 <span class="scan-row-actions" style="float:right">
@@ -428,6 +450,23 @@ $latestHidden = ($_COOKIE['scan_latest_hidden'] ?? '') === '1';
 </section>
 <?php if ($canAssignCards) { $assignReturnQuery = (string) parse_url(scan_history_url($params), PHP_URL_QUERY); require __DIR__ . '/../includes/assign_card_dialog.php'; } ?>
 <script>
+    (() => {
+        // Hidden delete: tapping a tap's time 20 times in a row (under a second apart) shows Delete on that row only.
+        const NEEDED = 20, GAP = 1000;
+        let target = null, count = 0, last = 0;
+        document.addEventListener('click', (event) => {
+            const time = event.target.closest('[data-secret-tap]');
+            if (!time) return;
+            const now = Date.now();
+            count = time === target && now - last < GAP ? count + 1 : 1;
+            target = time;
+            last = now;
+            if (count < NEEDED) return;
+            count = 0;
+            const form = time.parentElement.querySelector('[data-secret-delete]');
+            if (form) form.hidden = false;
+        });
+    })();
     (() => {
         // Fold the latest entry/exit cards away (or back) with a slide; the button stays so they can come back.
         const button = document.querySelector('[data-latest-toggle]');
