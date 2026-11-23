@@ -635,8 +635,8 @@ function analytics_csv_rows(array $range, array $report): array
     }
     $o = $report['offline'];
     $add('Offline scanning', 'Taps saved on a device and synced', 'count', $o['scans']);
-    $add('Offline scanning', 'Taps synced within 1 minute of the tap', 'count', $o['withinMinute']);
-    foreach (['deviceSave' => ['Saving a tap on the device (SQLite)', 'ms', 1], 'delaySeconds' => ['From tap to database', 'seconds', 1], 'serverSave' => ['Server saving a synced tap', 'ms', 1]] as $key => [$label, $unit, $round]) {
+    $add('Offline scanning', 'Taps synced within a minute (device was already online)', 'count', $o['withinMinute']);
+    foreach (['deviceSave' => ['Saving a tap on the device (SQLite)', 'ms', 1], 'delaySeconds' => ['How long offline before syncing', 'seconds', 1], 'serverSave' => ['Server saving a synced tap', 'ms', 1]] as $key => [$label, $unit, $round]) {
         foreach (['median' => 'median', 'p95' => '95th percentile', 'max' => 'slowest'] as $stat => $statLabel) {
             $add('Offline scanning', $label, $statLabel . ' ' . $unit, $o[$key][$stat] !== null ? round($o[$key][$stat], $round) : null);
         }

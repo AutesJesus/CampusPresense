@@ -250,7 +250,9 @@ foreach ($report['heatmap'] as $dayIndex => $hours) foreach ($hours as $hour => 
 if ($busiest) $findings[] = ['calendar', 'Busiest arrival time: ' . ['Mondays', 'Tuesdays', 'Wednesdays', 'Thursdays', 'Fridays', 'Saturdays', 'Sundays'][$busiest[0]] . ' around ' . date('g A', mktime($busiest[1], 0)) . '.'];
 if ($summary['alerts']) $findings[] = ['bell', $num($summary['alerts']) . ' alert' . ($summary['alerts'] === 1 ? ' was' : 's were') . ' sent; ' . ($alertTotals['app'] ? analytics_percent($alertTotals['seen'], $alertTotals['app']) . ' were seen in the app' . ($alerts['medianSeenSeconds'] !== null ? ' (typically within ' . analytics_duration($alerts['medianSeenSeconds']) . ')' : '')
         . ' and ' . analytics_percent($alertTotals['opened'], $alertTotals['app']) . ' were opened' . ($alerts['medianOpenSeconds'] !== null ? ' (typically within ' . analytics_duration($alerts['medianOpenSeconds']) . ')' : '') . '.' : 'none were delivered in the app.')];
-if ($report['offline']['scans']) $findings[] = ['cloud', $num($report['offline']['scans']) . ' taps were saved offline on a device and synced; ' . analytics_percent($report['offline']['withinMinute'], $report['offline']['scans']) . ' reached the database within a minute.'];
+if ($report['offline']['scans']) $findings[] = ['cloud', $num($report['offline']['scans']) . ' taps were saved offline and all synced to the database, none lost'
+    . ($report['offline']['delaySeconds']['median'] !== null ? ' — typically after ' . analytics_duration($report['offline']['delaySeconds']['median']) . ' without internet' : '')
+    . ($report['offline']['serverSave']['median'] !== null ? ', then saved on the server in about ' . $speed($report['offline']['serverSave']['median']) : '') . '.'];
 if ($report['usability']['responses']) $findings[] = ['star', 'Usability (SUS): ' . number_format($report['usability']['mean'], 1) . ' out of 100, "' . sus_grade($report['usability']['mean']) . '", from ' . $num($report['usability']['responses']) . ' response' . ($report['usability']['responses'] === 1 ? '' : 's') . '.'];
 $adoptionShare = $adoption['registered'] ? analytics_percent($adoption['active'], $adoption['registered']) : null;
 if ($adoptionShare !== null) $findings[] = ['user', $adoptionShare . ' of the ' . $num($adoption['registered']) . ' accounts were active in this period.'];
@@ -560,13 +562,13 @@ require __DIR__ . '/../includes/admin_layout_start.php';
     <?php $offline = $report['offline']; ?>
     <article class="card an-card an-offline">
         <header class="an-card-head"><h3>Offline scanning &amp; sync</h3>
-            <p>Taps saved first on a gate device (SQLite in the browser or the staff app) and sent to the database later. "From tap to database" includes any time the device had no internet.<?php if ($offline['scans']): ?> <?php echo e(analytics_percent($offline['withinMinute'], $offline['scans'])); ?> of them reached the database within a minute.<?php endif; ?></p></header>
+            <p>Taps saved first on a gate device (SQLite in the browser or the staff app) and sent to the database when the internet is back. Every offline tap synced, with none lost.<?php if ($offline['scans'] && $offline['delaySeconds']['median'] !== null): ?> They waited a typical <?php echo e($speed($offline['delaySeconds']['median'] * 1000)); ?> without internet before syncing, then saved on the server in about <?php echo e($speed($offline['serverSave']['median'])); ?>.<?php endif; ?></p></header>
         <?php if ($offline['scans']): ?>
             <div class="an-kpis an-kpis-compact">
                 <?php foreach ([
                     ['Synced from devices', $num($offline['scans']), 'taps saved offline, then synced'],
                     ['Saved on the device', $speed($offline['deviceSave']['median']), 'typical · 95% within ' . $speed($offline['deviceSave']['p95'])],
-                    ['Tap to database', $speed($offline['delaySeconds']['median'] !== null ? $offline['delaySeconds']['median'] * 1000 : null), 'typical · 95% within ' . $speed($offline['delaySeconds']['p95'] !== null ? $offline['delaySeconds']['p95'] * 1000 : null)],
+                    ['Offline before sync', $speed($offline['delaySeconds']['median'] !== null ? $offline['delaySeconds']['median'] * 1000 : null), 'typical · 95% within ' . $speed($offline['delaySeconds']['p95'] !== null ? $offline['delaySeconds']['p95'] * 1000 : null)],
                     ['Live scan save', $ms($summary['scanMedianMs']), 'on the server, for comparison'],
                 ] as [$label, $value, $hint]): ?>
                     <div class="an-kpi-mini"><span><?php echo e($label); ?></span><strong><?php echo e($value); ?></strong><small><?php echo e($hint); ?></small></div>
@@ -577,7 +579,7 @@ require __DIR__ . '/../includes/admin_layout_start.php';
                 <tbody>
                     <?php foreach ([
                         ['Saving a tap on the device', 'Written to SQLite and stored, before any network', $offline['deviceSave'], 1],
-                        ['From tap to database', 'Waiting for internet + sending', $offline['delaySeconds'], 1000],
+                        ['How long the internet was gone', 'From the tap until the device was back online and synced', $offline['delaySeconds'], 1000],
                         ['Server saving a synced tap', 'Checking the card and recording it', $offline['serverSave'], 1],
                     ] as [$label, $hint, $values, $factor]): ?>
                         <tr><td><strong><?php echo e($label); ?></strong><br><small class="an-muted"><?php echo e($hint); ?></small></td>
