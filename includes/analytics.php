@@ -132,7 +132,7 @@ function analytics_summary(mysqli $conn, string $from, string $to): array
 {
     $scan = analytics_rows($conn, "SELECT COUNT(*) AS taps, COALESCE(SUM(result = 'recognized'), 0) AS recognized,
             COALESCE(SUM(result = 'unrecognized'), 0) AS unrecognized, COALESCE(SUM(result = 'flagged'), 0) AS flagged,
-            COUNT(DISTINCT CASE WHEN result = 'recognized' THEN user_id END) AS people
+            COUNT(DISTINCT CASE WHEN result = 'recognized' THEN COALESCE(CONCAT('u', user_id), CONCAT('t', temporary_profile_id)) END) AS people
         FROM rfid_scans WHERE source = 'card' AND scanned_at >= ? AND scanned_at < ?", 'ss', [$from, $to])[0];
     $timings = array_map('floatval', array_column(analytics_rows($conn, 'SELECT processing_duration_ms AS ms FROM rfid_scans WHERE scanned_at >= ? AND scanned_at < ? AND processing_duration_ms IS NOT NULL', 'ss', [$from, $to]), 'ms'));
     $count = static fn(string $sql) => (int) (analytics_rows($conn, $sql, 'ss', [$from, $to])[0]['n'] ?? 0);
@@ -172,7 +172,7 @@ function analytics_timeline(mysqli $conn, array $range): array
         }
     };
     $merge(analytics_rows($conn, 'SELECT ' . $bucket('scanned_at') . " AS bucket, COUNT(*) AS taps,
-            COUNT(DISTINCT CASE WHEN result = 'recognized' THEN user_id END) AS people, COALESCE(SUM(result = 'recognized'), 0) AS recognized,
+            COUNT(DISTINCT CASE WHEN result = 'recognized' THEN COALESCE(CONCAT('u', user_id), CONCAT('t', temporary_profile_id)) END) AS people, COALESCE(SUM(result = 'recognized'), 0) AS recognized,
             COALESCE(SUM(result = 'recognized' AND direction = 'entry'), 0) AS entries, COALESCE(SUM(result = 'recognized' AND direction = 'exit'), 0) AS exits
         FROM rfid_scans WHERE source = 'card' AND scanned_at >= ? AND scanned_at < ? GROUP BY bucket", 'ss', [$from, $to]));
     $merge(analytics_rows($conn, 'SELECT ' . $bucket('created_at') . ' AS bucket, COUNT(*) AS signups FROM users WHERE deleted_at IS NULL AND created_at >= ? AND created_at < ? GROUP BY bucket', 'ss', [$from, $to]));

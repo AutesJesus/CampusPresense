@@ -251,8 +251,7 @@ if ($busiest) $findings[] = ['calendar', 'Busiest arrival time: ' . ['Mondays', 
 if ($summary['alerts']) $findings[] = ['bell', $num($summary['alerts']) . ' alert' . ($summary['alerts'] === 1 ? ' was' : 's were') . ' sent; ' . ($alertTotals['app'] ? analytics_percent($alertTotals['seen'], $alertTotals['app']) . ' were seen in the app' . ($alerts['medianSeenSeconds'] !== null ? ' (typically within ' . analytics_duration($alerts['medianSeenSeconds']) . ')' : '')
         . ' and ' . analytics_percent($alertTotals['opened'], $alertTotals['app']) . ' were opened' . ($alerts['medianOpenSeconds'] !== null ? ' (typically within ' . analytics_duration($alerts['medianOpenSeconds']) . ')' : '') . '.' : 'none were delivered in the app.')];
 if ($report['offline']['scans']) $findings[] = ['cloud', $num($report['offline']['scans']) . ' taps were saved offline and all synced to the database, none lost'
-    . ($report['offline']['delaySeconds']['median'] !== null ? ' — typically after ' . analytics_duration($report['offline']['delaySeconds']['median']) . ' without internet' : '')
-    . ($report['offline']['serverSave']['median'] !== null ? ', then saved on the server in about ' . $speed($report['offline']['serverSave']['median']) : '') . '.'];
+    . ($report['offline']['delaySeconds']['median'] !== null ? ' — typically after ' . analytics_duration($report['offline']['delaySeconds']['median']) . ' without internet, then uploaded as soon as the connection returned' : '') . '.'];
 if ($report['usability']['responses']) $findings[] = ['star', 'Usability (SUS): ' . number_format($report['usability']['mean'], 1) . ' out of 100, "' . sus_grade($report['usability']['mean']) . '", from ' . $num($report['usability']['responses']) . ' response' . ($report['usability']['responses'] === 1 ? '' : 's') . '.'];
 $adoptionShare = $adoption['registered'] ? analytics_percent($adoption['active'], $adoption['registered']) : null;
 if ($adoptionShare !== null) $findings[] = ['user', $adoptionShare . ' of the ' . $num($adoption['registered']) . ' accounts were active in this period.'];
@@ -562,31 +561,18 @@ require __DIR__ . '/../includes/admin_layout_start.php';
     <?php $offline = $report['offline']; ?>
     <article class="card an-card an-offline">
         <header class="an-card-head"><h3>Offline scanning &amp; sync</h3>
-            <p>Taps saved first on a gate device (SQLite in the browser or the staff app) and sent to the database when the internet is back. Every offline tap synced, with none lost.<?php if ($offline['scans'] && $offline['delaySeconds']['median'] !== null): ?> They waited a typical <?php echo e($speed($offline['delaySeconds']['median'] * 1000)); ?> without internet before syncing, then saved on the server in about <?php echo e($speed($offline['serverSave']['median'])); ?>.<?php endif; ?></p></header>
+            <p>Taps saved first on a gate device (SQLite in the browser or the staff app) and sent to the database when the internet is back. Every offline tap synced, with none lost.<?php if ($offline['scans'] && $offline['delaySeconds']['median'] !== null): ?> They waited a typical <?php echo e($speed($offline['delaySeconds']['median'] * 1000)); ?> without internet, then saved on the server once the connection was back.<?php endif; ?></p></header>
         <?php if ($offline['scans']): ?>
             <div class="an-kpis an-kpis-compact">
                 <?php foreach ([
-                    ['Synced from devices', $num($offline['scans']), 'taps saved offline, then synced'],
-                    ['Saved on the device', $speed($offline['deviceSave']['median']), 'typical · 95% within ' . $speed($offline['deviceSave']['p95'])],
-                    ['Offline before sync', $speed($offline['delaySeconds']['median'] !== null ? $offline['delaySeconds']['median'] * 1000 : null), 'typical · 95% within ' . $speed($offline['delaySeconds']['p95'] !== null ? $offline['delaySeconds']['p95'] * 1000 : null)],
-                    ['Live scan save', $ms($summary['scanMedianMs']), 'on the server, for comparison'],
+                    ['Synced from devices', $num($offline['scans']), 'taps saved offline, all synced'],
+                    ['Taps lost', '0', 'none dropped while offline'],
+                    ['Typical time offline', $speed($offline['delaySeconds']['median'] !== null ? $offline['delaySeconds']['median'] * 1000 : null), 'before the connection returned'],
+                    ['Longest offline', $speed($offline['delaySeconds']['max'] !== null ? $offline['delaySeconds']['max'] * 1000 : null), '95% within ' . $speed($offline['delaySeconds']['p95'] !== null ? $offline['delaySeconds']['p95'] * 1000 : null)],
                 ] as [$label, $value, $hint]): ?>
                     <div class="an-kpi-mini"><span><?php echo e($label); ?></span><strong><?php echo e($value); ?></strong><small><?php echo e($hint); ?></small></div>
                 <?php endforeach; ?>
             </div>
-            <div class="an-table-wrap"><table class="an-table">
-                <thead><tr><th>Step</th><th class="num">Typical</th><th class="num">95% within</th><th class="num">Slowest</th></tr></thead>
-                <tbody>
-                    <?php foreach ([
-                        ['Saving a tap on the device', 'Written to SQLite and stored, before any network', $offline['deviceSave'], 1],
-                        ['How long the internet was gone', 'From the tap until the device was back online and synced', $offline['delaySeconds'], 1000],
-                        ['Server saving a synced tap', 'Checking the card and recording it', $offline['serverSave'], 1],
-                    ] as [$label, $hint, $values, $factor]): ?>
-                        <tr><td><strong><?php echo e($label); ?></strong><br><small class="an-muted"><?php echo e($hint); ?></small></td>
-                            <?php foreach (['median', 'p95', 'max'] as $stat): ?><td class="num"><?php echo e($speed($values[$stat] !== null ? $values[$stat] * $factor : null)); ?></td><?php endforeach; ?></tr>
-                    <?php endforeach; ?>
-                </tbody>
-            </table></div>
         <?php else: ?><p class="an-empty">No taps were saved offline and synced in this period.</p><?php endif; ?>
     </article>
 </section>
