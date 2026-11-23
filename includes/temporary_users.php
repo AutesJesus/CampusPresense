@@ -74,29 +74,37 @@ function temporary_card_store(mysqli $conn, string $card, array $details, bool $
     return null;
 }
 
-/** Minutes back that an unknown tap of the card still counts as the person arriving (it becomes their first entry). */
-const TEMPORARY_FIRST_ENTRY_MINUTES = 30;
+/** Seconds within which another refused tap of the same card is the person trying again, not a new entry or exit. */
+const TEMPORARY_RETRY_SECONDS = 120;
 
 /**
- * The first entry of a new temporary user. If the card was just refused at the gate (an unknown tap in the last
- * TEMPORARY_FIRST_ENTRY_MINUTES), that tap becomes the entry, with its own time and reader, so nothing is recorded
- * twice. Otherwise an entry is logged now at the reader this staff member's scanner last used.
- * Returns 'from_tap' or 'new'.
+ * The first entry of a new temporary user. Staff often add the person later in the day (the card was refused at the
+ * gate and only the ID was photographed), so the card's unknown taps from today become theirs, in order: the first is
+ * the entry, the next an exit, and so on, each with its own time and reader. A tap within TEMPORARY_RETRY_SECONDS of
+ * another is the person trying again and stays as it was. With no tap today, an entry is logged now at the reader this
+ * staff member's scanner last used. Returns 'from_tap' or 'new'.
  */
 function temporary_first_entry(mysqli $conn, int $profileId, string $card): string
 {
-    $minutes = TEMPORARY_FIRST_ENTRY_MINUTES;
-    $stmt = $conn->prepare("SELECT id FROM rfid_scans WHERE rfid_number = ? AND result = 'unrecognized' AND user_id IS NULL AND source = 'card'
-        AND scanned_at >= NOW() - INTERVAL ? MINUTE ORDER BY scanned_at DESC, id DESC LIMIT 1");
-    $stmt->bind_param('si', $card, $minutes);
+    $stmt = $conn->prepare("SELECT id, scanned_at FROM rfid_scans WHERE rfid_number = ? AND result = 'unrecognized' AND user_id IS NULL AND source = 'card'
+        AND scanned_at >= CURDATE() ORDER BY scanned_at, id");
+    $stmt->bind_param('s', $card);
     $stmt->execute();
-    $tapId = (int) ($stmt->get_result()->fetch_assoc()['id'] ?? 0);
-    if ($tapId) {
-        $stmt = $conn->prepare("UPDATE rfid_scans SET result = 'recognized', direction = 'entry', temporary_profile_id = ? WHERE id = ?");
-        $stmt->bind_param('ii', $profileId, $tapId);
-        $stmt->execute();
-        return 'from_tap';
+    $taps = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+    $update = $conn->prepare("UPDATE rfid_scans SET result = 'recognized', direction = ?, temporary_profile_id = ? WHERE id = ?");
+    $direction = null;
+    $previous = null;
+    foreach ($taps as $tap) {
+        $at = strtotime((string) $tap['scanned_at']);
+        $retry = $previous !== null && $at - $previous <= TEMPORARY_RETRY_SECONDS;
+        $previous = $at;
+        if ($retry) continue;
+        $direction = $direction === 'entry' ? 'exit' : 'entry';
+        $tapId = (int) $tap['id'];
+        $update->bind_param('sii', $direction, $profileId, $tapId);
+        $update->execute();
     }
+    if ($direction !== null) return 'from_tap';
     $reader = trim((string) ($_SESSION['scanner_location'] ?? '')) ?: 'Main Gate';
     scan_record($conn, (int) current_admin()['id'], $card, 'entry', 'entry', $reader);
     return 'new';
