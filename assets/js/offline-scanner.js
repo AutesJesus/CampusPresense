@@ -51,7 +51,7 @@
         const arrow = tap.direction === 'entry' ? 'Entry' : 'Exit';
         if (tap.state === 'flagged') showResult('flagged', `Flagged: ${tap.name || 'reported missing'}`, 'This card was reported missing. Recorded for security review.', 'pending');
         else if (tap.state === 'known') showResult(tap.direction, `${arrow} · ${tap.name}`, `${tap.department ? tap.department + ' · ' : ''}${clock(tap.created)} · saved on this device`, 'pending');
-        else showResult('unknown', 'Card not on the saved list', `${masked(String(value).trim())} · saved, the server will check it when it syncs`, 'pending');
+        else showResult('unknown', String(value).trim(), 'Card not on the saved list · saved; the server will check it when it syncs', 'pending');
     };
 
     const statusText = (row) => {
@@ -72,14 +72,16 @@
             $('[data-osc-summary]').title = `${counts.synced} synced · ${counts.pending} waiting · ${counts.failed} failed`;
             $('[data-osc-empty]').hidden = rows.length > 0;
             $('[data-osc-list]').innerHTML = rows.map((row) => {
-                const name = row.server_name || row.local_name || (row.result === 'unrecognized' || row.local_state === 'unknown' ? 'Unknown card' : 'Card');
+                const unknown = row.result === 'unrecognized' || row.local_state === 'unknown';
+                const name = row.server_name || row.local_name || (unknown ? 'Unknown card' : 'Card');
                 const direction = row.direction || row.local_direction;
                 const kind = (row.result || row.local_state) === 'flagged' ? 'Flagged' : direction ? (direction === 'entry' ? 'Entry' : 'Exit') : 'Unrecognized';
                 const status = dotClass(row.status);
                 const action = row.status === 'failed' ? `<button type="button" class="btn-outline btn-sm" data-osc-retry="${esc(row.id)}">Retry</button>` : '';
+                const card = unknown ? `<strong class="scan-card-plain">${esc(row.rfid)}</strong>` : esc(masked(row.rfid));
                 return `<li class="osc-row is-${status}${row.status === 'syncing' ? ' is-sending' : ''}">
                     <span class="osc-dot is-${status}" title="${esc(status)}"></span>
-                    <span class="osc-row-main"><strong>${esc(name)}</strong><small>${esc(kind)} · ${esc(masked(row.rfid))} · ${esc(row.reader)}</small></span>
+                    <span class="osc-row-main"><strong>${esc(name)}</strong><small>${esc(kind)} · ${card} · ${esc(row.reader)}</small></span>
                     <span class="osc-row-side"><time>${esc(day(row.created))}</time><small>${esc(statusText(row))}</small></span>${action}
                 </li>`;
             }).join('');

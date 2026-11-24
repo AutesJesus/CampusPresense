@@ -202,7 +202,7 @@ $currentMode = $isAutoMode ? 'auto' : ($isExitMode ? 'exit' : 'entry');
                 <?php endif; ?>
             </div>
             <dl class="scan-result-facts">
-                <div><dt>Card</dt><dd><?php echo rfid_masked($scanPreview['rfid_number']); ?></dd></div>
+                <div><dt>Card</dt><dd><?php if ($scanPreview['result'] === 'unrecognized'): ?><strong class="scan-card-plain"><?php echo e($scanPreview['rfid_number']); ?></strong><?php else: echo rfid_masked($scanPreview['rfid_number']); endif; ?></dd></div>
                 <div><dt>Time</dt><dd><?php echo e(date('g:i:s A', strtotime($scanPreview['scanned_at'] ?? 'now'))); ?></dd></div>
                 <div><dt>Reader</dt><dd><?php echo e($scanPreview['reader_location'] ?? 'Main Gate'); ?></dd></div>
                 <div><dt>Saved in</dt><dd><?php echo e(number_format((float) ($scanPreview['save_duration_ms'] ?? 0), 0)); ?> ms</dd></div>
@@ -237,7 +237,7 @@ $currentMode = $isAutoMode ? 'auto' : ($isExitMode ? 'exit' : 'entry');
             <?php while ($scan = $recentScans->fetch_assoc()): $scanName = trim(($scan['first_name'] ?? '') . ' ' . ($scan['last_name'] ?? '')); $isRecognized = $scan['result'] === 'recognized'; $isFlagged = $scan['result'] === 'flagged'; $scanDirection = ($scan['direction'] ?? 'entry') === 'exit' ? 'exit' : 'entry'; ?>
                 <li<?php echo $scan['client_uuid'] ? ' data-client-uuid="' . e($scan['client_uuid']) . '"' : ''; ?>>
                     <?php if ($scanName !== ''): ?><?php echo user_avatar($scan); ?><?php else: ?><span class="user-avatar user-avatar-unknown" aria-hidden="true">?</span><?php endif; ?>
-                    <div class="scan-recent-who"><strong><?php echo e($scanName !== '' ? $scanName : 'Unknown card'); ?></strong><small><?php echo rfid_masked($scan['rfid_number']); ?> · <?php echo e($scan['reader_location'] ?: 'Main Gate'); ?></small></div>
+                    <div class="scan-recent-who"><strong><?php echo e($scanName !== '' ? $scanName : 'Unknown card'); ?></strong><small><?php if ($scan['result'] === 'unrecognized'): ?><strong class="scan-card-plain"><?php echo e($scan['rfid_number']); ?></strong><?php else: echo rfid_masked($scan['rfid_number']); endif; ?> · <?php echo e($scan['reader_location'] ?: 'Main Gate'); ?></small></div>
                     <span class="scan-badge <?php echo $isRecognized ? 'scan-badge-' . $scanDirection : ($isFlagged ? 'scan-badge-error' : 'scan-badge-warn'); ?>"><?php echo $isRecognized ? ucfirst($scanDirection) : ($isFlagged ? 'Flagged' : 'Unknown'); ?></span>
                     <time><span class="sync-dot is-synced" title="Saved in the database"></span><?php echo e(friendly_time($scan['scanned_at'])); ?></time>
                 </li>

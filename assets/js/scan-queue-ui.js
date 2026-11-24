@@ -67,7 +67,7 @@
             return note(form, 'failed', 'Not recorded', error.message);
         }
         if (saved.ignored && !saved.id) return note(form, 'pending', 'Already recorded', 'The same card was tapped a moment ago.');
-        const who = saved.state === 'known' ? `${saved.direction === 'entry' ? 'Entry' : 'Exit'} · ${saved.name}` : saved.state === 'flagged' ? `Flagged · ${saved.name || 'reported missing'}` : `Unknown card ${masked(tap.rfid)}`;
+        const who = saved.state === 'known' ? `${saved.direction === 'entry' ? 'Entry' : 'Exit'} · ${saved.name}` : saved.state === 'flagged' ? `Flagged · ${saved.name || 'reported missing'}` : `Unknown card ${tap.rfid}`;
         note(form, 'pending', `Saved on this device: ${who}`, navigator.onLine ? "The server didn't answer. It will sync by itself." : "You're offline. It will sync when the connection is back.");
         if (input) input.focus({ preventScroll: true });
         // The scanner page shows "Recording…" while it waits for the server: that wait is over.
@@ -129,7 +129,7 @@
         const name = row.server_name || row.local_name || 'Unknown card';
         return `<li class="is-on-device" data-client-uuid="${esc(row.id)}">
             <span class="user-avatar user-avatar-unknown" aria-hidden="true">${esc(name.slice(0, 1).toUpperCase() || '?')}</span>
-            <div class="scan-recent-who"><strong>${esc(name)}</strong><small>${esc(masked(row.rfid))} · ${esc(row.reader)} · on this device</small></div>
+            <div class="scan-recent-who"><strong>${esc(name)}</strong><small>${label === 'Unknown' ? `<strong class="scan-card-plain">${esc(row.rfid)}</strong>` : esc(masked(row.rfid))} · ${esc(row.reader)} · on this device</small></div>
             <span class="scan-badge ${badge}">${esc(label)}</span>
             <time>${dot(row)}${esc(clock(row.created))}</time>
         </li>`;
@@ -141,7 +141,7 @@
             <td class="cell-nowrap">${dot(row)}<strong>${esc(clock(row.created))}</strong></td>
             <td><div class="user-identity user-identity-sm"><span class="user-avatar user-avatar-unknown" aria-hidden="true">${esc(name.slice(0, 1).toUpperCase() || '?')}</span><div><strong>${esc(name)}</strong><small>${esc(row.status === 'synced' ? 'Synced from this device' : 'Saved on this device')}</small></div></div></td>
             <td><span class="scan-badge ${badge}">${esc(label)}</span></td>
-            <td class="settings-mono">${esc(masked(row.rfid))}</td>
+            <td class="settings-mono">${label === 'Unknown' ? `<strong class="scan-card-plain">${esc(row.rfid)}</strong>` : esc(masked(row.rfid))}</td>
             <td>${esc(row.reader)}</td>
             <td><small>${esc(dotTitle(row))}</small></td>
         </tr>`;
