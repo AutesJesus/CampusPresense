@@ -8285,6 +8285,9 @@ body.mm-pro .geo-layout:fullscreen { padding: 0; background: var(--surface-soft)
 /* Analytics: People section rows (a group heading row and its indented parts). */
 .an-table tr.is-group td { font-weight: 700; border-top: 2px solid var(--line); }
 .an-table tr.is-sub td:first-child { padding-left: 22px; color: var(--muted); }
+.an-table th.an-colgroup { text-align: center; border-bottom: 0; padding-bottom: 2px; border-left: 1px solid var(--line); border-right: 1px solid var(--line); }
+.an-table th.an-subhead { font-size: 10.5px; font-weight: 600; padding-top: 2px; }
+.an-table tfoot tr.is-total td { font-weight: 700; border-top: 2px solid var(--line); border-bottom: 0; }
 .an-muted { color: var(--muted); font-size: 12.5px; }
 
 /* Offline scanner: labelled counts, a sync status line, and a clearer scan card. */
