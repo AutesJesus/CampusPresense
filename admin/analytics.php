@@ -340,11 +340,11 @@ require __DIR__ . '/../includes/admin_layout_start.php';
         <?php if (!$findings): ?><p class="an-empty">Nothing recorded in this period yet.</p><?php else: ?>
         <ol class="an-findings-list">
             <?php foreach ($findings as $finding): [$iconKey, $sentence] = $finding; $detail = $finding[2] ?? null; ?>
-            <li>
+            <li<?php echo $detail ? ' class="is-clickable" data-finding-info tabindex="0" role="button" aria-label="Show how this is measured"' : ''; ?>>
                 <span class="an-finding-label"><span class="an-finding-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><?php echo $findingIcons[$iconKey]; ?></svg></span><span data-finding-label><?php echo e($findingLabels[$iconKey]); ?></span></span>
                 <p data-finding-text><?php echo e($sentence); ?></p>
                 <?php if ($detail): ?>
-                <button type="button" class="an-finding-info" data-finding-info title="How this is measured" aria-label="How &quot;<?php echo e($findingLabels[$iconKey]); ?>&quot; is measured"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg><span>How it's measured</span></button>
+                <span class="an-finding-hint" aria-hidden="true" title="How it's measured"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg></span>
                 <template data-finding-detail data-finding-title="<?php echo e($findingLabels[$iconKey]); ?>"><dl class="an-formula-list"><?php foreach ($detail as [$term, $how]): ?><dt><?php echo e($term); ?></dt><dd><?php echo $how; ?></dd><?php endforeach; ?></dl></template>
                 <?php endif; ?>
             </li>
@@ -735,18 +735,21 @@ require __DIR__ . '/../includes/admin_layout_start.php';
                 const label = copy.querySelector('span');
                 navigator.clipboard?.writeText(text).then(() => { label.textContent = 'Copied'; setTimeout(() => { label.textContent = 'Copy findings'; }, 1500); });
             }
-            // "How it's measured" opens a popup with the formula for that finding.
+            // Clicking a finding opens a popup with the formula behind it.
             const info = event.target.closest('[data-finding-info]');
             if (info) {
-                const tpl = info.parentElement.querySelector('[data-finding-detail]');
+                const tpl = info.querySelector('[data-finding-detail]');
                 const dialog = document.querySelector('[data-finding-dialog]');
                 if (tpl && dialog) {
                     dialog.querySelector('[data-formula-title]').textContent = tpl.dataset.findingTitle + ' — how it’s measured';
-                    const body = dialog.querySelector('[data-formula-body]');
-                    body.replaceChildren(tpl.content.cloneNode(true));
+                    dialog.querySelector('[data-formula-body]').replaceChildren(tpl.content.cloneNode(true));
                     (dialog.showModal ? dialog.showModal() : dialog.setAttribute('open', ''));
                 }
             }
+        });
+        // Keyboard: Enter or Space on a focused finding opens its popup.
+        document.addEventListener('keydown', (event) => {
+            if ((event.key === 'Enter' || event.key === ' ') && event.target.matches?.('[data-finding-info]')) { event.preventDefault(); event.target.click(); }
         });
         // Click the backdrop (outside the form) to close.
         document.querySelector('[data-finding-dialog]')?.addEventListener('click', (event) => {
