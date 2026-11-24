@@ -8347,7 +8347,7 @@ body.mm-pro .geo-layout:fullscreen { padding: 0; background: var(--surface-soft)
 .an-finding-hint { position: absolute; top: 12px; right: 8px; display: grid; place-items: center; width: 26px; height: 26px; color: var(--muted); opacity: .35; transition: opacity .12s, color .12s; }
 .an-finding-hint svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .an-findings-list li.is-clickable:hover .an-finding-hint, .an-findings-list li.is-clickable:focus-visible .an-finding-hint { opacity: 1; color: var(--accent); }
-.an-formula-dialog { width: min(92vw, 480px); padding: 0; border: 1px solid var(--line); border-radius: 16px; background: var(--card, #fff); color: var(--text); box-shadow: 0 24px 60px rgba(0,0,0,.28); }
+.an-formula-dialog { width: min(92vw, 480px); padding: 0; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); color: var(--text); box-shadow: 0 24px 60px rgba(0,0,0,.28); }
 .an-formula-dialog::backdrop { background: rgba(15,15,20,.5); backdrop-filter: blur(2px); }
 .an-formula-dialog form { margin: 0; }
 .an-formula-dialog header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 16px 18px; border-bottom: 1px solid var(--line); }
