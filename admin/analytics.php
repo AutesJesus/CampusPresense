@@ -247,11 +247,13 @@ if ($summary['taps']) {
         ['Total gate taps', $num($summary['taps'])],
         ['Period', $num($range['days']) . ' day' . ($range['days'] === 1 ? '' : 's')],
     ]];
-    $findings[] = ['check', analytics_percent($summary['recognized'], $summary['taps']) . ' of taps were recognized (' . $num($summary['recognized']) . ' of ' . $num($summary['taps']) . ')' . ($summary['scanMedianMs'] !== null ? '; a tap was saved in ' . $ms($summary['scanMedianMs']) . ' (95% within ' . $ms($summary['scanP95Ms']) . ').' : '.'), [
-        ['Total gate taps', $num($summary['taps']) . ' in this period'],
-        ['Recognized', $num($summary['recognized']) . ' taps matched a person or temporary user'],
-        ['Unknown cards', $num($summary['unrecognized'])],
-        ['Recognition rate', 'recognized &divide; total &times; 100 = ' . $num($summary['recognized']) . ' &divide; ' . $num($summary['taps']) . ' &times; 100 = ' . analytics_percent($summary['recognized'], $summary['taps'], 1)],
+    $unregisteredClause = $summary['unrecognized'] ? '; the other ' . $num($summary['unrecognized']) . ' were cards not registered in the system, not reading errors' : '';
+    $speedClause = $summary['scanMedianMs'] !== null ? '. A tap was saved in ' . $ms($summary['scanMedianMs']) . ' (95% within ' . $ms($summary['scanP95Ms']) . ').' : '.';
+    $findings[] = ['check', analytics_percent($summary['recognized'], $summary['taps']) . ' of taps matched a registered card (' . $num($summary['recognized']) . ' of ' . $num($summary['taps']) . ')' . $unregisteredClause . $speedClause, [
+        ['Total gate taps', $num($summary['taps']) . ' in this period · every tap was captured and saved'],
+        ['Matched a registered card', $num($summary['recognized']) . ' taps matched a person or temporary user'],
+        ['Unregistered cards', $num($summary['unrecognized']) . ' — valid cards not linked to any account (visitors or not yet registered), not misreads'],
+        ['Card-match rate', 'matched &divide; total &times; 100 = ' . $num($summary['recognized']) . ' &divide; ' . $num($summary['taps']) . ' &times; 100 = ' . analytics_percent($summary['recognized'], $summary['taps'], 1) . ' (a coverage figure: how many taps came from registered cards, not the reader\'s accuracy)'],
         ['Tap save time', 'median time the server took to record one tap = ' . $ms($summary['scanMedianMs'])],
         ['95% within', '95th percentile of the save time = ' . $ms($summary['scanP95Ms']) . ' (95 taps in 100 were saved at least this fast)'],
     ]];
@@ -281,7 +283,7 @@ if ($report['usability']['responses']) $findings[] = ['star', 'Usability (SUS): 
 ]];
 $adoptionShare = $adoption['registered'] ? analytics_percent($adoption['active'], $adoption['registered']) : null;
 if ($adoptionShare !== null) $findings[] = ['user', $adoptionShare . ' of the ' . $num($adoption['registered']) . ' accounts were active in this period.'];
-$findingLabels = ['people' => 'Attendance', 'check' => 'Accuracy and speed', 'clock' => 'Visits', 'calendar' => 'Peak time', 'bell' => 'Alerts',
+$findingLabels = ['people' => 'Attendance', 'check' => 'Card matching & speed', 'clock' => 'Visits', 'calendar' => 'Peak time', 'bell' => 'Alerts',
     'cloud' => 'Offline scanning', 'star' => 'Usability', 'user' => 'Adoption'];
 $findingIcons = [
     'people' => '<path d="M16 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2m6-10a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm12 10v-2a4 4 0 0 0-3-3.9m-1-12a4 4 0 0 1 0 7.8"/>',
@@ -363,8 +365,8 @@ require __DIR__ . '/../includes/admin_layout_start.php';
     <div class="an-kpis">
         <?php foreach ([
             ['People on campus', $num($summary['people']), 'different people tapped in'],
-            ['Gate taps', $num($summary['taps']), $num($summary['recognized']) . ' recognized · ' . $num($summary['unrecognized']) . ' unknown cards'],
-            ['Recognition rate', analytics_percent($summary['recognized'], $summary['taps']), $num($summary['flagged']) . ' flagged (reported missing)'],
+            ['Gate taps', $num($summary['taps']), $num($summary['recognized']) . ' registered · ' . $num($summary['unrecognized']) . ' unregistered cards'],
+            ['Card-match rate', analytics_percent($summary['recognized'], $summary['taps']), $num($summary['unrecognized']) . ' unregistered · ' . $num($summary['flagged']) . ' flagged'],
             ['Average stay', analytics_duration($visits['avgStay']), 'median ' . analytics_duration($visits['medianStay']) . ' · ' . $num($visits['visits']) . ' visits'],
             ['Active accounts', $num($adoption['active']), 'signed in or used the portal'],
             ['New sign-ups', $num($summary['signups']), $num($adoption['registered']) . ' accounts in total'],
@@ -584,9 +586,9 @@ require __DIR__ . '/../includes/admin_layout_start.php';
 <section class="an-section" id="an-gates" aria-labelledby="an-gates-title">
     <h3 class="an-section-title" id="an-gates-title">Gate readers</h3>
         <article class="card an-card">
-            <header class="an-card-head"><h3>Recognition rate per <?php echo $range['weekly'] ? 'week' : 'day'; ?></h3><p>Share of gate taps that matched a registered card. Gaps are days without taps.</p></header>
+            <header class="an-card-head"><h3>Card-match rate per <?php echo $range['weekly'] ? 'week' : 'day'; ?></h3><p>Share of gate taps that matched a registered card. The rest are unregistered cards (visitors or not-yet-registered), not reading errors. Gaps are days without taps.</p></header>
             <?php echo $summary['taps'] ? $trendChart($timeline, array_map(static fn($p) => $p['taps'] ? $p['recognized'] / $p['taps'] * 100 : null, $timeline),
-                static fn($p, $v) => $pointLabel($p['date']) . ': ' . round($v, 1) . '% recognized (' . $p['recognized'] . ' of ' . $p['taps'] . ' taps)', static fn($v) => round($v) . '%', 100.0) : '<p class="an-empty">No gate taps in this period.</p>'; ?>
+                static fn($p, $v) => $pointLabel($p['date']) . ': ' . round($v, 1) . '% matched a registered card (' . $p['recognized'] . ' of ' . $p['taps'] . ' taps)', static fn($v) => round($v) . '%', 100.0) : '<p class="an-empty">No gate taps in this period.</p>'; ?>
         </article>
         <article class="card an-card">
             <header class="an-card-head"><h3>Tap save time per <?php echo $range['weekly'] ? 'week' : 'day'; ?></h3><p>Typical (median) time the server took to record a tap. Lower is faster.</p></header>
@@ -598,7 +600,7 @@ require __DIR__ . '/../includes/admin_layout_start.php';
         <header class="an-card-head"><h3>Reliability by reader</h3><p>Repeat taps are the same card at the same gate and direction within <?php echo ANALYTICS_REPEAT_SECONDS / 60; ?> minutes, often a slow or double read. Save time is how long recording a tap took on the server.</p></header>
         <?php if ($report['readers']): ?>
             <div class="an-table-wrap"><table class="an-table">
-                <thead><tr><th>Reader</th><th class="num">Taps</th><th class="num">Recognized</th><th class="num">Unknown cards</th><th class="num">Flagged</th><th class="num">Repeat taps</th><th class="num">Median save</th><th class="num">95% within</th></tr></thead>
+                <thead><tr><th>Reader</th><th class="num">Taps</th><th class="num">Registered</th><th class="num">Unregistered</th><th class="num">Flagged</th><th class="num">Repeat taps</th><th class="num">Median save</th><th class="num">95% within</th></tr></thead>
                 <tbody>
                 <?php foreach ($report['readers'] as $reader): ?>
                     <tr><td><?php echo e($reader['name']); ?></td><td class="num"><?php echo $num($reader['taps']); ?></td>
