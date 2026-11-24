@@ -5220,6 +5220,12 @@ body { opacity: 1; animation: none; }
 .an-card-head h3 { margin: 0 0 3px; font-size: 15.5px; }
 .an-card-head p { margin: 0; color: var(--muted); font-size: 12.5px; line-height: 1.45; }
 .an-empty { margin: 0; padding: 22px 12px; border-radius: 10px; background: var(--surface-soft); color: var(--muted); font-size: 13px; text-align: center; }
+/* Analytics V2 button + page accents */
+.an-v2-btn { position: relative; border-color: color-mix(in srgb, var(--accent) 55%, var(--line)); color: var(--accent); }
+.an-v2-btn:hover { background: var(--accent-soft); }
+.an-v2-tag { margin-left: 2px; padding: 1px 6px; border-radius: 999px; background: var(--accent); color: #fff; font-size: 10px; font-weight: 700; letter-spacing: .03em; text-transform: uppercase; }
+.an-v2-badge { display: inline-block; vertical-align: middle; margin-left: 6px; padding: 2px 9px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-size: 11px; font-weight: 700; letter-spacing: .03em; text-transform: uppercase; }
+.an-v2-foot { margin: 18px 2px 0; padding: 12px 14px; border-radius: 10px; border: 1px dashed var(--line); background: var(--surface-soft); color: var(--muted); font-size: 12.5px; line-height: 1.5; }
 .an-note { margin: 10px 2px 0; color: var(--muted); font-size: 12.5px; line-height: 1.5; }
 .an-card .an-note { margin: 0; }
 .an-chart { display: block; width: 100%; height: auto; overflow: visible; }

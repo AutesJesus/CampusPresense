@@ -302,6 +302,7 @@ require __DIR__ . '/../includes/admin_layout_start.php';
         <p>How the pilot is going: trends and totals only, never individual records.</p>
     </div>
     <div class="an-head-actions">
+        <a class="btn-outline an-v2-btn" href="analytics_v2.php?<?php echo e(http_build_query($rangeParams)); ?>"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19V5m0 14h16M8 15l3-4 3 2 4-6"/></svg>Analytics V2<span class="an-v2-tag">New</span></a>
         <a class="btn-outline" href="analytics.php?<?php echo e(http_build_query($rangeParams + ['export' => 'csv'])); ?>" download><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 19h16"/></svg>Export CSV</a>
         <button type="button" class="btn-outline" data-an-print><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 9V3h10v6M7 17H4v-7h16v7h-3M7 14h10v7H7z"/></svg>Print / PDF</button>
     </div>
