@@ -442,9 +442,9 @@ require __DIR__ . '/../includes/admin_layout_start.php';
             <?php echo $shareRows([['All accounts', $people['accounts']['sex']], ['Came to campus', $people['visitors']['sex']]], [['male', 'Male', 'is-s1'], ['female', 'Female', 'is-s5'], ['unspecified', 'Not given', 'is-muted']]); ?>
         </article>
         <article class="card an-card an-span-2">
-            <header class="an-card-head"><h3>Who the accounts and visitors are</h3><p>From people's profiles. "Came to campus" is anyone with an entry tap in this period.<?php echo $people['withNeeds'] ? ' Assistance numbers are shown to campus safety staff only.' : ''; ?></p></header>
+            <header class="an-card-head"><h3>Who the accounts and visitors are</h3><p>From people's profiles. "Came to campus" is anyone with an entry tap in this period, including temporary users; "Share of visitors" is each group's share of everyone who came.<?php echo $people['withNeeds'] ? ' Assistance numbers are shown to campus safety staff only.' : ''; ?></p></header>
             <div class="an-table-wrap"><table class="an-table">
-                <thead><tr><th>Group</th><th class="num">Accounts</th><th class="num">Came to campus</th><th>Share who came</th></tr></thead>
+                <thead><tr><th>Group</th><th class="num">Accounts</th><th class="num">Came to campus</th><th>Share of visitors</th></tr></thead>
                 <tbody>
                     <?php
                     $peopleRows = [];
@@ -459,7 +459,8 @@ require __DIR__ . '/../includes/admin_layout_start.php';
                     <tr class="<?php echo $class; ?>"><td><?php echo e($label); ?></td>
                         <td class="num"><?php echo $sensitive ? e(analytics_small($accountsCount)) : $num($accountsCount); ?></td>
                         <td class="num"><?php echo $sensitive ? e(analytics_small($visitorsCount)) : $num($visitorsCount); ?></td>
-                        <td><?php if ($accountsCount && !$hide): $share = $visitorsCount / $accountsCount; ?><span class="an-meter"><i style="width:<?php echo round(min(1, $share) * 100, 1); ?>%"></i></span><b><?php echo e(analytics_percent($visitorsCount, $accountsCount)); ?></b><?php else: ?><span class="an-muted">—</span><?php endif; ?></td></tr>
+                        <?php $totalCame = (int) $people['visitors']['total']; ?>
+                        <td><?php if ($totalCame && !$hide): $share = $visitorsCount / $totalCame; ?><span class="an-meter"><i style="width:<?php echo round(min(1, $share) * 100, 1); ?>%"></i></span><b><?php echo e(analytics_percent($visitorsCount, $totalCame)); ?></b><?php else: ?><span class="an-muted">—</span><?php endif; ?></td></tr>
                     <?php endforeach; ?>
                 </tbody>
             </table></div>
