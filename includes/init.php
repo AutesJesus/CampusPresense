@@ -37,6 +37,7 @@ require_once __DIR__ . '/legal.php';
 require_once __DIR__ . '/page_head.php';
 require_once __DIR__ . '/logout_dialog.php';
 require_once __DIR__ . '/analytics.php';
+require_once __DIR__ . '/analytics_v2.php';
 require_once __DIR__ . '/system_settings.php';
 require_once __DIR__ . '/data_reset.php';
 require_once __DIR__ . '/programs.php';
