@@ -266,6 +266,19 @@ function analytics_people(mysqli $conn, string $from, string $to, bool $withNeed
     $accounts = accessibility_mix($conn, "u.created_at < '{$toSql}'", $withNeeds);
     $visitors = accessibility_mix($conn, "EXISTS (SELECT 1 FROM rfid_scans s WHERE s.user_id = u.id AND s.result = 'recognized' AND s.direction = 'entry'
         AND s.scanned_at >= '{$fromSql}' AND s.scanned_at < '{$toSql}')", $withNeeds);
+    // Temporary users who came to campus count among "came to campus" by sex (no account, no assistance data).
+    $tempVisitors = $conn->query("SELECT COALESCE(SUM(t.sex = 'male'), 0) AS male, COALESCE(SUM(t.sex = 'female'), 0) AS female, COUNT(*) AS total,
+            COALESCE(SUM(t.sex IN ('male', 'female', 'prefer_not')), 0) AS answered
+        FROM temporary_rfid_profiles t
+        WHERE NOT EXISTS (SELECT 1 FROM users u WHERE u.rfid_number = t.rfid_number AND u.deleted_at IS NULL)
+          AND EXISTS (SELECT 1 FROM rfid_scans s WHERE s.temporary_profile_id = t.id AND s.result = 'recognized' AND s.direction = 'entry'
+              AND s.scanned_at >= '{$fromSql}' AND s.scanned_at < '{$toSql}')")->fetch_assoc();
+    $tMale = (int) $tempVisitors['male']; $tFemale = (int) $tempVisitors['female']; $tTotal = (int) $tempVisitors['total'];
+    $visitors['sex']['male'] += $tMale;
+    $visitors['sex']['female'] += $tFemale;
+    $visitors['sex']['unspecified'] += max(0, $tTotal - $tMale - $tFemale);
+    $visitors['total'] += $tTotal;
+    $visitors['sexAnswered'] += (int) $tempVisitors['answered'];
     $groups = [];
     $add = static function (string $key, string $label, array $row) use (&$groups): void {
         $groups[$key] ??= ['label' => $label, 'people' => [], 'delivered' => 0, 'seen' => 0, 'opened' => 0, 'seconds' => []];

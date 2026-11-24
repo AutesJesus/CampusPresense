@@ -10,7 +10,7 @@ if (PHP_SAPI !== 'cli') {
 
 $scenarios = ['summary_counts', 'visits_and_missing_exits', 'visits_include_temporary', 'small_groups_hidden', 'small_groups_merged', 'reader_repeat_taps', 'adoption_funnel',
     'alert_rates', 'feature_counts', 'track_rejects_unknown', 'usage_endpoint', 'usage_endpoint_rejects_page_views', 'page_open_counted_once',
-    'range_parsing', 'admin_sees_page_without_names', 'security_needs_permission', 'csv_export', 'people_by_sex_and_needs'];
+    'range_parsing', 'admin_sees_page_without_names', 'security_needs_permission', 'csv_export', 'people_by_sex_and_needs', 'people_counts_temporary_visitors'];
 $scenario = $argv[1] ?? null;
 
 if ($scenario === null) {
@@ -129,6 +129,18 @@ switch ($scenario) {
         $v = analytics_visits($conn, $from, $to);
         $testCheck = static fn() => [$v['visits'] === 2 && $v['entries'] === 2,
             'a temporary user\'s entry and exit count as a visit in analytics, alongside registered accounts; got ' . json_encode(['visits' => $v['visits'], 'entries' => $v['entries']])];
+        break;
+    case 'people_counts_temporary_visitors':
+        // Temporary users who came are counted in "came to campus" by sex, alongside account holders.
+        $fem = $makeUser('fem'); $conn->query("UPDATE users SET sex = 'female' WHERE id = {$fem}");
+        $scan($fem, '2001-03-05 08:00:00', 'entry');
+        $tempCard = $prefix . 'TMPV';
+        $conn->query("INSERT INTO temporary_rfid_profiles (rfid_number, full_name, student_id, course, sex) VALUES ('{$tempCard}', 'Temp Male', '2026-TM', 'BSIT', 'male')");
+        $tvid = (int) $conn->insert_id;
+        $conn->query("INSERT INTO rfid_scans (user_id, temporary_profile_id, rfid_number, result, direction, reader_location, scanned_at) VALUES (NULL, {$tvid}, '{$tempCard}', 'recognized', 'entry', 'Zz Gate', '2001-03-05 09:00:00')");
+        $people = analytics_people($conn, $from, $to, false);
+        $testCheck = static fn() => [$people['visitors']['sex']['male'] === 1 && $people['visitors']['sex']['female'] === 1 && $people['visitors']['total'] === 2,
+            'temporary users who came are counted in "came to campus" by sex; got ' . json_encode($people['visitors']['sex'] + ['total' => $people['visitors']['total']])];
         break;
     case 'small_groups_hidden':
         foreach (range(1, 5) as $i) { $id = $makeUser("al{$i}", ['department_course' => 'BS Alpha']); $scan($id, '2001-03-05 08:00:00'); $scan($id, '2001-03-05 10:00:00', 'exit'); }
