@@ -8339,6 +8339,22 @@ body.mm-pro .geo-layout:fullscreen { padding: 0; background: var(--surface-soft)
 .an-finding-icon svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .an-findings-list p { margin: 0; color: var(--text); font-size: 14px; line-height: 1.55; }
 @media (max-width: 700px) { .an-findings-list li { grid-template-columns: minmax(0, 1fr); } }
+.an-finding-info { grid-column: 2; justify-self: start; display: inline-flex; align-items: center; gap: 6px; margin-top: 2px; padding: 3px 10px 3px 6px; border: 1px solid var(--line); border-radius: 999px; background: transparent; color: var(--muted); font-size: 12px; font-weight: 600; cursor: pointer; }
+.an-finding-info svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.an-finding-info:hover { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
+@media (max-width: 700px) { .an-finding-info { grid-column: 1; } }
+.an-formula-dialog { width: min(92vw, 480px); padding: 0; border: 1px solid var(--line); border-radius: 16px; background: var(--card, #fff); color: var(--text); box-shadow: 0 24px 60px rgba(0,0,0,.28); }
+.an-formula-dialog::backdrop { background: rgba(15,15,20,.5); backdrop-filter: blur(2px); }
+.an-formula-dialog form { margin: 0; }
+.an-formula-dialog header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 16px 18px; border-bottom: 1px solid var(--line); }
+.an-formula-dialog header h3 { margin: 0; font-size: 15px; }
+.an-formula-close { border: 0; background: transparent; color: var(--muted); font-size: 24px; line-height: 1; cursor: pointer; padding: 0 4px; }
+.an-formula-close:hover { color: var(--text); }
+.an-formula-list { display: grid; grid-template-columns: minmax(96px, auto) minmax(0, 1fr); gap: 8px 16px; margin: 0; padding: 16px 18px; }
+.an-formula-list dt { margin: 0; color: var(--muted); font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .03em; }
+.an-formula-list dd { margin: 0; font-size: 13.5px; line-height: 1.5; }
+.an-formula-note { margin: 0; padding: 0 18px 16px; color: var(--muted); font-size: 12px; }
+@media print { .an-finding-info { display: none; } }
 .an-sus-top { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 18px 28px; align-items: center; }
 .an-sus-score { display: grid; justify-items: start; gap: 2px; }
 .an-sus-score strong { font-size: 46px; line-height: 1; font-variant-numeric: tabular-nums; }

@@ -241,18 +241,44 @@ $staySection = static function (string $title, array $groups) use ($num): string
 // ---------- key findings: the period in plain sentences (for reports and the defense) ----------
 $findings = [];
 if ($summary['taps']) {
-    $findings[] = ['people', $num($summary['people']) . ' different ' . ($summary['people'] === 1 ? 'person' : 'people') . ' came to campus, with ' . $num($summary['taps']) . ' gate taps over ' . $num($range['days']) . ' day' . ($range['days'] === 1 ? '' : 's') . '.'];
-    $findings[] = ['check', analytics_percent($summary['recognized'], $summary['taps']) . ' of taps were recognized' . ($summary['scanMedianMs'] !== null ? '; a tap was saved in ' . $ms($summary['scanMedianMs']) . ' (95% within ' . $ms($summary['scanP95Ms']) . ').' : '.')];
+    $findings[] = ['people', $num($summary['people']) . ' different ' . ($summary['people'] === 1 ? 'person' : 'people') . ' came to campus, with ' . $num($summary['taps']) . ' gate taps over ' . $num($range['days']) . ' day' . ($range['days'] === 1 ? '' : 's') . '.', [
+        ['People counted', 'different people with at least one recognized tap in the period'],
+        ['Who is one person', 'their account, or their temporary-user record if they have no account yet'],
+        ['Total gate taps', $num($summary['taps'])],
+        ['Period', $num($range['days']) . ' day' . ($range['days'] === 1 ? '' : 's')],
+    ]];
+    $findings[] = ['check', analytics_percent($summary['recognized'], $summary['taps']) . ' of taps were recognized (' . $num($summary['recognized']) . ' of ' . $num($summary['taps']) . ')' . ($summary['scanMedianMs'] !== null ? '; a tap was saved in ' . $ms($summary['scanMedianMs']) . ' (95% within ' . $ms($summary['scanP95Ms']) . ').' : '.'), [
+        ['Total gate taps', $num($summary['taps']) . ' in this period'],
+        ['Recognized', $num($summary['recognized']) . ' taps matched a person or temporary user'],
+        ['Unknown cards', $num($summary['unrecognized'])],
+        ['Recognition rate', 'recognized &divide; total &times; 100 = ' . $num($summary['recognized']) . ' &divide; ' . $num($summary['taps']) . ' &times; 100 = ' . analytics_percent($summary['recognized'], $summary['taps'], 1)],
+        ['Tap save time', 'median time the server took to record one tap = ' . $ms($summary['scanMedianMs'])],
+        ['95% within', '95th percentile of the save time = ' . $ms($summary['scanP95Ms']) . ' (95 taps in 100 were saved at least this fast)'],
+    ]];
 }
-if ($visits['visits']) $findings[] = ['clock', 'The average visit lasted ' . analytics_duration($visits['avgStay']) . ' (median ' . analytics_duration($visits['medianStay']) . '); ' . analytics_percent($visits['missingExits'], $visits['entries']) . ' of visits had no exit tap.'];
+if ($visits['visits']) $findings[] = ['clock', 'The average visit lasted ' . analytics_duration($visits['avgStay']) . ' (median ' . analytics_duration($visits['medianStay']) . '); ' . analytics_percent($visits['missingExits'], $visits['entries']) . ' of visits had no exit tap.', [
+    ['A visit', 'an entry tap followed by an exit tap of the same person (' . $num($visits['visits']) . ' complete visits)'],
+    ['Average stay', 'mean of (exit time &minus; entry time) = ' . analytics_duration($visits['avgStay'])],
+    ['Median stay', 'the middle value = ' . analytics_duration($visits['medianStay'])],
+    ['No-exit rate', 'entries with no exit &divide; entries &times; 100 = ' . $num($visits['missingExits']) . ' &divide; ' . $num($visits['entries']) . ' &times; 100 = ' . analytics_percent($visits['missingExits'], $visits['entries'], 1)],
+]];
 $busiest = null;
 foreach ($report['heatmap'] as $dayIndex => $hours) foreach ($hours as $hour => $count) if ($count && (!$busiest || $count > $busiest[2])) $busiest = [$dayIndex, $hour, $count];
 if ($busiest) $findings[] = ['calendar', 'Busiest arrival time: ' . ['Mondays', 'Tuesdays', 'Wednesdays', 'Thursdays', 'Fridays', 'Saturdays', 'Sundays'][$busiest[0]] . ' around ' . date('g A', mktime($busiest[1], 0)) . '.'];
 if ($summary['alerts']) $findings[] = ['bell', $num($summary['alerts']) . ' alert' . ($summary['alerts'] === 1 ? ' was' : 's were') . ' sent; ' . ($alertTotals['app'] ? analytics_percent($alertTotals['seen'], $alertTotals['app']) . ' were seen in the app' . ($alerts['medianSeenSeconds'] !== null ? ' (typically within ' . analytics_duration($alerts['medianSeenSeconds']) . ')' : '')
         . ' and ' . analytics_percent($alertTotals['opened'], $alertTotals['app']) . ' were opened' . ($alerts['medianOpenSeconds'] !== null ? ' (typically within ' . analytics_duration($alerts['medianOpenSeconds']) . ')' : '') . '.' : 'none were delivered in the app.')];
 if ($report['offline']['scans']) $findings[] = ['cloud', $num($report['offline']['scans']) . ' taps were saved offline and all synced to the database, none lost'
-    . ($report['offline']['delaySeconds']['median'] !== null ? ' — typically after ' . analytics_duration($report['offline']['delaySeconds']['median']) . ' without internet, then uploaded as soon as the connection returned' : '') . '.'];
-if ($report['usability']['responses']) $findings[] = ['star', 'Usability (SUS): ' . number_format($report['usability']['mean'], 1) . ' out of 100, "' . sus_grade($report['usability']['mean']) . '", from ' . $num($report['usability']['responses']) . ' response' . ($report['usability']['responses'] === 1 ? '' : 's') . '.'];
+    . ($report['offline']['delaySeconds']['median'] !== null ? ' — typically after ' . analytics_duration($report['offline']['delaySeconds']['median']) . ' without internet, then uploaded as soon as the connection returned' : '') . '.', [
+    ['Offline taps', $num($report['offline']['scans']) . ' saved on a device, then synced to the server'],
+    ['Taps lost', '0 — a tap is cleared from the device only after the server confirms it saved'],
+    ['Time offline', 'synced time &minus; tap time (includes the whole outage) = typically ' . analytics_duration($report['offline']['delaySeconds']['median'])],
+]];
+if ($report['usability']['responses']) $findings[] = ['star', 'Usability (SUS): ' . number_format($report['usability']['mean'], 1) . ' out of 100, "' . sus_grade($report['usability']['mean']) . '", from ' . $num($report['usability']['responses']) . ' response' . ($report['usability']['responses'] === 1 ? '' : 's') . '.', [
+    ['Survey', 'System Usability Scale: 10 statements, each answered 1 (disagree) to 5 (agree)'],
+    ['Each response', 'odd items: answer &minus; 1; even items: 5 &minus; answer; summed and &times; 2.5 = a 0&ndash;100 score'],
+    ['Average', 'mean of all ' . $num($report['usability']['responses']) . ' responses = ' . number_format($report['usability']['mean'], 1) . ' out of 100'],
+    ['Benchmark', '68 is the standard average score; this is "' . sus_grade($report['usability']['mean']) . '"'],
+]];
 $adoptionShare = $adoption['registered'] ? analytics_percent($adoption['active'], $adoption['registered']) : null;
 if ($adoptionShare !== null) $findings[] = ['user', $adoptionShare . ' of the ' . $num($adoption['registered']) . ' accounts were active in this period.'];
 $findingLabels = ['people' => 'Attendance', 'check' => 'Accuracy and speed', 'clock' => 'Visits', 'calendar' => 'Peak time', 'bell' => 'Alerts',
@@ -313,11 +339,25 @@ require __DIR__ . '/../includes/admin_layout_start.php';
         </header>
         <?php if (!$findings): ?><p class="an-empty">Nothing recorded in this period yet.</p><?php else: ?>
         <ol class="an-findings-list">
-            <?php foreach ($findings as [$iconKey, $sentence]): ?>
-            <li><span class="an-finding-label"><span class="an-finding-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><?php echo $findingIcons[$iconKey]; ?></svg></span><span data-finding-label><?php echo e($findingLabels[$iconKey]); ?></span></span><p data-finding-text><?php echo e($sentence); ?></p></li>
+            <?php foreach ($findings as $finding): [$iconKey, $sentence] = $finding; $detail = $finding[2] ?? null; ?>
+            <li>
+                <span class="an-finding-label"><span class="an-finding-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><?php echo $findingIcons[$iconKey]; ?></svg></span><span data-finding-label><?php echo e($findingLabels[$iconKey]); ?></span></span>
+                <p data-finding-text><?php echo e($sentence); ?></p>
+                <?php if ($detail): ?>
+                <button type="button" class="an-finding-info" data-finding-info title="How this is measured" aria-label="How &quot;<?php echo e($findingLabels[$iconKey]); ?>&quot; is measured"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg><span>How it's measured</span></button>
+                <template data-finding-detail data-finding-title="<?php echo e($findingLabels[$iconKey]); ?>"><dl class="an-formula-list"><?php foreach ($detail as [$term, $how]): ?><dt><?php echo e($term); ?></dt><dd><?php echo $how; ?></dd><?php endforeach; ?></dl></template>
+                <?php endif; ?>
+            </li>
             <?php endforeach; ?>
         </ol>
         <?php endif; ?>
+        <dialog class="an-formula-dialog" data-finding-dialog aria-labelledby="an-formula-title">
+            <form method="dialog">
+                <header><h3 id="an-formula-title" data-formula-title>How it's measured</h3><button type="submit" class="an-formula-close" aria-label="Close">&times;</button></header>
+                <div data-formula-body></div>
+                <p class="an-formula-note">From this period's records. Percentages are rounded; the formula shows the exact counts.</p>
+            </form>
+        </dialog>
     </article>
     <div class="an-kpis">
         <?php foreach ([
@@ -695,6 +735,22 @@ require __DIR__ . '/../includes/admin_layout_start.php';
                 const label = copy.querySelector('span');
                 navigator.clipboard?.writeText(text).then(() => { label.textContent = 'Copied'; setTimeout(() => { label.textContent = 'Copy findings'; }, 1500); });
             }
+            // "How it's measured" opens a popup with the formula for that finding.
+            const info = event.target.closest('[data-finding-info]');
+            if (info) {
+                const tpl = info.parentElement.querySelector('[data-finding-detail]');
+                const dialog = document.querySelector('[data-finding-dialog]');
+                if (tpl && dialog) {
+                    dialog.querySelector('[data-formula-title]').textContent = tpl.dataset.findingTitle + ' — how it’s measured';
+                    const body = dialog.querySelector('[data-formula-body]');
+                    body.replaceChildren(tpl.content.cloneNode(true));
+                    (dialog.showModal ? dialog.showModal() : dialog.setAttribute('open', ''));
+                }
+            }
+        });
+        // Click the backdrop (outside the form) to close.
+        document.querySelector('[data-finding-dialog]')?.addEventListener('click', (event) => {
+            if (event.target.hasAttribute('data-finding-dialog')) event.target.close();
         });
         // Tabs: one section at a time, kept in the address (#an-people) so a link or refresh opens the same tab.
         window.campusAnalyticsShow = (id, user) => {
