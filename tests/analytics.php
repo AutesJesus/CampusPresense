@@ -8,7 +8,7 @@ if (PHP_SAPI !== 'cli') {
     exit;
 }
 
-$scenarios = ['summary_counts', 'visits_and_missing_exits', 'small_groups_hidden', 'small_groups_merged', 'reader_repeat_taps', 'adoption_funnel',
+$scenarios = ['summary_counts', 'visits_and_missing_exits', 'visits_include_temporary', 'small_groups_hidden', 'small_groups_merged', 'reader_repeat_taps', 'adoption_funnel',
     'alert_rates', 'feature_counts', 'track_rejects_unknown', 'usage_endpoint', 'usage_endpoint_rejects_page_views', 'page_open_counted_once',
     'range_parsing', 'admin_sees_page_without_names', 'security_needs_permission', 'csv_export', 'people_by_sex_and_needs'];
 $scenario = $argv[1] ?? null;
@@ -116,6 +116,19 @@ switch ($scenario) {
         $v = analytics_visits($conn, $from, $to);
         $testCheck = static fn() => [$v['visits'] === 1 && $v['missingExits'] === 1 && $v['entries'] === 2 && (int) $v['avgStay'] === 4 * 3600,
             'an entry and exit make a 4-hour visit, a repeat tap is ignored, and a day ending on an entry is a missing exit'];
+        break;
+    case 'visits_include_temporary':
+        // A temporary user's entry and exit count as a visit, the same as a registered account.
+        $reg = $makeUser('reg');
+        $scan($reg, '2001-03-05 08:00:00', 'entry'); $scan($reg, '2001-03-05 10:00:00', 'exit');
+        $tempCard = $prefix . 'TMP';
+        $conn->query("INSERT INTO temporary_rfid_profiles (rfid_number, full_name, student_id, course, year_level, sex) VALUES ('{$tempCard}', 'Temp Person', '2026-T', 'BS Alpha', 2, 'female')");
+        $tid = (int) $conn->insert_id;
+        $conn->query("INSERT INTO rfid_scans (user_id, temporary_profile_id, rfid_number, result, direction, reader_location, scanned_at) VALUES (NULL, {$tid}, '{$tempCard}', 'recognized', 'entry', 'Zz Gate', '2001-03-05 09:00:00')");
+        $conn->query("INSERT INTO rfid_scans (user_id, temporary_profile_id, rfid_number, result, direction, reader_location, scanned_at) VALUES (NULL, {$tid}, '{$tempCard}', 'recognized', 'exit', 'Zz Gate', '2001-03-05 11:30:00')");
+        $v = analytics_visits($conn, $from, $to);
+        $testCheck = static fn() => [$v['visits'] === 2 && $v['entries'] === 2,
+            'a temporary user\'s entry and exit count as a visit in analytics, alongside registered accounts; got ' . json_encode(['visits' => $v['visits'], 'entries' => $v['entries']])];
         break;
     case 'small_groups_hidden':
         foreach (range(1, 5) as $i) { $id = $makeUser("al{$i}", ['department_course' => 'BS Alpha']); $scan($id, '2001-03-05 08:00:00'); $scan($id, '2001-03-05 10:00:00', 'exit'); }

@@ -204,25 +204,27 @@ function analytics_heatmap(mysqli $conn, string $from, string $to): array
  */
 function analytics_visits(mysqli $conn, string $from, string $to): array
 {
-    $rows = analytics_rows($conn, "SELECT s.user_id, s.direction, s.reader_location, UNIX_TIMESTAMP(s.scanned_at) AS ts, DATE(s.scanned_at) AS day,
-            COALESCE(NULLIF(TRIM(u.department_course), ''), 'Not set') AS department, u.year_level, u.account_role, u.sex
-        FROM rfid_scans s INNER JOIN users u ON u.id = s.user_id
-        WHERE s.result = 'recognized' AND s.scanned_at >= ? AND s.scanned_at < ?
-        ORDER BY s.user_id, s.scanned_at, s.id", 'ss', [$from, $to]);
+    // Temporary users count too: a person is their account, or their temporary-user record when they have no account.
+    $rows = analytics_rows($conn, "SELECT COALESCE(CONCAT('u', s.user_id), CONCAT('t', s.temporary_profile_id)) AS person, s.direction, s.reader_location, UNIX_TIMESTAMP(s.scanned_at) AS ts, DATE(s.scanned_at) AS day,
+            COALESCE(NULLIF(TRIM(u.department_course), ''), NULLIF(TRIM(tp.course), ''), 'Not set') AS department,
+            COALESCE(u.year_level, tp.year_level) AS year_level, COALESCE(u.account_role, 'student') AS account_role, COALESCE(u.sex, tp.sex) AS sex
+        FROM rfid_scans s LEFT JOIN users u ON u.id = s.user_id LEFT JOIN temporary_rfid_profiles tp ON tp.id = s.temporary_profile_id
+        WHERE s.result = 'recognized' AND (s.user_id IS NOT NULL OR s.temporary_profile_id IS NOT NULL) AND s.scanned_at >= ? AND s.scanned_at < ?
+        ORDER BY person, s.scanned_at, s.id", 'ss', [$from, $to]);
     $today = date('Y-m-d');
     $days = [];
     $previous = null;
     foreach ($rows as $row) {
         $direction = ($row['direction'] ?? 'entry') === 'exit' ? 'exit' : 'entry';
         $ts = (int) $row['ts'];
-        if ($previous && $previous['user'] === $row['user_id'] && $previous['direction'] === $direction
+        if ($previous && $previous['user'] === $row['person'] && $previous['direction'] === $direction
             && $previous['reader'] === $row['reader_location'] && $ts - $previous['ts'] <= ANALYTICS_REPEAT_SECONDS) {
             $previous['ts'] = $ts;
             continue;
         }
-        $previous = ['user' => $row['user_id'], 'direction' => $direction, 'reader' => $row['reader_location'], 'ts' => $ts];
-        $key = $row['user_id'] . '|' . $row['day'];
-        $days[$key] ??= ['user' => (int) $row['user_id'], 'day' => $row['day'], 'open' => null, 'seconds' => 0, 'paired' => false, 'last' => null,
+        $previous = ['user' => $row['person'], 'direction' => $direction, 'reader' => $row['reader_location'], 'ts' => $ts];
+        $key = $row['person'] . '|' . $row['day'];
+        $days[$key] ??= ['user' => $row['person'], 'day' => $row['day'], 'open' => null, 'seconds' => 0, 'paired' => false, 'last' => null,
             'department' => $row['department'], 'sex' => ['male' => 'Male', 'female' => 'Female'][$row['sex'] ?? ''] ?? 'Not given',
             'year' => $row['account_role'] === 'employee' ? 'Employees' : ($row['year_level'] ? analytics_year_label((int) $row['year_level']) : 'Not set')];
         $visit = &$days[$key];

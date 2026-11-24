@@ -7,7 +7,7 @@ if (PHP_SAPI !== 'cli') {
     exit;
 }
 
-$scenarios = ['clocks_aligned', 'todays_scan_counted', 'live_matches_page', 'on_campus_rule', 'feed_folds_repeats', 'insights_math', 'occupancy_today'];
+$scenarios = ['clocks_aligned', 'todays_scan_counted', 'live_matches_page', 'on_campus_rule', 'feed_folds_repeats', 'feed_names_temporary', 'insights_math', 'occupancy_today'];
 $scenario = $argv[1] ?? null;
 
 if ($scenario === null) {
@@ -116,6 +116,18 @@ switch ($scenario) {
             $feed = dashboard_feed($conn, 6);
             return [($feed[0]['kind'] ?? '') === 'exit' && $feed[0]['count'] === 1 && ($feed[1]['kind'] ?? '') === 'entry' && $feed[1]['count'] === 5 && $feed[1]['user_name'] === 'Feed Tester',
                 'repeated taps by the same person at the same gate fold into one feed row (×5)'];
+        };
+        break;
+    case 'feed_names_temporary':
+        // A temporary user's recognized tap shows their name in the live feed, not "Unknown card".
+        $tempCard = 'ZZDASHTMP' . strtoupper(bin2hex(random_bytes(3)));
+        $conn->query("INSERT INTO temporary_rfid_profiles (rfid_number, full_name, student_id, course) VALUES ('{$tempCard}', 'Tempo Visitor', '2026-TMP', 'BSIT')");
+        $tempId = (int) $conn->insert_id;
+        $conn->query("INSERT INTO rfid_scans (user_id, temporary_profile_id, rfid_number, result, direction, reader_location, scanned_at) VALUES (NULL, {$tempId}, '{$tempCard}', 'recognized', 'entry', 'Temp Gate', NOW() + INTERVAL 20 MINUTE)");
+        $testCheck = static function () use ($conn): array {
+            $feed = dashboard_feed($conn, 6);
+            return [($feed[0]['user_name'] ?? '') === 'Tempo Visitor' && ($feed[0]['kind'] ?? '') === 'entry' && ($feed[0]['initials'] ?? '') === 'TV',
+                'a temporary user\'s tap shows their name and initials in the live feed, not "Unknown card"'];
         };
         break;
     case 'insights_math':

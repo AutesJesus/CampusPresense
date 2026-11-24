@@ -93,7 +93,7 @@ for ($date = $startDate; $date <= $endDate; $date = $date->modify('+1 day')) {
 }
 
 // ---------- traffic patterns ----------
-$departmentQuery = $conn->prepare("SELECT COALESCE(NULLIF(u.department_course, ''), 'Unspecified') AS department, COUNT(*) AS total FROM rfid_scans s INNER JOIN users u ON u.id = s.user_id WHERE s.source = 'card' AND s.result = 'recognized' AND s.direction IN ('entry', 'exit') AND s.scanned_at >= ? AND s.scanned_at < ? GROUP BY department ORDER BY total DESC, department LIMIT 6");
+$departmentQuery = $conn->prepare("SELECT COALESCE(NULLIF(u.department_course, ''), NULLIF(tp.course, ''), 'Unspecified') AS department, COUNT(*) AS total FROM rfid_scans s LEFT JOIN users u ON u.id = s.user_id LEFT JOIN temporary_rfid_profiles tp ON tp.id = s.temporary_profile_id WHERE s.source = 'card' AND s.result = 'recognized' AND s.direction IN ('entry', 'exit') AND (s.user_id IS NOT NULL OR s.temporary_profile_id IS NOT NULL) AND s.scanned_at >= ? AND s.scanned_at < ? GROUP BY department ORDER BY total DESC, department LIMIT 6");
 $departmentQuery->bind_param('ss', $periodStartAt, $periodEndAt);
 $departmentQuery->execute();
 $departmentScans = array_map(static fn($row) => ['label' => $row['department'], 'total' => (int) $row['total']], $departmentQuery->get_result()->fetch_all(MYSQLI_ASSOC));
@@ -122,7 +122,16 @@ $occupancy = dashboard_occupancy_today($conn);
 $insights = dashboard_insights($conn, $periodStartAt, $periodEndAt);
 $gates = dashboard_gates($conn, $periodStartAt, $periodEndAt);
 $maxGate = $gates ? max(array_column($gates, 'total')) : 1;
-$newUsers = $conn->query('SELECT id, username, first_name, last_name, department_course, account_role, profile_picture, created_at FROM users WHERE deleted_at IS NULL ORDER BY created_at DESC LIMIT 5')->fetch_all(MYSQLI_ASSOC);
+// New accounts and temporary users together, newest first.
+$newUsers = $conn->query("
+    SELECT id, username, first_name, last_name, department_course, account_role, profile_picture, created_at, 'account' AS kind
+    FROM users WHERE deleted_at IS NULL
+    UNION ALL
+    SELECT t.id, t.full_name AS username, t.full_name AS first_name, '' AS last_name, t.course AS department_course,
+        'temporary user' AS account_role, t.profile_picture, t.created_at, 'temporary' AS kind
+    FROM temporary_rfid_profiles t WHERE NOT EXISTS (SELECT 1 FROM users u WHERE u.rfid_number = t.rfid_number AND u.deleted_at IS NULL)
+    ORDER BY created_at DESC LIMIT 5")->fetch_all(MYSQLI_ASSOC);
+$temporaryCount = (int) $conn->query('SELECT COUNT(*) AS total FROM temporary_rfid_profiles t WHERE NOT EXISTS (SELECT 1 FROM users u WHERE u.rfid_number = t.rfid_number AND u.deleted_at IS NULL)')->fetch_assoc()['total'];
 
 $activeNav = 'home';
 $pageTitle = 'Admin Dashboard | Campus Presence';
@@ -340,11 +349,11 @@ $chartTotalExits = array_sum(array_column($chartDays, 'exit'));
     </section>
 
     <section class="card dash-card" aria-labelledby="new-title">
-        <header class="dash-card-head"><div><h3 id="new-title">New accounts</h3><p><?php echo number_format($userCount); ?> registered people</p></div><a class="btn btn-outline btn-sm" href="users.php?sort=newest">Manage users</a></header>
+        <header class="dash-card-head"><div><h3 id="new-title">New accounts</h3><p><?php echo number_format($userCount); ?> registered<?php echo $temporaryCount ? ' · ' . number_format($temporaryCount) . ' temporary' : ''; ?></p></div><a class="btn btn-outline btn-sm" href="users.php?sort=newest">Manage users</a></header>
         <?php if (!$newUsers): ?><p class="dash-empty">No users registered yet.</p><?php else: ?>
         <ul class="dash-people">
             <?php foreach ($newUsers as $person): ?>
-            <li><a href="users.php?id=<?php echo (int) $person['id']; ?>">
+            <li><a href="<?php echo ($person['kind'] ?? 'account') === 'temporary' ? 'users.php?status=temporary' : 'users.php?id=' . (int) $person['id']; ?>">
                 <?php echo user_avatar($person, 'dash-feed-avatar'); ?>
                 <span class="dash-feed-copy"><strong><?php echo e(trim($person['first_name'] . ' ' . $person['last_name']) ?: $person['username']); ?></strong><small><?php echo e(ucfirst((string) $person['account_role']) . ($person['department_course'] ? ' · ' . $person['department_course'] : '')); ?></small></span>
                 <time datetime="<?php echo e(date('c', strtotime($person['created_at']))); ?>"><?php echo e(friendly_time($person['created_at'])); ?></time>

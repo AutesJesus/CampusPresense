@@ -15,8 +15,11 @@ const DASHBOARD_FEED_GROUP_SECONDS = 300;
 function dashboard_feed(mysqli $conn, int $limit = 6): array
 {
     $result = $conn->query("SELECT s.rfid_number, s.result, s.direction, s.scanned_at, s.reader_location, u.id AS user_id, u.first_name, u.last_name, u.profile_picture,
+            tp.id AS temp_id, tp.full_name AS temp_name, tp.profile_picture AS temp_picture,
             a.username AS scanned_by, TIMESTAMPDIFF(SECOND, s.scanned_at, NOW()) AS seconds_ago
-        FROM rfid_scans s LEFT JOIN users u ON u.id = s.user_id LEFT JOIN admins a ON a.id = s.scanned_by_admin_id
+        FROM rfid_scans s LEFT JOIN users u ON u.id = s.user_id
+            LEFT JOIN temporary_rfid_profiles tp ON tp.id = s.temporary_profile_id
+            LEFT JOIN admins a ON a.id = s.scanned_by_admin_id
         WHERE s.source = 'card'
         ORDER BY s.scanned_at DESC, s.id DESC LIMIT " . max(1, $limit * 8));
     $rows = [];
@@ -32,15 +35,28 @@ function dashboard_feed(mysqli $conn, int $limit = 6): array
             continue;
         }
         if (count($rows) === $limit) break;
-        $name = $scan['result'] === 'flagged' ? 'Card reported missing' : (trim(($scan['first_name'] ?? '') . ' ' . ($scan['last_name'] ?? '')) ?: 'Unknown card');
+        $registeredName = trim(($scan['first_name'] ?? '') . ' ' . ($scan['last_name'] ?? ''));
+        $temporaryName = trim((string) ($scan['temp_name'] ?? ''));
+        // A temporary user's tap shows their name, not "Unknown card".
+        if ($scan['result'] === 'flagged') $name = 'Card reported missing';
+        elseif ($registeredName !== '') $name = $registeredName;
+        elseif ($temporaryName !== '') $name = $temporaryName;
+        else $name = 'Unknown card';
+        $temporaryWords = $temporaryName !== '' ? preg_split('/\s+/', $temporaryName) : [];
+        $temporaryInitials = $temporaryWords ? strtoupper(mb_substr($temporaryWords[0], 0, 1) . (count($temporaryWords) > 1 ? mb_substr((string) end($temporaryWords), 0, 1) : '')) : '';
+        $photo = '';
+        if ($scan['result'] === 'recognized') {
+            if ($scan['user_id'] && $scan['profile_picture']) $photo = '../' . $scan['profile_picture'];
+            elseif ($temporaryName !== '' && $scan['temp_picture']) $photo = '../' . $scan['temp_picture'];
+        }
         $rows[] = [
             'kind' => $kind,
             'card' => $scan['rfid_number'],
             'reader' => $reader,
             'user_id' => $scan['user_id'] ? (int) $scan['user_id'] : null,
             'user_name' => $name,
-            'initials' => $scan['user_id'] ? user_initials($scan) : '',
-            'picture' => $scan['user_id'] && $scan['result'] === 'recognized' && $scan['profile_picture'] ? '../' . $scan['profile_picture'] : '',
+            'initials' => $scan['user_id'] ? user_initials($scan) : ($scan['result'] === 'recognized' ? $temporaryInitials : ''),
+            'picture' => $photo,
             'scanned_by' => $scan['scanned_by'] ?: '',
             'ago' => time_ago($scan['scanned_at'], (int) $scan['seconds_ago']),
             'scanned_iso' => date('c', strtotime($scan['scanned_at'])),
