@@ -139,8 +139,12 @@ switch ($scenario) {
         $tvid = (int) $conn->insert_id;
         $conn->query("INSERT INTO rfid_scans (user_id, temporary_profile_id, rfid_number, result, direction, reader_location, scanned_at) VALUES (NULL, {$tvid}, '{$tempCard}', 'recognized', 'entry', 'Zz Gate', '2001-03-05 09:00:00')");
         $people = analytics_people($conn, $from, $to, false);
-        $testCheck = static fn() => [$people['visitors']['sex']['male'] === 1 && $people['visitors']['sex']['female'] === 1 && $people['visitors']['total'] === 2,
-            'temporary users who came are counted in "came to campus" by sex; got ' . json_encode($people['visitors']['sex'] + ['total' => $people['visitors']['total']])];
+        $v = $people['visitors'];
+        $testCheck = static fn() => [$v['sex']['male'] === 1 && $v['sex']['female'] === 1 && $v['total'] === 2
+            // The split keeps account holders and temporary users separate: 1 female account, 1 male temporary.
+            && $v['accountSex']['female'] === 1 && $v['accountSex']['male'] === 0 && $v['accountTotal'] === 1
+            && $v['tempSex']['male'] === 1 && $v['tempSex']['female'] === 0 && $v['tempTotal'] === 1,
+            'temporary users who came are counted in "came to campus" by sex, split from account holders; got ' . json_encode(['sex' => $v['sex'], 'account' => $v['accountSex'], 'temp' => $v['tempSex']])];
         break;
     case 'small_groups_hidden':
         foreach (range(1, 5) as $i) { $id = $makeUser("al{$i}", ['department_course' => 'BS Alpha']); $scan($id, '2001-03-05 08:00:00'); $scan($id, '2001-03-05 10:00:00', 'exit'); }
@@ -190,9 +194,14 @@ switch ($scenario) {
         $makeUser('later', ['created_at' => '2001-05-01 00:00:00']); // after the period
         $scan($a, '2001-03-05 08:00:00');
         $event('view.home', $b, '2001-03-10 10:00:00');
+        // Two temporary cards: one tapped in, one never did; a third is already linked to an account and must not count.
+        $conn->query("INSERT INTO temporary_rfid_profiles (rfid_number, full_name, created_at) VALUES ('ZZTMPA', 'Temp A', '2001-02-01 00:00:00'), ('ZZTMPB', 'Temp B', '2001-02-01 00:00:00'), ('ZZRF1', 'Already linked', '2001-02-01 00:00:00')");
+        $tmpA = (int) $conn->query("SELECT id FROM temporary_rfid_profiles WHERE rfid_number = 'ZZTMPA'")->fetch_assoc()['id'];
+        $conn->query("INSERT INTO rfid_scans (user_id, temporary_profile_id, rfid_number, result, direction, reader_location, scanned_at) VALUES (NULL, {$tmpA}, 'ZZTMPA', 'recognized', 'entry', 'Zz Gate', '2001-03-05 08:30:00')");
         $f = analytics_adoption($conn, $from, $to);
-        $testCheck = static fn() => [$f['registered'] === 3 && $f['verified'] === 2 && $f['cardLinked'] === 1 && $f['tapped'] === 1 && $f['active'] === 1 && $f['employees'] === 1 && $f['beforePeriod'] === 3,
-            'the funnel counts accounts as of the end of the period'];
+        $testCheck = static fn() => [$f['registered'] === 3 && $f['verified'] === 2 && $f['cardLinked'] === 1 && $f['tapped'] === 1 && $f['active'] === 1 && $f['employees'] === 1 && $f['beforePeriod'] === 3
+            && $f['tempCards'] === 2 && $f['tempTapped'] === 1,
+            'the funnel counts accounts as of the end of the period, plus temporary cards (linked ones excluded); got ' . json_encode(['tempCards' => $f['tempCards'], 'tempTapped' => $f['tempTapped']])];
         break;
     case 'alert_rates':
         $ids = [$makeUser('a'), $makeUser('b'), $makeUser('c'), $makeUser('d')];

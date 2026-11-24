@@ -379,7 +379,7 @@ require __DIR__ . '/../includes/admin_layout_start.php';
     <h3 class="an-section-title" id="an-attendance-title">Attendance</h3>
     <div class="an-grid">
         <article class="card an-card an-span-2">
-            <header class="an-card-head"><h3>People on campus per <?php echo $range['weekly'] ? 'week' : 'day'; ?></h3><p>Different people with a recognized tap. Hover a bar for taps, entries and exits.</p></header>
+            <header class="an-card-head"><h3>People on campus per <?php echo $range['weekly'] ? 'week' : 'day'; ?></h3><p>Different people with a recognized tap, account holders and temporary users alike. Hover a bar for taps, entries and exits.</p></header>
             <?php if ($summary['taps']): ?>
                 <?php echo $barChart($timeline, 'people', static fn($p) => $pointLabel($p['date']) . ': ' . $p['people'] . ' people · ' . $p['taps'] . ' taps · ' . $p['entries'] . ' in / ' . $p['exits'] . ' out', 'an-chart-people'); ?>
             <?php else: ?><p class="an-empty">No gate taps in this period.</p><?php endif; ?>
@@ -438,31 +438,41 @@ require __DIR__ . '/../includes/admin_layout_start.php';
     <h3 class="an-section-title" id="an-people-title">People</h3>
     <div class="an-grid">
         <article class="card an-card">
-            <header class="an-card-head"><h3>Sex mix</h3><p>Share of all accounts and of people who came to campus in this period. Hover a segment for the count.</p></header>
+            <header class="an-card-head"><h3>Sex mix</h3><p>Share of all accounts and of people who came to campus in this period (including temporary users). Hover a segment for the count.</p></header>
             <?php echo $shareRows([['All accounts', $people['accounts']['sex']], ['Came to campus', $people['visitors']['sex']]], [['male', 'Male', 'is-s1'], ['female', 'Female', 'is-s5'], ['unspecified', 'Not given', 'is-muted']]); ?>
         </article>
         <article class="card an-card an-span-2">
-            <header class="an-card-head"><h3>Who the accounts and visitors are</h3><p>From people's profiles. "Came to campus" is anyone with an entry tap in this period, including temporary users; "Share of visitors" is each group's share of everyone who came.<?php echo $people['withNeeds'] ? ' Assistance numbers are shown to campus safety staff only.' : ''; ?></p></header>
+            <header class="an-card-head"><h3>Who the accounts and visitors are</h3><p>From people's profiles. "Came to campus" is anyone with an entry tap in this period, split into account holders and temporary users (cards that worked before the holder registered). "Share of visitors" is each group's share of everyone who came.<?php echo $people['withNeeds'] ? ' Assistance numbers are shown to campus safety staff only.' : ''; ?></p></header>
             <div class="an-table-wrap"><table class="an-table">
-                <thead><tr><th>Group</th><th class="num">Accounts</th><th class="num">Came to campus</th><th>Share of visitors</th></tr></thead>
+                <thead>
+                    <tr><th rowspan="2">Group</th><th class="num" rowspan="2">Accounts</th><th class="num an-colgroup" colspan="3">Came to campus</th><th rowspan="2">Share of visitors</th></tr>
+                    <tr><th class="num an-subhead">Accounts</th><th class="num an-subhead">Temporary</th><th class="num an-subhead">Total</th></tr>
+                </thead>
                 <tbody>
                     <?php
+                    // Rows: [label, accounts, cameFromAccounts, cameTemporary (null = n/a), cameTotal, sensitive, class]
                     $peopleRows = [];
-                    foreach (ACCESSIBILITY_SEX_LABELS as $key => $label) $peopleRows[] = [$label, $people['accounts']['sex'][$key], $people['visitors']['sex'][$key], false, ''];
+                    foreach (ACCESSIBILITY_SEX_LABELS as $key => $label) $peopleRows[] = [$label, $people['accounts']['sex'][$key], $people['visitors']['accountSex'][$key], $people['visitors']['tempSex'][$key], $people['visitors']['sex'][$key], false, ''];
                     if ($people['withNeeds']) {
-                        $peopleRows[] = ['Needs assistance (any)', $people['accounts']['anyNeed'], $people['visitors']['anyNeed'], true, 'is-group'];
-                        foreach ($people['accounts']['needs'] as $code => $count) $peopleRows[] = [ASSISTANCE_NEEDS[$code], $count, $people['visitors']['needs'][$code], true, 'is-sub'];
-                        foreach ($people['accounts']['pwd'] as $code => $count) if ($count) $peopleRows[] = ['PWD: ' . PWD_TYPES[$code], $count, $people['visitors']['pwd'][$code], true, 'is-sub'];
+                        // Temporary users carry no assistance profile, so these rows are account holders only.
+                        $peopleRows[] = ['Needs assistance (any)', $people['accounts']['anyNeed'], $people['visitors']['anyNeed'], null, $people['visitors']['anyNeed'], true, 'is-group'];
+                        foreach ($people['accounts']['needs'] as $code => $count) $peopleRows[] = [ASSISTANCE_NEEDS[$code], $count, $people['visitors']['needs'][$code], null, $people['visitors']['needs'][$code], true, 'is-sub'];
+                        foreach ($people['accounts']['pwd'] as $code => $count) if ($count) $peopleRows[] = ['PWD: ' . PWD_TYPES[$code], $count, $people['visitors']['pwd'][$code], null, $people['visitors']['pwd'][$code], true, 'is-sub'];
                     }
-                    foreach ($peopleRows as [$label, $accountsCount, $visitorsCount, $sensitive, $class]):
+                    $totalCame = (int) $people['visitors']['total'];
+                    foreach ($peopleRows as [$label, $accountsCount, $cameAccounts, $cameTemp, $cameTotal, $sensitive, $class]):
                         $hide = $sensitive && $accountsCount > 0 && $accountsCount < ANALYTICS_MIN_GROUP; ?>
                     <tr class="<?php echo $class; ?>"><td><?php echo e($label); ?></td>
                         <td class="num"><?php echo $sensitive ? e(analytics_small($accountsCount)) : $num($accountsCount); ?></td>
-                        <td class="num"><?php echo $sensitive ? e(analytics_small($visitorsCount)) : $num($visitorsCount); ?></td>
-                        <?php $totalCame = (int) $people['visitors']['total']; ?>
-                        <td><?php if ($totalCame && !$hide): $share = $visitorsCount / $totalCame; ?><span class="an-meter"><i style="width:<?php echo round(min(1, $share) * 100, 1); ?>%"></i></span><b><?php echo e(analytics_percent($visitorsCount, $totalCame)); ?></b><?php else: ?><span class="an-muted">—</span><?php endif; ?></td></tr>
+                        <td class="num"><?php echo $sensitive ? e(analytics_small((int) $cameAccounts)) : $num((int) $cameAccounts); ?></td>
+                        <td class="num"><?php echo $cameTemp === null ? '<span class="an-muted">—</span>' : $num((int) $cameTemp); ?></td>
+                        <td class="num"><strong><?php echo $sensitive ? e(analytics_small((int) $cameTotal)) : $num((int) $cameTotal); ?></strong></td>
+                        <td><?php if ($totalCame && !$hide): $share = (int) $cameTotal / $totalCame; ?><span class="an-meter"><i style="width:<?php echo round(min(1, $share) * 100, 1); ?>%"></i></span><b><?php echo e(analytics_percent((int) $cameTotal, $totalCame)); ?></b><?php else: ?><span class="an-muted">—</span><?php endif; ?></td></tr>
                     <?php endforeach; ?>
                 </tbody>
+                <tfoot>
+                    <tr class="is-total"><td>Everyone who came</td><td class="num"><span class="an-muted">—</span></td><td class="num"><?php echo $num((int) $people['visitors']['accountTotal']); ?></td><td class="num"><?php echo $num((int) $people['visitors']['tempTotal']); ?></td><td class="num"><strong><?php echo $num($totalCame); ?></strong></td><td><?php echo $totalCame ? '<b>100%</b>' : '<span class="an-muted">—</span>'; ?></td></tr>
+                </tfoot>
             </table></div>
             <p class="an-chips"><span><?php echo $num($people['accounts']['sexAnswered']); ?> of <?php echo $num($people['accounts']['total']); ?> answered sex (<?php echo e(analytics_percent($people['accounts']['sexAnswered'], $people['accounts']['total'])); ?>)</span><span><?php echo $num($people['accounts']['needsAnswered']); ?> answered the assistance question (<?php echo e(analytics_percent($people['accounts']['needsAnswered'], $people['accounts']['total'])); ?>)</span></p>
         </article>
@@ -561,7 +571,7 @@ require __DIR__ . '/../includes/admin_layout_start.php';
                         <span class="an-funnel-value"><b><?php echo $num($value); ?></b><small><?php echo e(analytics_percent($value, $adoption['registered'])); ?></small></span></li>
                 <?php endforeach; ?>
             </ol>
-            <p class="an-chips"><span><?php echo $num($adoption['students']); ?> student<?php echo $adoption['students'] === 1 ? '' : 's'; ?></span><span><?php echo $num($adoption['employees']); ?> employee<?php echo $adoption['employees'] === 1 ? '' : 's'; ?></span><?php if ($adoption['pendingRoles']): ?><span class="is-warn"><?php echo $num($adoption['pendingRoles']); ?> role request<?php echo $adoption['pendingRoles'] === 1 ? '' : 's'; ?> waiting</span><?php endif; ?></p>
+            <p class="an-chips"><span><?php echo $num($adoption['students']); ?> student<?php echo $adoption['students'] === 1 ? '' : 's'; ?></span><span><?php echo $num($adoption['employees']); ?> employee<?php echo $adoption['employees'] === 1 ? '' : 's'; ?></span><?php if ($adoption['tempCards']): ?><span title="Cards that worked at the gates before the holder registered an account"><?php echo $num($adoption['tempCards']); ?> temporary card<?php echo $adoption['tempCards'] === 1 ? '' : 's'; ?><?php echo $adoption['tempTapped'] ? ' · ' . $num($adoption['tempTapped']) . ' tapped in' : ''; ?></span><?php endif; ?><?php if ($adoption['pendingRoles']): ?><span class="is-warn"><?php echo $num($adoption['pendingRoles']); ?> role request<?php echo $adoption['pendingRoles'] === 1 ? '' : 's'; ?> waiting</span><?php endif; ?></p>
         </article>
         <article class="card an-card">
             <header class="an-card-head"><h3>Accounts over time</h3><p>Running total of registered accounts</p></header>

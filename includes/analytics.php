@@ -274,6 +274,11 @@ function analytics_people(mysqli $conn, string $from, string $to, bool $withNeed
           AND EXISTS (SELECT 1 FROM rfid_scans s WHERE s.temporary_profile_id = t.id AND s.result = 'recognized' AND s.direction = 'entry'
               AND s.scanned_at >= '{$fromSql}' AND s.scanned_at < '{$toSql}')")->fetch_assoc();
     $tMale = (int) $tempVisitors['male']; $tFemale = (int) $tempVisitors['female']; $tTotal = (int) $tempVisitors['total'];
+    // Keep the account-only and temporary breakdowns so the page can show "accounts / temporary / total" side by side.
+    $visitors['accountSex'] = $visitors['sex'];
+    $visitors['accountTotal'] = (int) $visitors['total'];
+    $visitors['tempSex'] = ['male' => $tMale, 'female' => $tFemale, 'unspecified' => max(0, $tTotal - $tMale - $tFemale)];
+    $visitors['tempTotal'] = $tTotal;
     $visitors['sex']['male'] += $tMale;
     $visitors['sex']['female'] += $tFemale;
     $visitors['sex']['unspecified'] += max(0, $tTotal - $tMale - $tFemale);
@@ -375,6 +380,12 @@ function analytics_adoption(mysqli $conn, string $from, string $to): array
             EXISTS (SELECT 1 FROM usage_events e WHERE e.user_id = u.id AND e.created_at >= ? AND e.created_at < ?)
             OR EXISTS (SELECT 1 FROM authentication_attempts a WHERE a.account_type = 'user' AND a.succeeded = 1 AND a.username = u.username AND a.attempted_at >= ? AND a.attempted_at < ?))",
         'sssss', [$to, $from, $to, $from, $to])[0]['n'] ?? 0;
+    // Temporary cards: a card given a profile before it was registered, not (yet) linked to an account.
+    $tempCards = (int) (analytics_rows($conn, "SELECT COUNT(*) AS n FROM temporary_rfid_profiles t
+        WHERE t.created_at < ? AND NOT EXISTS (SELECT 1 FROM users u WHERE u.rfid_number = t.rfid_number AND u.deleted_at IS NULL)", 's', [$to])[0]['n'] ?? 0);
+    $tempTapped = (int) (analytics_rows($conn, "SELECT COUNT(*) AS n FROM temporary_rfid_profiles t
+        WHERE t.created_at < ? AND NOT EXISTS (SELECT 1 FROM users u WHERE u.rfid_number = t.rfid_number AND u.deleted_at IS NULL)
+          AND EXISTS (SELECT 1 FROM rfid_scans s WHERE s.temporary_profile_id = t.id AND s.result = 'recognized' AND s.scanned_at < ?)", 'ss', [$to, $to])[0]['n'] ?? 0);
     $registered = (int) $row['registered'];
     return [
         'registered' => $registered,
@@ -386,6 +397,8 @@ function analytics_adoption(mysqli $conn, string $from, string $to): array
         'students' => $registered - (int) $row['employees'],
         'pendingRoles' => (int) $row['pending_roles'],
         'beforePeriod' => (int) $row['before_period'],
+        'tempCards' => $tempCards,
+        'tempTapped' => $tempTapped,
     ];
 }
 
@@ -613,6 +626,14 @@ function analytics_csv_rows(array $range, array $report): array
             foreach ($people[$set]['pwd'] as $code => $count) $add('PWD types', PWD_TYPES[$code], $measure, $small($count));
         }
     }
+    // Came to campus, split into account holders and temporary users (cards that worked before registering).
+    foreach (ACCESSIBILITY_SEX_LABELS as $key => $label) {
+        $add('Came to campus by sex', $label, 'account holders', $people['visitors']['accountSex'][$key]);
+        $add('Came to campus by sex', $label, 'temporary users', $people['visitors']['tempSex'][$key]);
+    }
+    $add('Came to campus totals', 'Everyone who came', 'account holders', $people['visitors']['accountTotal']);
+    $add('Came to campus totals', 'Everyone who came', 'temporary users', $people['visitors']['tempTotal']);
+    $add('Came to campus totals', 'Everyone who came', 'total', $people['visitors']['total']);
     $add('Profile answers', 'Said their sex (or prefer not to say)', 'accounts', $people['accounts']['sexAnswered']);
     $add('Profile answers', 'Answered the assistance question', 'accounts', $people['accounts']['needsAnswered']);
     foreach ($people['reading'] as $group) {
@@ -638,7 +659,8 @@ function analytics_csv_rows(array $range, array $report): array
         foreach ($u['items'] as $item) $add('Usability (SUS) statements', 'Q' . $item['number'] . ': ' . $item['text'], 'average answer (1-5)', round($item['mean'], 2));
     }
     foreach (['registered' => 'Registered accounts', 'verified' => 'Verified their email', 'cardLinked' => 'Linked an RFID card', 'tapped' => 'Tapped at a gate at least once',
-              'active' => 'Active in this period', 'students' => 'Student accounts', 'employees' => 'Employee accounts', 'pendingRoles' => 'Role requests waiting'] as $key => $label) $add('Adoption', $label, 'count', $report['adoption'][$key]);
+              'active' => 'Active in this period', 'students' => 'Student accounts', 'employees' => 'Employee accounts', 'pendingRoles' => 'Role requests waiting',
+              'tempCards' => 'Temporary cards (not yet registered)', 'tempTapped' => 'Temporary cards that tapped in'] as $key => $label) $add('Adoption', $label, 'count', $report['adoption'][$key]);
     foreach ($report['readers'] as $reader) {
         foreach (['taps' => 'taps', 'recognized' => 'recognized', 'unrecognized' => 'unrecognized', 'flagged' => 'flagged', 'repeats' => 'repeat taps'] as $key => $label) $add('Gate readers', $reader['name'], $label, $reader[$key]);
         $add('Gate readers', $reader['name'], 'median save ms', $reader['medianMs'] !== null ? round($reader['medianMs'], 1) : null);
