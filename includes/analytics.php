@@ -588,7 +588,7 @@ function analytics_csv_rows(array $range, array $report): array
     $rows = [['Campus Presence analytics', $range['label'], 'Generated ' . date('Y-m-d H:i'), 'Groups under ' . ANALYTICS_MIN_GROUP . ' people are merged or hidden']];
     $add = static function (string $section, string $item, string $measure, $value) use (&$rows): void { $rows[] = [$section, $item, $measure, $value === null ? '' : $value]; };
     $s = $report['summary'];
-    foreach (['people' => 'Different people on campus', 'taps' => 'Gate taps', 'recognized' => 'Recognized taps', 'unrecognized' => 'Unrecognized taps', 'flagged' => 'Flagged (missing ID) taps',
+    foreach (['people' => 'Different people on campus', 'taps' => 'Gate taps', 'recognized' => 'Taps matching a registered card', 'unrecognized' => 'Unregistered-card taps', 'flagged' => 'Flagged (missing ID) taps',
               'signups' => 'New sign-ups', 'signedIn' => 'Accounts that signed in', 'portalUsers' => 'Accounts that used the portal', 'alerts' => 'Alerts sent'] as $key => $label) $add('Overview', $label, 'count', $s[$key]);
     $add('Overview', 'Scan save time', 'median ms', $s['scanMedianMs'] !== null ? round($s['scanMedianMs'], 1) : null);
     $add('Overview', 'Scan save time', '95th percentile ms', $s['scanP95Ms'] !== null ? round($s['scanP95Ms'], 1) : null);
@@ -606,7 +606,7 @@ function analytics_csv_rows(array $range, array $report): array
     $add('Visits', 'Median stay', 'minutes', $v['medianStay'] !== null ? round($v['medianStay'] / 60, 1) : null);
     foreach ($v['stayBuckets'] as $bucket) $add('Visit length', $bucket['label'], 'visits', $bucket['count']);
     foreach ($report['timeline'] as $point) {
-        if ($point['taps']) $add($range['weekly'] ? 'Weekly scan quality' : 'Daily scan quality', $point['date'], 'recognized %', round($point['recognized'] / $point['taps'] * 100, 1));
+        if ($point['taps']) $add($range['weekly'] ? 'Weekly scan quality' : 'Daily scan quality', $point['date'], 'card-match %', round($point['recognized'] / $point['taps'] * 100, 1));
         if ($point['scanMs'] !== null) $add($range['weekly'] ? 'Weekly scan quality' : 'Daily scan quality', $point['date'], 'median save ms', round($point['scanMs'], 1));
     }
     foreach (['byDepartment' => 'Stay by department', 'byYear' => 'Stay by year level', 'bySex' => 'Stay by sex'] as $key => $section) {
