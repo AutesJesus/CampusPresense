@@ -267,8 +267,19 @@ if ($visits['visits']) $findings[] = ['clock', 'The average visit lasted ' . ana
 $busiest = null;
 foreach ($report['heatmap'] as $dayIndex => $hours) foreach ($hours as $hour => $count) if ($count && (!$busiest || $count > $busiest[2])) $busiest = [$dayIndex, $hour, $count];
 if ($busiest) $findings[] = ['calendar', 'Busiest arrival time: ' . ['Mondays', 'Tuesdays', 'Wednesdays', 'Thursdays', 'Fridays', 'Saturdays', 'Sundays'][$busiest[0]] . ' around ' . date('g A', mktime($busiest[1], 0)) . '.'];
-if ($summary['alerts']) $findings[] = ['bell', $num($summary['alerts']) . ' alert' . ($summary['alerts'] === 1 ? ' was' : 's were') . ' sent; ' . ($alertTotals['app'] ? analytics_percent($alertTotals['seen'], $alertTotals['app']) . ' were seen in the app' . ($alerts['medianSeenSeconds'] !== null ? ' (typically within ' . analytics_duration($alerts['medianSeenSeconds']) . ')' : '')
-        . ' and ' . analytics_percent($alertTotals['opened'], $alertTotals['app']) . ' were opened' . ($alerts['medianOpenSeconds'] !== null ? ' (typically within ' . analytics_duration($alerts['medianOpenSeconds']) . ')' : '') . '.' : 'none were delivered in the app.')];
+if ($summary['alerts']) {
+    $appBase = (int) $alertTotals['app'];
+    if ($appBase === 0) {
+        $alertTail = 'none were delivered in the app.';
+    } elseif ($appBase < ANALYTICS_MIN_GROUP) {
+        // A seen/opened rate out of a handful of people is noise, so don't quote a percentage.
+        $alertTail = 'too few were delivered in the app (' . $num($appBase) . ') to measure how many were seen or opened.';
+    } else {
+        $alertTail = analytics_percent($alertTotals['seen'], $appBase) . ' were seen in the app' . ($alerts['medianSeenSeconds'] !== null ? ' (typically within ' . analytics_duration($alerts['medianSeenSeconds']) . ')' : '')
+            . ' and ' . analytics_percent($alertTotals['opened'], $appBase) . ' were opened' . ($alerts['medianOpenSeconds'] !== null ? ' (typically within ' . analytics_duration($alerts['medianOpenSeconds']) . ')' : '') . '.';
+    }
+    $findings[] = ['bell', $num($summary['alerts']) . ' alert' . ($summary['alerts'] === 1 ? ' was' : 's were') . ' sent; ' . $alertTail];
+}
 if ($report['offline']['scans']) $findings[] = ['cloud', $num($report['offline']['scans']) . ' taps were saved offline and all synced to the database, none lost'
     . ($report['offline']['delaySeconds']['median'] !== null ? ' — typically after ' . analytics_duration($report['offline']['delaySeconds']['median']) . ' without internet, then uploaded as soon as the connection returned' : '') . '.', [
     ['Offline taps', $num($report['offline']['scans']) . ' saved on a device, then synced to the server'],
