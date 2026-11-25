@@ -162,7 +162,7 @@ function analytics_timeline(mysqli $conn, array $range): array
     if ($range['weekly']) $cursor = $cursor->modify('-' . ((int) $cursor->format('N') - 1) . ' days');
     $end = new DateTimeImmutable($range['toDate']);
     while ($cursor <= $end) {
-        $series[$cursor->format('Y-m-d')] = ['date' => $cursor->format('Y-m-d'), 'people' => 0, 'taps' => 0, 'recognized' => 0, 'entries' => 0, 'exits' => 0, 'signups' => 0, 'portal' => 0, 'scanMs' => null];
+        $series[$cursor->format('Y-m-d')] = ['date' => $cursor->format('Y-m-d'), 'people' => 0, 'taps' => 0, 'recognized' => 0, 'entries' => 0, 'exits' => 0, 'signups' => 0, 'tempSignups' => 0, 'portal' => 0, 'scanMs' => null];
         $cursor = $cursor->modify($range['weekly'] ? '+7 days' : '+1 day');
     }
     $merge = static function (array $rows) use (&$series): void {
@@ -176,6 +176,7 @@ function analytics_timeline(mysqli $conn, array $range): array
             COALESCE(SUM(result = 'recognized' AND direction = 'entry'), 0) AS entries, COALESCE(SUM(result = 'recognized' AND direction = 'exit'), 0) AS exits
         FROM rfid_scans WHERE source = 'card' AND scanned_at >= ? AND scanned_at < ? GROUP BY bucket", 'ss', [$from, $to]));
     $merge(analytics_rows($conn, 'SELECT ' . $bucket('created_at') . ' AS bucket, COUNT(*) AS signups FROM users WHERE deleted_at IS NULL AND created_at >= ? AND created_at < ? GROUP BY bucket', 'ss', [$from, $to]));
+    $merge(analytics_rows($conn, 'SELECT ' . $bucket('created_at') . ' AS bucket, COUNT(*) AS tempSignups FROM temporary_rfid_profiles WHERE created_at >= ? AND created_at < ? GROUP BY bucket', 'ss', [$from, $to]));
     $merge(analytics_rows($conn, 'SELECT ' . $bucket('created_at') . ' AS bucket, COUNT(DISTINCT user_id) AS portal FROM usage_events WHERE user_id IS NOT NULL AND created_at >= ? AND created_at < ? GROUP BY bucket', 'ss', [$from, $to]));
     // Typical (median) time to save a tap, per day or week: the scan speed trend.
     $saveTimes = [];
@@ -605,7 +606,7 @@ function analytics_csv_rows(array $range, array $report): array
     $add('Overview', 'Scan save time', 'median ms', $s['scanMedianMs'] !== null ? round($s['scanMedianMs'], 1) : null);
     $add('Overview', 'Scan save time', '95th percentile ms', $s['scanP95Ms'] !== null ? round($s['scanP95Ms'], 1) : null);
     foreach ($report['timeline'] as $point) {
-        foreach (['people' => 'Different people', 'taps' => 'Gate taps', 'entries' => 'Entries', 'exits' => 'Exits', 'signups' => 'Sign-ups', 'portal' => 'Portal users'] as $key => $label) {
+        foreach (['people' => 'Different people', 'taps' => 'Gate taps', 'entries' => 'Entries', 'exits' => 'Exits', 'signups' => 'Sign-ups', 'tempSignups' => 'Temporary cards added', 'portal' => 'Portal users'] as $key => $label) {
             $add($range['weekly'] ? 'Weekly activity' : 'Daily activity', $point['date'], $label, $point[$key]);
         }
     }
