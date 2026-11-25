@@ -5240,6 +5240,15 @@ body { opacity: 1; animation: none; }
 .an-line { fill: none; stroke: var(--info); stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
 .an-dot circle { fill: var(--surface); stroke: var(--info); stroke-width: 2; }
 .an-dot:hover circle { r: 5; }
+/* Second line (e.g. temporary cards on "Accounts over time") */
+.an-line-2 { fill: none; stroke: var(--accent); stroke-width: 2.5; stroke-dasharray: 5 4; stroke-linejoin: round; stroke-linecap: round; }
+.an-dot-2 circle { fill: var(--surface); stroke: var(--accent); stroke-width: 2; }
+.an-dot-2:hover circle { r: 5; }
+.an-legend-row { display: flex; gap: 16px; flex-wrap: wrap; margin: 8px 2px 0; }
+.an-legend-key { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
+.an-legend-key i { display: inline-block; width: 16px; height: 3px; border-radius: 2px; }
+.an-legend-key.is-reg i { background: var(--info); }
+.an-legend-key.is-temp i { background: var(--accent); }
 .an-heat-wrap { overflow-x: auto; }
 .an-heat { display: grid; grid-template-columns: 34px repeat(var(--hours), minmax(18px, 1fr)); gap: 3px; min-width: max-content; }
 .an-heat-hour { color: var(--muted); font-size: 10.5px; text-align: center; }

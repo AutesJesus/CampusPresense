@@ -73,10 +73,11 @@ $barChart = static function (array $points, string $key, callable $tooltip, stri
     return $svg . '</svg>';
 };
 /** Area/line chart (SVG) of a running total. */
-$lineChart = static function (array $points, array $values, callable $tooltip) use ($niceMax, $axisLabel): string {
+$lineChart = static function (array $points, array $values, callable $tooltip, ?array $overlay = null) use ($niceMax, $axisLabel): string {
     $width = 1100; $height = 230; $left = 40; $bottom = 26; $top = 10;
     $count = count($points);
-    $max = $niceMax((float) max(1, ...($values ?: [0])));
+    $allValues = $overlay ? array_merge($values, $overlay['values']) : $values;
+    $max = $niceMax((float) max(1, ...($allValues ?: [0])));
     $plotW = $width - $left - 8; $plotH = $height - $top - $bottom;
     $xFor = static fn(int $i) => $left + ($count > 1 ? $plotW * $i / ($count - 1) : $plotW / 2);
     $yFor = static fn(float $v) => $top + $plotH - $plotH * $v / $max;
@@ -86,14 +87,20 @@ $lineChart = static function (array $points, array $values, callable $tooltip) u
         $y = $top + $plotH - $plotH * $i / 4;
         $svg .= '<line class="an-gridline" x1="' . $left . '" x2="' . ($width - 8) . '" y1="' . $y . '" y2="' . $y . '"/><text class="an-axis" x="' . ($left - 6) . '" y="' . ($y + 4) . '" text-anchor="end">' . number_format($max * $i / 4) . '</text>';
     }
-    $line = [];
-    foreach ($values as $i => $value) $line[] = round($xFor($i), 1) . ',' . round($yFor($value), 1);
-    if ($line) {
-        $svg .= '<polygon class="an-area" points="' . round($xFor(0), 1) . ',' . ($top + $plotH) . ' ' . implode(' ', $line) . ' ' . round($xFor($count - 1), 1) . ',' . ($top + $plotH) . '"/>';
-        $svg .= '<polyline class="an-line" points="' . implode(' ', $line) . '"/>';
-    }
+    // Draw one series: filled area (primary only), its line, and a dot with a tooltip on each point.
+    $series = static function (array $vals, callable $tip, string $suffix, bool $area) use (&$points, $xFor, $yFor, $count, $top, $plotH): string {
+        $out = '';
+        $line = [];
+        foreach ($vals as $i => $value) $line[] = round($xFor($i), 1) . ',' . round($yFor($value), 1);
+        if (!$line) return '';
+        if ($area) $out .= '<polygon class="an-area' . $suffix . '" points="' . round($xFor(0), 1) . ',' . ($top + $plotH) . ' ' . implode(' ', $line) . ' ' . round($xFor($count - 1), 1) . ',' . ($top + $plotH) . '"/>';
+        $out .= '<polyline class="an-line' . $suffix . '" points="' . implode(' ', $line) . '"/>';
+        foreach ($points as $i => $point) $out .= '<g class="an-dot' . $suffix . '"><circle cx="' . round($xFor($i), 1) . '" cy="' . round($yFor($vals[$i]), 1) . '" r="3"/><title>' . e($tip($point, $vals[$i])) . '</title></g>';
+        return $out;
+    };
+    $svg .= $series($values, $tooltip, '', true);
+    if ($overlay) $svg .= $series($overlay['values'], $overlay['tooltip'], '-2', false);
     foreach ($points as $i => $point) {
-        $svg .= '<g class="an-dot"><circle cx="' . round($xFor($i), 1) . '" cy="' . round($yFor($values[$i]), 1) . '" r="3"/><title>' . e($tooltip($point, $values[$i])) . '</title></g>';
         if ($i % $every === 0) $svg .= '<text class="an-axis" x="' . round($xFor($i), 1) . '" y="' . ($height - 8) . '" text-anchor="middle">' . e($axisLabel($point['date'])) . '</text>';
     }
     return $svg . '</svg>';
@@ -203,6 +210,9 @@ $shareRows = static function (array $rows, array $segments) use ($num): string {
 // Running total of accounts across the period.
 $running = $adoption['beforePeriod'];
 $accountTotals = array_map(static function ($point) use (&$running) { $running += $point['signups']; return $running; }, $timeline);
+// Running total of temporary cards across the period (same shape, as a second line).
+$tempRunning = (int) run_query($conn, 'SELECT COUNT(*) AS c FROM temporary_rfid_profiles WHERE created_at < ?', 's', [$range['from']])->fetch_assoc()['c'];
+$tempTotals = array_map(static function ($point) use (&$tempRunning) { $tempRunning += $point['tempSignups']; return $tempRunning; }, $timeline);
 // Heat map hours: the busiest span, at least 6 AM – 8 PM.
 $heatHours = [];
 foreach ($report['heatmap'] as $hours) foreach ($hours as $hour => $count) if ($count) $heatHours[] = $hour;
@@ -610,8 +620,10 @@ require __DIR__ . '/../includes/admin_layout_start.php';
             <p class="an-chips"><span><?php echo $num($adoption['students']); ?> student<?php echo $adoption['students'] === 1 ? '' : 's'; ?></span><span><?php echo $num($adoption['employees']); ?> employee<?php echo $adoption['employees'] === 1 ? '' : 's'; ?></span><?php if ($adoption['tempCards']): ?><span title="Cards that worked at the gates before the holder registered an account"><?php echo $num($adoption['tempCards']); ?> temporary card<?php echo $adoption['tempCards'] === 1 ? '' : 's'; ?><?php echo $adoption['tempTapped'] ? ' · ' . $num($adoption['tempTapped']) . ' tapped in' : ''; ?></span><?php endif; ?><?php if ($adoption['pendingRoles']): ?><span class="is-warn"><?php echo $num($adoption['pendingRoles']); ?> role request<?php echo $adoption['pendingRoles'] === 1 ? '' : 's'; ?> waiting</span><?php endif; ?></p>
         </article>
         <article class="card an-card">
-            <header class="an-card-head"><h3>Accounts over time</h3><p>Running total of registered accounts</p></header>
-            <?php echo $lineChart($timeline, $accountTotals, static fn($p, $total) => $pointLabel($p['date']) . ': ' . $total . ' accounts (+' . $p['signups'] . ')'); ?>
+            <header class="an-card-head"><h3>Accounts over time</h3><p>Running total of registered accounts and temporary cards</p></header>
+            <?php echo $lineChart($timeline, $accountTotals, static fn($p, $total) => $pointLabel($p['date']) . ': ' . $total . ' accounts (+' . $p['signups'] . ')',
+                ['values' => $tempTotals, 'tooltip' => static fn($p, $total) => $pointLabel($p['date']) . ': ' . $total . ' temporary cards (+' . $p['tempSignups'] . ')']); ?>
+            <p class="an-legend-row"><span class="an-legend-key is-reg"><i></i>Registered accounts</span><span class="an-legend-key is-temp"><i></i>Temporary cards</span></p>
         </article>
     </div>
 </section>
