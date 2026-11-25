@@ -147,6 +147,35 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'test_
     redirect('announcements.php#ca-push-test');
 }
 
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'delete_alert') {
+    // Remove a sent alert and take it out of everyone's notifications too.
+    $id = (int) ($_POST['id'] ?? 0);
+    $row = null;
+    if ($id > 0) {
+        $find = $conn->prepare('SELECT title FROM campus_announcements WHERE id = ?');
+        $find->bind_param('i', $id);
+        $find->execute();
+        $row = $find->get_result()->fetch_assoc();
+        $find->close();
+    }
+    if (!$row) {
+        flash('error', 'That alert could not be found — it may already have been deleted.');
+    } else {
+        $del = $conn->prepare('DELETE FROM user_notifications WHERE announcement_id = ?');
+        $del->bind_param('i', $id);
+        $del->execute();
+        $removed = $del->affected_rows;
+        $del->close();
+        $del = $conn->prepare('DELETE FROM campus_announcements WHERE id = ?');
+        $del->bind_param('i', $id);
+        $del->execute();
+        $del->close();
+        admin_audit_log($conn, 'campus_alert_deleted', 'announcement', $id, ['title' => $row['title'], 'notifications_removed' => $removed]);
+        flash('ok', 'Alert deleted. It was also removed from ' . number_format($removed) . ' notification' . ($removed === 1 ? '' : 's') . ' in the app.');
+    }
+    redirect('announcements.php#ca-history');
+}
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $type = (string) ($_POST['alert_type'] ?? 'announcement');
     $role = (string) ($_POST['recipient_role'] ?? 'all');
@@ -200,6 +229,8 @@ $draftCustom['peopleList'] = alert_custom_people($conn, $draftCustom['people']);
 $customCourses = array_column(run_query($conn, "SELECT DISTINCT u.department_course FROM users u WHERE " . alert_active_where() . " AND u.department_course <> '' ORDER BY u.department_course")->fetch_all(MYSQLI_ASSOC), 'department_course');
 $customBuildings = run_query($conn, 'SELECT id, name FROM campus_buildings ORDER BY name')->fetch_all(MYSQLI_ASSOC);
 $audienceCells = alert_audience_counts($conn);
+// How many accounts currently have the mobile app (a saved push token): the real reach of a push.
+$appInstalls = (int) run_query($conn, 'SELECT COUNT(DISTINCT user_id) AS c FROM user_push_tokens')->fetch_assoc()['c'];
 $history = run_query($conn, 'SELECT c.id, c.title, c.message, c.alert_type, c.recipient_role, c.location_scope, c.audience_custom, c.audience_label, c.app_count, c.recipient_count, c.sent_count, c.failed_count, c.sms_count, c.sms_sent, c.sms_failed, c.push_count, c.push_sent, c.push_failed, c.created_at, a.username AS sent_by
     FROM campus_announcements c LEFT JOIN admins a ON a.id = c.admin_id ORDER BY c.id DESC LIMIT 30')->fetch_all(MYSQLI_ASSOC);
 $historyForScript = array_map(static function (array $item) use ($conn): array {
@@ -213,6 +244,7 @@ $historyForScript = array_map(static function (array $item) use ($conn): array {
         $custom['peopleList'] = alert_custom_people($conn, $custom['people']);
     }
     return [
+        'id' => (int) $item['id'],
         'title' => $item['title'], 'message' => $item['message'], 'type' => $type, 'typeLabel' => ALERT_TYPES[$type]['label'],
         'role' => $role, 'location' => $location, 'audience' => $location === 'custom' ? ($item['audience_label'] ?: 'Custom') : alert_audience_label($role, $location), 'custom' => $custom,
         'app' => (int) $item['app_count'], 'recipients' => (int) $item['recipient_count'], 'sent' => (int) $item['sent_count'], 'failed' => (int) $item['failed_count'],
@@ -501,10 +533,10 @@ $recentShown = 6;
         <fieldset class="ca-field">
             <legend class="visually-hidden">Send by</legend>
             <div class="ca-channels">
-                <label class="ca-channel is-fixed"><input type="checkbox" checked disabled><span><strong>In the app</strong><small>Always on</small></span></label>
+                <label class="ca-channel is-fixed"><input type="checkbox" checked disabled><span><strong>In the app</strong><small>Always on · every account's notification bell</small></span></label>
                 <label class="ca-channel<?php echo $mailReady ? '' : ' is-unavailable'; ?>" data-channel-label="email"<?php echo $mailReady ? '' : ' data-issue="Not set up: the server\'s private config has no email (SMTP) login yet."'; ?>><input type="checkbox" name="channels[]" value="email" <?php echo $mailReady && in_array('email', $draftChannels, true) ? 'checked' : ''; ?> <?php echo $mailReady ? '' : 'disabled'; ?>><span><strong>Email</strong><small><?php echo $mailReady ? 'People with email alerts on' : 'Not set up'; ?></small></span></label>
                 <label class="ca-channel<?php echo $smsReady ? '' : ' is-unavailable'; ?>" data-channel-label="sms"<?php echo $smsReady ? '' : ' data-issue="Not set up: the server\'s private config has no SMS gateway or Amazon SNS login yet."'; ?>><input type="checkbox" name="channels[]" value="sms" data-sms-channel <?php echo $smsReady && in_array('sms', $draftChannels, true) ? 'checked' : ''; ?> <?php echo $smsReady ? '' : 'disabled'; ?>><span><strong>Text (SMS)</strong><small><?php echo $smsReady ? 'Mobile numbers · costs load' : 'Not set up'; ?></small></span></label>
-                <label class="ca-channel<?php echo $pushReady ? '' : ' is-unavailable'; ?>" data-channel-label="push"<?php echo $pushReady ? '' : ' data-issue="Not set up: the server\'s private config has no Firebase service account yet."'; ?>><input type="checkbox" name="channels[]" value="push" <?php echo $pushReady && in_array('push', $draftChannels, true) ? 'checked' : ''; ?> <?php echo $pushReady ? '' : 'disabled'; ?>><span><strong>Push</strong><small><?php echo $pushReady ? 'Phones with the app' : 'Not set up'; ?></small></span></label>
+                <label class="ca-channel<?php echo $pushReady ? '' : ' is-unavailable'; ?>" data-channel-label="push"<?php echo $pushReady ? '' : ' data-issue="Not set up: the server\'s private config has no Firebase service account yet."'; ?>><input type="checkbox" name="channels[]" value="push" <?php echo $pushReady && in_array('push', $draftChannels, true) ? 'checked' : ''; ?> <?php echo $pushReady ? '' : 'disabled'; ?>><span><strong>Push</strong><small><?php echo $pushReady ? ($appInstalls . ' ' . ($appInstalls === 1 ? 'phone has' : 'phones have') . ' the app') : 'Not set up'; ?></small></span></label>
             </div>
         </fieldset>
         <details class="ca-more">
@@ -739,16 +771,22 @@ $deliveryIcons = [
         <div class="report-bubble" data-history-message></div>
     </div>
     <footer class="report-sheet-foot">
-        <span></span>
+        <button type="button" class="btn-outline is-danger" data-history-delete>Delete</button>
         <div class="report-sheet-actions"><button type="button" class="btn-outline" data-dialog-close>Close</button><button type="button" data-history-reuse>Reuse this alert</button></div>
     </footer>
 </dialog>
+<form method="post" action="announcements.php" id="alert-delete-form" hidden>
+    <input type="hidden" name="_csrf" value="<?php echo e(csrf_token()); ?>">
+    <input type="hidden" name="action" value="delete_alert">
+    <input type="hidden" name="id" value="">
+</form>
 
 <script>
 (() => {
     const form = document.getElementById('alert-form');
     if (!form) return;
     const cells = <?php echo json_encode($audienceCells, $jsonFlags); ?>;
+    const appInstalls = <?php echo (int) $appInstalls; ?>;
     const types = <?php echo json_encode(ALERT_TYPES, $jsonFlags); ?>;
     const roles = <?php echo json_encode(ALERT_ROLES, $jsonFlags); ?>;
     const history = <?php echo json_encode($historyForScript, $jsonFlags); ?>;
@@ -1152,15 +1190,26 @@ $deliveryIcons = [
         $('[data-history-title]', historyDialog).textContent = item.title;
         $('[data-history-meta]', historyDialog).textContent = `${item.typeLabel} · ${item.when}`;
         $('[data-history-audience]', historyDialog).textContent = item.audience;
-        $('[data-history-delivered]', historyDialog).textContent = `${item.app} in the app · ${item.recipients ? `email ${item.sent} of ${item.recipients}${item.failed ? ` (${item.failed} failed)` : ''}` : 'no emails'}`
+        $('[data-history-delivered]', historyDialog).textContent = `${item.app} in the app, i.e. the notification bell · ${item.recipients ? `email ${item.sent} of ${item.recipients}${item.failed ? ` (${item.failed} failed)` : ''}` : 'no emails'}`
             + (item.sms ? ` · texts ${item.smsSent} of ${item.sms}${item.smsFailed ? ` (${item.smsFailed} failed)` : ''}` : '')
-            + (item.push ? ` · push ${item.pushSent} of ${item.push}${item.pushFailed ? ` (${item.pushFailed} failed)` : ''}` : '');
+            + (item.push ? ` · push ${item.pushSent} of ${item.push} phones${item.pushFailed ? ` (${item.pushFailed} failed)` : ''}` : '')
+            + ` · ${appInstalls} ${appInstalls === 1 ? 'account has' : 'accounts have'} the mobile app now`;
         $('[data-history-by]', historyDialog).textContent = item.by;
         $('[data-history-message]', historyDialog).textContent = item.message;
         historyDialog.dataset.index = index;
         historyDialog.showModal();
     };
     document.querySelectorAll('[data-history-index]').forEach((row) => row.addEventListener('click', () => openHistory(Number(row.dataset.historyIndex))));
+    // Delete a sent alert (also clears it from everyone's notifications).
+    const deleteButton = $('[data-history-delete]', historyDialog);
+    deleteButton?.addEventListener('click', () => {
+        const item = history[Number(historyDialog.dataset.index)];
+        if (!item) return;
+        if (!confirm(`Delete "${item.title}"?\n\nThis removes the alert and takes it out of everyone's notifications in the app. This can't be undone.`)) return;
+        const deleteForm = document.getElementById('alert-delete-form');
+        deleteForm.elements.id.value = item.id;
+        deleteForm.submit();
+    });
     // Type tabs plus search / delivery / role / place filters; the first few show until "Show all",
     // and day headings hide when empty.
     const historyItems = [...document.querySelectorAll('[data-history-item]')];

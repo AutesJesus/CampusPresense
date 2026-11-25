@@ -9,7 +9,7 @@ if (PHP_SAPI !== 'cli') {
 }
 
 $scenarios = ['custom_sex_and_needs', 'audience_rules', 'app_audience_rules', 'counts_match_recipients', 'deliver_in_app_and_email', 'render_page', 'invalid_type_rejected', 'missing_subject_keeps_draft',
-    'custom_filters', 'custom_people', 'custom_counts_match', 'custom_deliver_and_history', 'custom_people_required', 'custom_endpoints'];
+    'custom_filters', 'custom_people', 'custom_counts_match', 'custom_deliver_and_history', 'custom_people_required', 'custom_endpoints', 'delete_alert_removes_notifications'];
 $scenario = $argv[1] ?? null;
 
 if ($scenario === null) {
@@ -320,6 +320,22 @@ switch ($scenario) {
             sort($fields);
             return [($counts['app'] ?? null) === 2 && count($people) === 6 && $fields === ['course', 'id', 'idNumber', 'name', 'role'],
                 'custom count endpoint answers with channel counts; picked people show name, ID, role and course only (no location)'];
+        };
+        break;
+    case 'delete_alert_removes_notifications':
+        $renderPage = true;
+        $conn->query("INSERT INTO campus_announcements (title, message, alert_type, app_count, created_at) VALUES ('{$testPrefix} delete me', 'Body', 'announcement', 1, NOW())");
+        $alertId = (int) $conn->insert_id;
+        $uid = (int) $userIds['inside'];
+        $conn->query("INSERT INTO user_notifications (user_id, category, title, announcement_id, created_at) VALUES ({$uid}, 'announcement', 'Zz delete', {$alertId}, NOW())");
+        $_SERVER['REQUEST_METHOD'] = 'POST';
+        $_POST = ['action' => 'delete_alert', 'id' => (string) $alertId];
+        $testCheck = static function () use ($conn, $alertId): array {
+            $alert = (int) $conn->query("SELECT COUNT(*) AS c FROM campus_announcements WHERE id = {$alertId}")->fetch_assoc()['c'];
+            $notif = (int) $conn->query("SELECT COUNT(*) AS c FROM user_notifications WHERE announcement_id = {$alertId}")->fetch_assoc()['c'];
+            $logged = (int) $conn->query("SELECT COUNT(*) AS c FROM admin_audit_logs WHERE action = 'campus_alert_deleted' AND entity_id = {$alertId}")->fetch_assoc()['c'];
+            return [$alert === 0 && $notif === 0 && $logged === 1 && str_contains($_SESSION['flash']['ok'] ?? '', 'deleted'),
+                'deleting a sent alert removes it, clears its in-app notifications, and is written to the audit log'];
         };
         break;
 }
