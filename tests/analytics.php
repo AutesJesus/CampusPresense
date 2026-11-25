@@ -10,7 +10,7 @@ if (PHP_SAPI !== 'cli') {
 
 $scenarios = ['summary_counts', 'visits_and_missing_exits', 'visits_include_temporary', 'small_groups_hidden', 'small_groups_merged', 'reader_repeat_taps', 'adoption_funnel',
     'alert_rates', 'feature_counts', 'track_rejects_unknown', 'usage_endpoint', 'usage_endpoint_rejects_page_views', 'page_open_counted_once',
-    'range_parsing', 'admin_sees_page_without_names', 'security_needs_permission', 'csv_export', 'people_by_sex_and_needs', 'people_counts_temporary_visitors'];
+    'range_parsing', 'admin_sees_page_without_names', 'security_needs_permission', 'csv_export', 'people_by_sex_and_needs', 'people_counts_temporary_visitors', 'geofence_counts'];
 $scenario = $argv[1] ?? null;
 
 if ($scenario === null) {
@@ -145,6 +145,16 @@ switch ($scenario) {
             && $v['accountSex']['female'] === 1 && $v['accountSex']['male'] === 0 && $v['accountTotal'] === 1
             && $v['tempSex']['male'] === 1 && $v['tempSex']['female'] === 0 && $v['tempTotal'] === 1,
             'temporary users who came are counted in "came to campus" by sex, split from account holders; got ' . json_encode(['sex' => $v['sex'], 'account' => $v['accountSex'], 'temp' => $v['tempSex']])];
+        break;
+    case 'geofence_counts':
+        // A linked phone crosses the fence: two "inside" (entries) and one "outside" (exit) in the period.
+        $a = $makeUser('a'); $b = $makeUser('b');
+        $conn->query("INSERT INTO user_geo_events (user_id, inside, started_at, last_seen_at) VALUES
+            ({$a}, 1, '2001-03-05 08:00:00', '2001-03-05 09:00:00'), ({$a}, 0, '2001-03-05 12:00:00', '2001-03-05 12:00:00'), ({$b}, 1, '2001-03-06 08:00:00', '2001-03-06 09:00:00'),
+            ({$a}, 1, '2001-12-31 08:00:00', '2001-12-31 09:00:00')"); // last one is outside the period
+        $g = analytics_geofence($conn, $from, $to);
+        $testCheck = static fn() => [$g['entries'] === 2 && $g['exits'] === 1 && $g['people'] === 2 && $g['events'] === 3,
+            'geofence entries, exits and distinct phones are counted within the period; got ' . json_encode($g)];
         break;
     case 'small_groups_hidden':
         foreach (range(1, 5) as $i) { $id = $makeUser("al{$i}", ['department_course' => 'BS Alpha']); $scan($id, '2001-03-05 08:00:00'); $scan($id, '2001-03-05 10:00:00', 'exit'); }

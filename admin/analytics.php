@@ -275,6 +275,12 @@ if ($report['offline']['scans']) $findings[] = ['cloud', $num($report['offline']
     ['Taps lost', '0 — a tap is cleared from the device only after the server confirms it saved'],
     ['Time offline', 'synced time &minus; tap time (includes the whole outage) = typically ' . analytics_duration($report['offline']['delaySeconds']['median'])],
 ]];
+if ($report['geofence']['events']) $findings[] = ['pin', 'Linked phones automatically logged ' . $num($report['geofence']['entries']) . ' ' . ($report['geofence']['entries'] === 1 ? 'entry' : 'entries') . ' and ' . $num($report['geofence']['exits']) . ' ' . ($report['geofence']['exits'] === 1 ? 'exit' : 'exits') . ' when crossing the campus boundary (' . $num($report['geofence']['people']) . ' ' . ($report['geofence']['people'] === 1 ? 'phone' : 'phones') . ').', [
+    ['How it works', 'A linked phone with the app reports when it crosses the campus geofence; only in/out is recorded, never the location'],
+    ['Entries', $num($report['geofence']['entries']) . ' — phones crossing into the campus boundary'],
+    ['Exits', $num($report['geofence']['exits']) . ' — phones crossing back out'],
+    ['Phones', $num($report['geofence']['people']) . ' linked ' . ($report['geofence']['people'] === 1 ? 'phone' : 'phones') . ' in this period'],
+]];
 if ($report['usability']['responses']) $findings[] = ['star', 'Usability (SUS): ' . number_format($report['usability']['mean'], 1) . ' out of 100, "' . sus_grade($report['usability']['mean']) . '", from ' . $num($report['usability']['responses']) . ' response' . ($report['usability']['responses'] === 1 ? '' : 's') . '.', [
     ['Survey', 'System Usability Scale: 10 statements, each answered 1 (disagree) to 5 (agree)'],
     ['Each response', 'odd items: answer &minus; 1; even items: 5 &minus; answer; summed and &times; 2.5 = a 0&ndash;100 score'],
@@ -284,12 +290,13 @@ if ($report['usability']['responses']) $findings[] = ['star', 'Usability (SUS): 
 $adoptionShare = $adoption['registered'] ? analytics_percent($adoption['active'], $adoption['registered']) : null;
 if ($adoptionShare !== null) $findings[] = ['user', $adoptionShare . ' of the ' . $num($adoption['registered']) . ' accounts were active in this period.'];
 $findingLabels = ['people' => 'Attendance', 'check' => 'Card matching & speed', 'clock' => 'Visits', 'calendar' => 'Peak time', 'bell' => 'Alerts',
-    'cloud' => 'Offline scanning', 'star' => 'Usability', 'user' => 'Adoption'];
+    'cloud' => 'Offline scanning', 'pin' => 'Phone geofence', 'star' => 'Usability', 'user' => 'Adoption'];
 $findingIcons = [
     'people' => '<path d="M16 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2m6-10a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm12 10v-2a4 4 0 0 0-3-3.9m-1-12a4 4 0 0 1 0 7.8"/>',
     'check' => '<path d="m5 12.5 4.5 4.5L19 7.5"/>', 'clock' => '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
     'calendar' => '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/>', 'bell' => '<path d="M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.9 1.9 0 0 0 3.4 0"/>',
     'cloud' => '<path d="M7 18a5 5 0 1 1 1-9.9A6 6 0 0 1 19.5 10 4 4 0 0 1 18 18Z"/>', 'star' => '<path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1 6.2-5.5-2.9-5.5 2.9 1-6.2L3 9.6l6.2-.9Z"/>',
+    'pin' => '<path d="M12 21s-7-5.2-7-11a7 7 0 0 1 14 0c0 5.8-7 11-7 11Z"/><circle cx="12" cy="10" r="2.5"/>',
     'user' => '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
 ];
 
