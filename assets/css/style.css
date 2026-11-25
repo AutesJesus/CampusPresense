@@ -1970,6 +1970,8 @@ a { color: var(--accent); }
 .btn-outline, button.btn-outline { border: 1px solid var(--line-strong); background: var(--surface); color: var(--text); }
 .btn-outline:hover, button.btn-outline:hover { border-color: var(--muted); background: var(--surface-soft); color: var(--text); }
 body[data-theme] .btn-outline { background: var(--surface); }
+.btn-outline.is-danger, button.btn-outline.is-danger { border-color: color-mix(in srgb, var(--danger) 45%, var(--line-strong)); color: var(--danger); }
+.btn-outline.is-danger:hover, button.btn-outline.is-danger:hover { border-color: var(--danger); background: color-mix(in srgb, var(--danger) 12%, var(--surface)); color: var(--danger); }
 .btn-danger, button.btn-danger { border: 1px solid transparent; background: var(--danger); color: #fff; }
 .btn-danger:hover, button.btn-danger:hover { background: color-mix(in srgb, var(--danger) 86%, #000); }
 body[data-theme="dark"] .btn-danger, body[data-theme="dark"] button.btn-danger { background: #a8404a; }
