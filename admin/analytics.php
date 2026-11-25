@@ -269,16 +269,22 @@ foreach ($report['heatmap'] as $dayIndex => $hours) foreach ($hours as $hour => 
 if ($busiest) $findings[] = ['calendar', 'Busiest arrival time: ' . ['Mondays', 'Tuesdays', 'Wednesdays', 'Thursdays', 'Fridays', 'Saturdays', 'Sundays'][$busiest[0]] . ' around ' . date('g A', mktime($busiest[1], 0)) . '.'];
 if ($summary['alerts']) {
     $appBase = (int) $alertTotals['app'];
+    $reach = $appBase ? ', delivered in the app to ' . $num($appBase) . ' ' . ($appBase === 1 ? 'person' : 'people') : '';
     if ($appBase === 0) {
         $alertTail = 'none were delivered in the app.';
     } elseif ($appBase < ANALYTICS_MIN_GROUP) {
         // A seen/opened rate out of a handful of people is noise, so don't quote a percentage.
-        $alertTail = 'too few were delivered in the app (' . $num($appBase) . ') to measure how many were seen or opened.';
+        $alertTail = 'too few to measure how many were seen or opened.';
     } else {
-        $alertTail = analytics_percent($alertTotals['seen'], $appBase) . ' were seen in the app' . ($alerts['medianSeenSeconds'] !== null ? ' (typically within ' . analytics_duration($alerts['medianSeenSeconds']) . ')' : '')
+        $alertTail = analytics_percent($alertTotals['seen'], $appBase) . ' were seen' . ($alerts['medianSeenSeconds'] !== null ? ' (typically within ' . analytics_duration($alerts['medianSeenSeconds']) . ')' : '')
             . ' and ' . analytics_percent($alertTotals['opened'], $appBase) . ' were opened' . ($alerts['medianOpenSeconds'] !== null ? ' (typically within ' . analytics_duration($alerts['medianOpenSeconds']) . ')' : '') . '.';
     }
-    $findings[] = ['bell', $num($summary['alerts']) . ' alert' . ($summary['alerts'] === 1 ? ' was' : 's were') . ' sent; ' . $alertTail];
+    $findings[] = ['bell', $num($summary['alerts']) . ' alert' . ($summary['alerts'] === 1 ? ' was' : 's were') . ' sent' . $reach . '; ' . $alertTail, [
+        ['Alerts sent', $num($summary['alerts']) . ' in this period'],
+        ['Delivered in the app', $num($appBase) . ' ' . ($appBase === 1 ? 'person' : 'people') . ' got it in their notification bell'],
+        ['Seen', $num($alertTotals['seen']) . ' opened the notification list or bell' . ($appBase >= ANALYTICS_MIN_GROUP ? ' = ' . analytics_percent($alertTotals['seen'], $appBase) : '')],
+        ['Opened', $num($alertTotals['opened']) . ' clicked into the alert' . ($appBase >= ANALYTICS_MIN_GROUP ? ' = ' . analytics_percent($alertTotals['opened'], $appBase) : '')],
+    ]];
 }
 if ($report['offline']['scans']) $findings[] = ['cloud', $num($report['offline']['scans']) . ' taps were saved offline and all synced to the database, none lost'
     . ($report['offline']['delaySeconds']['median'] !== null ? ' — typically after ' . analytics_duration($report['offline']['delaySeconds']['median']) . ' without internet, then uploaded as soon as the connection returned' : '') . '.', [
