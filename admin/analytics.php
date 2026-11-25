@@ -213,6 +213,13 @@ $weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 $hourLabel = static fn(int $h): string => $h === 0 ? '12a' : ($h < 12 ? $h . 'a' : ($h === 12 ? '12p' : ($h - 12) . 'p'));
 $alertTotals = ['app' => array_sum(array_column($alerts['types'], 'delivered')), 'seen' => array_sum(array_column($alerts['types'], 'seen')), 'opened' => array_sum(array_column($alerts['types'], 'opened')),
     'emails' => array_sum(array_column($alerts['types'], 'emails')), 'sent' => array_sum(array_column($alerts['types'], 'sent')), 'failed' => array_sum(array_column($alerts['types'], 'failed'))];
+// Distinct people reached in the app this period. Summing per-alert deliveries double-counts anyone who got several,
+// so for "how many people" we count each person once across all of the period's alerts.
+$alertReach = run_query($conn, 'SELECT COUNT(DISTINCT n.user_id) AS reached,
+        COUNT(DISTINCT CASE WHEN n.seen_at IS NOT NULL THEN n.user_id END) AS saw,
+        COUNT(DISTINCT CASE WHEN n.opened_at IS NOT NULL THEN n.user_id END) AS opened
+    FROM user_notifications n JOIN campus_announcements c ON c.id = n.announcement_id
+    WHERE c.created_at >= ? AND c.created_at < ?', 'ss', [$range['from'], $range['to']])->fetch_assoc();
 $funnel = [
     ['Registered', $adoption['registered'], 'Accounts created (not deleted)'],
     ['Verified their email', $adoption['verified'], 'Confirmed the code we emailed'],
@@ -268,22 +275,24 @@ $busiest = null;
 foreach ($report['heatmap'] as $dayIndex => $hours) foreach ($hours as $hour => $count) if ($count && (!$busiest || $count > $busiest[2])) $busiest = [$dayIndex, $hour, $count];
 if ($busiest) $findings[] = ['calendar', 'Busiest arrival time: ' . ['Mondays', 'Tuesdays', 'Wednesdays', 'Thursdays', 'Fridays', 'Saturdays', 'Sundays'][$busiest[0]] . ' around ' . date('g A', mktime($busiest[1], 0)) . '.'];
 if ($summary['alerts']) {
-    $appBase = (int) $alertTotals['app'];
-    $reach = $appBase ? ', delivered in the app to ' . $num($appBase) . ' ' . ($appBase === 1 ? 'person' : 'people') : '';
-    if ($appBase === 0) {
+    $reached = (int) $alertReach['reached'];
+    $saw = (int) $alertReach['saw'];
+    $openedPeople = (int) $alertReach['opened'];
+    $reach = $reached ? ', delivered in the app to ' . $num($reached) . ' ' . ($reached === 1 ? 'person' : 'people') : '';
+    if ($reached === 0) {
         $alertTail = 'none were delivered in the app.';
-    } elseif ($appBase < ANALYTICS_MIN_GROUP) {
+    } elseif ($reached < ANALYTICS_MIN_GROUP) {
         // A seen/opened rate out of a handful of people is noise, so don't quote a percentage.
         $alertTail = 'too few to measure how many were seen or opened.';
     } else {
-        $alertTail = analytics_percent($alertTotals['seen'], $appBase) . ' were seen' . ($alerts['medianSeenSeconds'] !== null ? ' (typically within ' . analytics_duration($alerts['medianSeenSeconds']) . ')' : '')
-            . ' and ' . analytics_percent($alertTotals['opened'], $appBase) . ' were opened' . ($alerts['medianOpenSeconds'] !== null ? ' (typically within ' . analytics_duration($alerts['medianOpenSeconds']) . ')' : '') . '.';
+        $alertTail = analytics_percent($saw, $reached) . ' saw at least one' . ($alerts['medianSeenSeconds'] !== null ? ' (typically within ' . analytics_duration($alerts['medianSeenSeconds']) . ')' : '')
+            . ' and ' . analytics_percent($openedPeople, $reached) . ' opened one' . ($alerts['medianOpenSeconds'] !== null ? ' (typically within ' . analytics_duration($alerts['medianOpenSeconds']) . ')' : '') . '.';
     }
     $findings[] = ['bell', $num($summary['alerts']) . ' alert' . ($summary['alerts'] === 1 ? ' was' : 's were') . ' sent' . $reach . '; ' . $alertTail, [
         ['Alerts sent', $num($summary['alerts']) . ' in this period'],
-        ['Delivered in the app', $num($appBase) . ' ' . ($appBase === 1 ? 'person' : 'people') . ' got it in their notification bell'],
-        ['Seen', $num($alertTotals['seen']) . ' opened the notification list or bell' . ($appBase >= ANALYTICS_MIN_GROUP ? ' = ' . analytics_percent($alertTotals['seen'], $appBase) : '')],
-        ['Opened', $num($alertTotals['opened']) . ' clicked into the alert' . ($appBase >= ANALYTICS_MIN_GROUP ? ' = ' . analytics_percent($alertTotals['opened'], $appBase) : '')],
+        ['Delivered in the app', $num($reached) . ' different ' . ($reached === 1 ? 'person' : 'people') . ' got at least one in their notification bell (each person counted once, even across several alerts)'],
+        ['Seen', $num($saw) . ' saw at least one alert' . ($reached >= ANALYTICS_MIN_GROUP ? ' = ' . analytics_percent($saw, $reached) : '')],
+        ['Opened', $num($openedPeople) . ' opened at least one' . ($reached >= ANALYTICS_MIN_GROUP ? ' = ' . analytics_percent($openedPeople, $reached) : '')],
     ]];
 }
 if ($report['offline']['scans']) $findings[] = ['cloud', $num($report['offline']['scans']) . ' taps were saved offline and all synced to the database, none lost'
