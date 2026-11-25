@@ -579,7 +579,19 @@ function analytics_report(mysqli $conn, array $range, bool $withNeeds = false): 
         'features' => analytics_features($conn, $from, $to),
         'people' => analytics_people($conn, $from, $to, $withNeeds),
         'usability' => sus_summary($conn, $from, $to),
+        'geofence' => analytics_geofence($conn, $from, $to),
     ];
+}
+
+/**
+ * Automatic phone presence at the campus boundary: each linked phone that crosses the geofence records an
+ * "inside" (entry) or "outside" (exit) event (includes/presence.php). Counts only, no location.
+ */
+function analytics_geofence(mysqli $conn, string $from, string $to): array
+{
+    $row = analytics_rows($conn, 'SELECT COUNT(*) AS events, COALESCE(SUM(inside = 1), 0) AS entries, COALESCE(SUM(inside = 0), 0) AS exits, COUNT(DISTINCT user_id) AS people
+        FROM user_geo_events WHERE started_at >= ? AND started_at < ?', 'ss', [$from, $to])[0] ?? [];
+    return ['events' => (int) ($row['events'] ?? 0), 'entries' => (int) ($row['entries'] ?? 0), 'exits' => (int) ($row['exits'] ?? 0), 'people' => (int) ($row['people'] ?? 0)];
 }
 
 /** The report as CSV rows (section, item, measure, value): totals only, ready for a thesis appendix. */
@@ -678,6 +690,10 @@ function analytics_csv_rows(array $range, array $report): array
             $add('Offline scanning', $label, $statLabel . ' ' . $unit, $o[$key][$stat] !== null ? round($o[$key][$stat], $round) : null);
         }
     }
+    $g = $report['geofence'];
+    $add('Phone geofence', 'Entries (phone crossed into campus)', 'count', $g['entries']);
+    $add('Phone geofence', 'Exits (phone crossed out)', 'count', $g['exits']);
+    $add('Phone geofence', 'Linked phones', 'count', $g['people']);
     $d = $report['delivery'];
     foreach (['app' => 'In the app', 'email' => 'Email (last one sent)', 'sms' => 'Text (handed to the phone)', 'out' => 'Text (left the phone)', 'reach' => 'Text (reached the last phone)'] as $key => $label) {
         $add('Delivery speed', $label, 'median ms from pressing Send', $d['speed'][$key]['median'] !== null ? round($d['speed'][$key]['median']) : null);
