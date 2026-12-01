@@ -8,7 +8,8 @@ if (PHP_SAPI !== 'cli') {
 }
 
 $scenarios = ['add_marker', 'marker_validation', 'capacity_only_where_it_fits', 'edit_marker', 'move_marker', 'delete_marker', 'save_hazard', 'invalid_hazard_rejected', 'clear_hazard', 'emergency_start_notifies', 'emergency_end', 'admin_page_renders', 'user_map_public_only', 'user_banner',
-    'preset_save', 'preset_single_default', 'preset_apply', 'preset_start_default', 'preset_end_restores', 'preset_no_default', 'preset_edit_keeps_map', 'preset_delete', 'preset_quick_start_renders', 'emergency_custom_audience', 'emergency_custom_empty_refused'];
+    'preset_save', 'preset_single_default', 'preset_apply', 'preset_start_default', 'preset_end_restores', 'preset_no_default', 'preset_edit_keeps_map', 'preset_delete', 'preset_quick_start_renders', 'emergency_custom_audience', 'emergency_custom_empty_refused',
+    'map_lock_toggle', 'map_lock_blocks_place_changes', 'map_lock_keeps_emergency_tools', 'map_lock_blocks_fence', 'map_lock_blocks_building_areas', 'map_lock_page_renders'];
 $scenario = $argv[1] ?? null;
 
 if ($scenario === null) {
@@ -43,6 +44,7 @@ $insertAdmin->bind_param('ss', $adminName, $testHash);
 $insertAdmin->execute();
 $_SESSION['admin'] = ['id' => (int) $conn->insert_id, 'username' => $adminName, 'must_change_password' => 0];
 $conn->query('DELETE FROM campus_emergency_state');
+map_lock_set($conn, false, '');
 
 $square = ['type' => 'Polygon', 'coordinates' => [[[121.00, 14.60], [121.01, 14.60], [121.01, 14.61], [121.00, 14.61], [121.00, 14.60]]]];
 $seedMarker = static function (string $type, string $name, int $public = 1, string $status = 'open') use ($conn): int {
@@ -222,6 +224,64 @@ switch ($scenario) {
         $testCheck = static function () use ($conn): array {
             $state = safety_emergency($conn);
             return [!$state['active'] && $state['startedAt'] === null, 'ending emergency mode turns it off'];
+        };
+        break;
+    case 'map_lock_toggle':
+        $post(['action' => 'set_map_lock', 'locked' => '1']);
+        $testCheck = static function () use ($json, $conn, $adminName): array {
+            $reply = $json();
+            $state = map_lock_state($conn);
+            map_lock_set($conn, false, '');
+            return [($reply['ok'] ?? false) === true && ($reply['lock']['by'] ?? '') === $adminName && $state && $state['by'] === $adminName && map_lock_state($conn) === null,
+                'the Lock button locks the map (remembering who) and it can be unlocked again'];
+        };
+        break;
+    case 'map_lock_blocks_place_changes':
+        $id = $seedMarker('exit', "{$testPrefix} Gate 4");
+        map_lock_set($conn, true, $adminName);
+        $post(['action' => 'move_marker', 'id' => (string) $id, 'lat' => '14.6077', 'lng' => '121.0088']);
+        $testCheck = static function () use ($json, $fetchMarker, $id, $conn): array {
+            $reply = $json();
+            $row = $fetchMarker($id);
+            $refused = array_map(static fn($a) => in_array($a, MAP_LOCKED_ACTIONS, true), ['save_marker', 'delete_marker', 'save_osm_data', 'save_preset', 'delete_preset']);
+            return [http_response_code() === 423 && ($reply['locked'] ?? false) === true && str_contains($reply['message'] ?? '', 'locked') && abs((float) $row['lat'] - 14.605) < 1e-6 && !in_array(false, $refused, true),
+                'while locked, dragging a place is refused and it stays where it was (adding, editing and deleting places, buildings & roads and saved setups are refused too)'];
+        };
+        break;
+    case 'map_lock_keeps_emergency_tools':
+        map_lock_set($conn, true, $adminName);
+        $post(['action' => 'save_hazard', 'hazard_type' => 'flood', 'name' => "{$testPrefix} Flooded gate", 'note' => '', 'geometry' => json_encode($square)]);
+        $testCheck = static function () use ($json, $conn, $testPrefix): array {
+            $row = $conn->query("SELECT id FROM campus_hazard_zones WHERE name = '{$testPrefix} Flooded gate'")->fetch_assoc();
+            return [($json()['ok'] ?? false) === true && $row && !in_array('set_emergency', MAP_LOCKED_ACTIONS, true) && !in_array('start_preset', MAP_LOCKED_ACTIONS, true) && !in_array('apply_preset', MAP_LOCKED_ACTIONS, true),
+                'while locked, danger areas can still be marked, and emergency mode and saved setups can still be started'];
+        };
+        break;
+    case 'map_lock_blocks_fence':
+        map_lock_set($conn, true, $adminName);
+        $before = $conn->query('SELECT COUNT(*) AS n FROM campus_geofences')->fetch_assoc()['n'];
+        $post(['action' => 'delete_fence']);
+        $testCheck = static function () use ($conn, $before): array {
+            $after = $conn->query('SELECT COUNT(*) AS n FROM campus_geofences')->fetch_assoc()['n'];
+            return [$after === $before && str_contains($_SESSION['flash']['error'] ?? '', 'locked'), 'while locked, the campus fence can\'t be removed (or saved)'];
+        };
+        break;
+    case 'map_lock_blocks_building_areas':
+        map_lock_set($conn, true, $adminName);
+        $page = 'admin/occupancy.php';
+        $before = (int) $conn->query('SELECT COUNT(*) AS n FROM campus_buildings')->fetch_assoc()['n'];
+        $post(['action' => 'save_building', 'name' => "{$testPrefix} Hall", 'capacity' => '40', 'polygon' => json_encode($square)]);
+        $testCheck = static function () use ($json, $conn, $before): array {
+            $after = (int) $conn->query('SELECT COUNT(*) AS n FROM campus_buildings')->fetch_assoc()['n'];
+            return [http_response_code() === 423 && str_contains($json()['message'] ?? '', 'locked') && $after === $before, 'while locked, Occupancy\'s building areas can\'t be added or changed'];
+        };
+        break;
+    case 'map_lock_page_renders':
+        map_lock_set($conn, true, $adminName);
+        $testCheck = static function (): array {
+            $html = $GLOBALS['testHtml'];
+            return [(bool) preg_match('/class="mm-lock is-locked" id="map-lock" aria-pressed="true"/', $html) && str_contains($html, 'id="map-lock-label">Locked<') && str_contains($html, 'draggable: !mapLock'),
+                'the Lock button at the top shows the map as locked'];
         };
         break;
     case 'admin_page_renders':
