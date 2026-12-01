@@ -180,6 +180,7 @@ function presence_log_side(mysqli $conn, int $userId, bool $inside, ?int $at = n
 // ---------- where on campus (Occupancy): building and ~25 m square, worked out on the phone ----------
 const PRESENCE_CELL_METRES = 25;
 const PRESENCE_AREA_MINUTES = 30; // an area older than this isn't shown
+const PRESENCE_AREA_MAX_ACCURACY = 30; // metres: a rougher reading doesn't move someone to another square or building
 
 /** The campus grid the phone uses for its ~25 m square: [lat0, lng0, dLat, dLng] from the fence's south-west corner, or null. */
 function presence_grid(mysqli $conn): ?array
@@ -233,15 +234,53 @@ function presence_valid_cell(?string $cell): ?string
 function presence_area_record(mysqli $conn, int $userId, ?int $buildingId, ?string $cell): void
 {
     if ($cell === null && $buildingId === null) {
-        $stmt = $conn->prepare('UPDATE users SET presence_building_id = NULL, presence_cell = NULL, presence_area_at = NULL WHERE id = ?');
+        $stmt = $conn->prepare('UPDATE users SET presence_building_id = NULL, presence_cell = NULL, presence_area_at = NULL, presence_area_pending = NULL WHERE id = ?');
         $stmt->bind_param('i', $userId);
     } else {
-        $stmt = $conn->prepare('UPDATE users SET presence_building_id = ?, presence_cell = ?, presence_area_at = NOW() WHERE id = ?');
+        $stmt = $conn->prepare('UPDATE users SET presence_building_id = ?, presence_cell = ?, presence_area_at = NOW(), presence_area_pending = NULL WHERE id = ?');
         $stmt->bind_param('isi', $buildingId, $cell, $userId);
     }
     $stmt->execute();
     $stmt->close();
     if (random_int(1, 50) === 1) $conn->query('UPDATE users SET presence_building_id = NULL, presence_cell = NULL, presence_area_at = NULL WHERE presence_area_at < NOW() - INTERVAL 2 HOUR');
+}
+
+/**
+ * A live "where on campus" reading (building and ~25 m square), steadied against GPS jitter: phones jump 5-30 m even
+ * standing still, which would hop people between squares and in and out of buildings. The kept area only changes when
+ * the reading is accurate enough (PRESENCE_AREA_MAX_ACCURACY, when the phone says) and the next reading agrees; until
+ * then the kept one stays (and stays fresh). With no fresh area yet, the first reading is kept straight away.
+ * Null building and cell clears it (leaving campus still clears at once).
+ */
+function presence_area_update(mysqli $conn, int $userId, ?int $buildingId, ?string $cell, ?int $accuracy = null): void
+{
+    if ($buildingId === null && $cell === null) {
+        presence_area_record($conn, $userId, null, null);
+        return;
+    }
+    $minutes = (int) PRESENCE_AREA_MINUTES;
+    $stmt = $conn->prepare("SELECT presence_building_id, presence_cell, presence_area_pending, presence_area_at >= NOW() - INTERVAL {$minutes} MINUTE AS fresh FROM users WHERE id = ?");
+    $stmt->bind_param('i', $userId);
+    $stmt->execute();
+    $now = $stmt->get_result()->fetch_assoc();
+    $stmt->close();
+    $key = ($buildingId ?? '') . '|' . ($cell ?? '');
+    if (!$now || !$now['fresh'] || ($now['presence_building_id'] === null && $now['presence_cell'] === null)) {
+        presence_area_record($conn, $userId, $buildingId, $cell);
+        return;
+    }
+    $kept = ($now['presence_building_id'] ?? '') . '|' . ($now['presence_cell'] ?? '');
+    $rough = $accuracy !== null && $accuracy > PRESENCE_AREA_MAX_ACCURACY;
+    if ($key !== $kept && !$rough && $now['presence_area_pending'] === $key) {
+        presence_area_record($conn, $userId, $buildingId, $cell); // the second reading in a row there: move
+        return;
+    }
+    // Same place (forget any half-seen move), a rough reading (keep what was half-seen), or a first sighting (remember it).
+    $pending = $key === $kept ? null : ($rough ? $now['presence_area_pending'] : $key);
+    $stmt = $conn->prepare('UPDATE users SET presence_area_at = NOW(), presence_area_pending = ? WHERE id = ?');
+    $stmt->bind_param('si', $pending, $userId);
+    $stmt->execute();
+    $stmt->close();
 }
 
 /** Turns the account link off and forgets every inside / outside record for that person. */
@@ -267,7 +306,7 @@ function presence_device_day(string $deviceId, ?string $day = null): string
  * Only 'left' marks a linked account as outside; 'off' forgets the link.
  * Returns 'ok', 'left', 'ignored' (too soon after the last one) or 'invalid'.
  */
-function presence_ping(mysqli $conn, string $token, bool $inside, string $why = '', ?int $building = null, ?string $cell = null, ?int $at = null): string
+function presence_ping(mysqli $conn, string $token, bool $inside, string $why = '', ?int $building = null, ?string $cell = null, ?int $at = null, ?int $accuracy = null): string
 {
     $parsed = presence_token_parse($token);
     if ($parsed === null) return 'invalid';
@@ -291,7 +330,7 @@ function presence_ping(mysqli $conn, string $token, bool $inside, string $why = 
             // App 1.10+: where on campus (building / ~25 m square), worked out on the phone; leaving clears it.
             if ($late) { /* where on campus is only kept for live readings */ }
             elseif (!$inside) presence_area_record($conn, $parsed['user'], null, null);
-            elseif ($building !== null || $cell !== null) presence_area_record($conn, $parsed['user'], presence_valid_building($conn, $building), presence_valid_cell($cell));
+            elseif ($building !== null || $cell !== null) presence_area_update($conn, $parsed['user'], presence_valid_building($conn, $building), presence_valid_cell($cell), $accuracy);
         }
     }
     if ($late) return 'logged'; // the anonymous "on campus now" count only takes live readings

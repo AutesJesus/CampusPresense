@@ -160,6 +160,11 @@ try {
     if (!isset($existingColumns['presence_area_at'])) {
         $conn->query('ALTER TABLE users ADD COLUMN presence_building_id INT UNSIGNED NULL, ADD COLUMN presence_cell VARCHAR(16) NULL, ADD COLUMN presence_area_at DATETIME NULL');
     }
+    // A new building / square the phone reported once: it only replaces the kept one when the next reading agrees,
+    // so GPS jitter doesn't hop people between squares or buildings (presence_area_update).
+    if (!isset($existingColumns['presence_area_pending'])) {
+        $conn->query('ALTER TABLE users ADD COLUMN presence_area_pending VARCHAR(40) NULL');
+    }
     // When this person turned on "Count me on campus" with their account linked (null = off, or anonymous only).
     if (!isset($existingColumns['presence_linked_at'])) {
         $conn->query('ALTER TABLE users ADD COLUMN presence_linked_at DATETIME NULL');
