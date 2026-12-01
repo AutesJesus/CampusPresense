@@ -8,7 +8,7 @@ if (PHP_SAPI !== 'cli') {
     exit;
 }
 
-$scenarios = ['emergencies_paired', 'buildings_clear_times', 'record_every_five_minutes', 'page_renders', 'needs_occupancy_permission', 'adviser_cannot_start_recording'];
+$scenarios = ['emergencies_paired', 'buildings_clear_times', 'record_every_five_minutes', 'page_renders', 'needs_occupancy_permission', 'adviser_cannot_start_recording', 'alerts_count_only_on_campus'];
 $scenario = $argv[1] ?? null;
 
 if ($scenario === null) {
@@ -142,6 +142,34 @@ switch ($scenario) {
         $_POST = ['_csrf' => csrf_token(), 'action' => 'fast_on'];
         $page = 'admin/drill_report.php';
         $testCheck = static fn() => [drill_fast_until($conn) === 0 && str_contains($_SESSION['flash']['error'] ?? '', 'View only'), 'the view-only adviser can open the report but not start recording'];
+        break;
+    case 'alerts_count_only_on_campus':
+        // An alert during a drill reaches three people: two on campus (one opens it), one who tapped out earlier.
+        $user = static function (string $suffix) use ($conn, $prefix): int {
+            $conn->query("INSERT INTO users (username, password_hash, first_name, last_name, email, phone, department_course, account_role) VALUES ('{$prefix}{$suffix}', 'x', 'Zz', '{$suffix}', '{$prefix}{$suffix}@example.test', '0', 'BS Testing', 'student')");
+            return (int) $conn->insert_id;
+        };
+        $tap = static function (int $id, string $direction, int $at) use ($conn): void {
+            $when = date('Y-m-d H:i:s', $at);
+            $stmt = $conn->prepare("INSERT INTO rfid_scans (user_id, rfid_number, result, direction, reader_location, scanned_at) VALUES (?, 'ZZDRILL', 'recognized', ?, 'Main Gate', ?)");
+            $stmt->bind_param('iss', $id, $direction, $when);
+            $stmt->execute();
+        };
+        $start = time() - 1800;
+        [$in1, $in2, $out] = [$user('a'), $user('b'), $user('c')];
+        foreach ([$in1, $in2, $out] as $id) $tap($id, 'entry', $start - 3600);
+        $tap($out, 'exit', $start - 600);
+        $sample($start, [], 2);
+        $conn->query("INSERT INTO campus_announcements (title, message, recipient_count, alert_type, created_at) VALUES ('{$prefix} drill', 'x', 3, 'emergency', FROM_UNIXTIME({$start} + 60))");
+        $alertId = (int) $conn->insert_id;
+        foreach ([$in1, $in2, $out] as $id) {
+            $read = $id === $in1 || $id === $out ? "FROM_UNIXTIME({$start} + 120)" : 'NULL';
+            $conn->query("INSERT INTO user_notifications (user_id, category, title, announcement_id, read_at) VALUES ({$id}, 'alert', 'x', {$alertId}, {$read})");
+        }
+        $report = drill_report($conn, occupancy_buildings($conn), $start, $start + 900);
+        $alert = $report['alerts'][0] ?? [];
+        $testCheck = static fn() => [($alert['onCampus'] ?? null) === 2 && $alert['recipients'] === 2 && $alert['opened'] === 1 && $alert['openedFast'] === 1,
+            'only the 2 people on campus are counted (reached 2 of 2, 1 opened); the person who tapped out is left out'];
         break;
 }
 
