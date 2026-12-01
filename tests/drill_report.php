@@ -8,7 +8,7 @@ if (PHP_SAPI !== 'cli') {
     exit;
 }
 
-$scenarios = ['emergencies_paired', 'buildings_clear_times', 'record_every_five_minutes', 'page_renders', 'needs_occupancy_permission', 'adviser_cannot_start_recording', 'alerts_count_only_on_campus', 'headcount_compared', 'headcount_saved_from_page', 'adviser_cannot_add_headcount'];
+$scenarios = ['emergencies_paired', 'buildings_clear_times', 'record_every_five_minutes', 'page_renders', 'needs_occupancy_permission', 'adviser_cannot_start_recording', 'alerts_count_only_on_campus', 'headcount_compared', 'headcount_saved_from_page', 'adviser_cannot_add_headcount', 'evacuation_percent_and_times', 'assembly_points_counted', 'summary_paragraph'];
 $scenario = $argv[1] ?? null;
 
 if ($scenario === null) {
@@ -37,6 +37,7 @@ $conn->query('DELETE FROM occupancy_history');
 $conn->query('DELETE FROM campus_buildings');
 $conn->query("DELETE FROM admin_audit_logs WHERE action IN ('campus_emergency_started', 'campus_emergency_ended')");
 $conn->query('DELETE FROM drill_headcounts');
+$conn->query("DELETE FROM campus_map_markers WHERE marker_type = 'assembly'");
 $conn->query("DELETE FROM system_settings WHERE name IN ('" . DRILL_FAST_SETTING . "', 'occupancy.history_slot')");
 
 $testHtml = '';
@@ -129,7 +130,8 @@ switch ($scenario) {
         $_GET = ['date' => date('Y-m-d', $start), 'from' => '10:00', 'to' => '10:05'];
         $page = 'admin/drill_report.php';
         $testCheck = static fn(string $html) => [str_contains($html, '</html>') && str_contains($html, 'All buildings empty after') && str_contains($html, 'Hall A') && str_contains($html, '5 min')
-            && str_contains($html, 'Headcount check') && str_contains($html, '<td>16</td>') && str_contains($html, 'Add headcount') && str_contains($html, '93.8% accurate'),
+            && str_contains($html, 'Headcount check') && str_contains($html, '<td>16</td>') && str_contains($html, 'Add headcount') && str_contains($html, '93.8% accurate')
+            && str_contains($html, 'id="drill-summary-text"') && str_contains($html, 'data-drill-copy') && str_contains($html, 'Out of buildings by the end') && str_contains($html, '100%'),
             'DRRM opens the report for a time window: tiles, the building and when it emptied, and the headcount check (16 counted, 15 by the system)'];
         break;
     case 'needs_occupancy_permission':
@@ -215,6 +217,50 @@ switch ($scenario) {
         $_POST = ['_csrf' => csrf_token(), 'action' => 'headcount_add', 'date' => date('Y-m-d'), 'time' => '10:00', 'place' => 'grounds', 'counted' => '3'];
         $page = 'admin/drill_report.php';
         $testCheck = static fn() => [(int) $conn->query('SELECT COUNT(*) AS n FROM drill_headcounts')->fetch_assoc()['n'] === 0, 'the view-only adviser can\'t add headcounts'];
+        break;
+    case 'evacuation_percent_and_times':
+        $a = $building('Hall A');
+        $start = strtotime('today 10:00');
+        $sample($start, [$a => 10], 0);
+        $sample($start + 300, [$a => 6], 4);   // 40% out
+        $sample($start + 600, [$a => 4], 6);   // 60% out: half
+        $sample($start + 900, [$a => 1], 9);   // 90% out
+        $sample($start + 1200, [$a => 1], 9);
+        $report = drill_report($conn, occupancy_buildings($conn), $start, $start + 1200);
+        $ev = $report['evacuation'];
+        $testCheck = static fn() => [$ev === ['atStart' => 10, 'outAtEnd' => 9, 'percent' => 90, 'halfAfter' => 10, 'ninetyAfter' => 15] && $report['allClear'] === null,
+            '10 inside at the start: half out after 10 min, 90% after 15 min, 9 of 10 (90%) out by the end, never all clear'];
+        break;
+    case 'assembly_points_counted':
+        $conn->query("INSERT INTO campus_map_markers (marker_type, name, lat, lng) VALUES ('assembly', 'Zz Field', 11.0100000, 124.6050000), ('assembly', 'Zz Court', 11.0110000, 124.6060000)");
+        $start = strtotime('today 10:00');
+        // Squares: 3 people ~11 m from the field, 2 ~15 m from the court, 4 far from both (~110 m).
+        $cells = static fn(int $field, int $court, int $far) => [[11.0101, 124.6050, $field, []], [11.0110, 124.60614, $court, []], [11.0090, 124.6050, $far, []]];
+        foreach ([[0, [0, 0, 6]], [300, [3, 0, 4]], [600, [3, 2, 4]], [900, [1, 2, 4]]] as [$offset, $c]) {
+            $data = json_encode(['total' => 9, 'inBuildings' => 0, 'grounds' => 9, 'buildingMix' => (object) [], 'groundsMix' => [], 'areaCells' => $cells(...$c)]);
+            $at = $start + $offset;
+            $stmt = $conn->prepare('INSERT INTO occupancy_history (slot_at, sampled_at, is_emergency, total, data_json) VALUES (FROM_UNIXTIME(?), FROM_UNIXTIME(?), 1, 9, ?)');
+            $stmt->bind_param('iis', $at, $at, $data);
+            $stmt->execute();
+        }
+        $report = drill_report($conn, [], $start, $start + 900);
+        $asm = $report['assembly'];
+        $points = array_column($asm['points'], null, 'name');
+        $testCheck = static fn() => [$asm['peak']['count'] === 5 && $asm['peak']['at'] === $start + 600 && $asm['firstAfter'] === 5
+            && $points['Zz Field']['most'] === 3 && $points['Zz Court']['most'] === 2,
+            'only squares within 40 m of an assembly point count: 5 at most (3 at the field, 2 at the court), the first after 5 min; people far away are left out'];
+        break;
+    case 'summary_paragraph':
+        $a = $building('Hall A');
+        $start = strtotime('2026-12-01 14:00');
+        $sample($start, [$a => 4], 0);
+        $sample($start + 300, [$a => 0], 4);
+        drill_headcount_add($conn, $start + 300, 'grounds', 4, null);
+        $text = drill_summary_text(drill_report($conn, occupancy_buildings($conn), $start, $start + 600));
+        $testCheck = static fn() => [str_contains($text, 'On Tuesday, December 1, 2026, from 2:00 PM to 2:10 PM (10 minutes), CampusPresence counted 4 people on campus at the start, 4 of them inside buildings.')
+            && str_contains($text, 'Half had left the buildings after 5 minutes and 90% after 5 minutes; all buildings were empty after 5 minutes.')
+            && str_contains($text, 'matched the system\'s count exactly in 1 of 1 checks') && str_contains($text, 'about every 5 minutes'),
+            'the summary paragraph reads the numbers in plain words: ' . $text];
         break;
 }
 

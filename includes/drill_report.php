@@ -5,12 +5,41 @@
  * - Buildings: Occupancy history samples (includes/occupancy_history.php): how many were inside at the start, how long
  *   each building took to empty, the most people on the grounds (assembly), and who was still inside at the end.
  * - Alerts: campus alerts sent in the window, how many they reached and how many opened them (counts only).
+ * - Assembly points: people whose phone's ~25 m square is within DRILL_ASSEMBLY_METRES of a mapped assembly point
+ *   (Map Manager), from the same samples. Only phones with location report a square, so card-only people aren't in it.
+ * - Evacuation: how many of the people inside buildings at the start were out by the end, and when half / 90% were out.
+ * - A ready-to-copy summary paragraph of the numbers (drill_summary_text), for reports.
  * "Record every 5 minutes" saves Occupancy samples every 5 minutes for a while without emergency mode, so a quiet drill
  * gets the same detail as an emergency (occupancy_history_due reads DRILL_FAST_SETTING).
  */
 
 const DRILL_FAST_SETTING = 'occupancy.fast_until';
 const DRILL_FAST_MINUTES = 180;
+const DRILL_ASSEMBLY_METRES = 40; // a phone's square within this of an assembly point counts as being there
+
+/** The mapped assembly points: [['id', 'name', 'lat', 'lng']]. */
+function drill_assembly_points(mysqli $conn): array
+{
+    $rows = $conn->query("SELECT id, name, lat, lng FROM campus_map_markers WHERE marker_type = 'assembly' ORDER BY name, id")->fetch_all(MYSQLI_ASSOC);
+    return array_map(static fn($r) => ['id' => (int) $r['id'], 'name' => (string) $r['name'], 'lat' => (float) $r['lat'], 'lng' => (float) $r['lng']], $rows);
+}
+
+/** People per assembly point in a sample's area squares ([lat, lng, people, mix]): each square goes to the nearest point in reach. */
+function drill_assembly_counts(array $cells, array $points): array
+{
+    $counts = array_fill_keys(array_column($points, 'id'), 0);
+    foreach ($cells as $cell) {
+        [$lat, $lng, $people] = [(float) ($cell[0] ?? 0), (float) ($cell[1] ?? 0), (int) ($cell[2] ?? 0)];
+        $best = null;
+        $bestDistance = DRILL_ASSEMBLY_METRES;
+        foreach ($points as $point) {
+            $distance = hypot(($point['lat'] - $lat) * 110574, ($point['lng'] - $lng) * 111320 * cos(deg2rad($lat)));
+            if ($distance <= $bestDistance) { $best = $point['id']; $bestDistance = $distance; }
+        }
+        if ($best !== null) $counts[$best] += $people;
+    }
+    return $counts;
+}
 
 /** Until when Occupancy saves every 5 minutes (unix time), or 0. */
 function drill_fast_until(mysqli $conn): int
@@ -124,10 +153,12 @@ function drill_report(mysqli $conn, array $buildings, int $from, int $to): array
     $samples = array_map(static fn(array $row): array => occupancy_history_row($row, false), $stmt->get_result()->fetch_all(MYSQLI_ASSOC));
     $stmt->close();
 
+    $assemblyPoints = drill_assembly_points($conn);
     $timeline = [];
     foreach ($samples as $sample) {
         $timeline[] = ['t' => strtotime($sample['at']), 'total' => (int) $sample['total'], 'inBuildings' => (int) $sample['inBuildings'],
-            'grounds' => (int) $sample['grounds'], 'buildings' => drill_building_counts($sample)];
+            'grounds' => (int) $sample['grounds'], 'buildings' => drill_building_counts($sample),
+            'assembly' => $assemblyPoints ? drill_assembly_counts((array) ($sample['areaCells'] ?? []), $assemblyPoints) : []];
     }
     $before = array_values(array_filter($timeline, static fn($p) => $p['t'] <= $from));
     $during = array_values(array_filter($timeline, static fn($p) => $p['t'] >= $from && $p['t'] <= $to));
@@ -153,6 +184,36 @@ function drill_report(mysqli $conn, array $buildings, int $from, int $to): array
     if (($start['inBuildings'] ?? 0) > 0) foreach ($during as $point) if ($point['t'] > $from && $point['inBuildings'] === 0) { $allClear = (int) ceil(($point['t'] - $from) / 60); break; }
     $peak = null;
     foreach ($during as $point) if ($peak === null || $point['grounds'] > $peak['grounds']) $peak = $point;
+
+    // Evacuation: of the people in buildings at the start, how many were out by the end, and when half / 90% were out.
+    $inAtStart = (int) ($start['inBuildings'] ?? 0);
+    $evacuation = null;
+    if ($inAtStart > 0) {
+        $after = static function (float $share) use ($during, $from, $inAtStart): ?int {
+            $need = (int) ceil($inAtStart * $share);
+            foreach ($during as $point) if ($point['t'] > $from && $inAtStart - $point['inBuildings'] >= $need) return (int) ceil(($point['t'] - $from) / 60);
+            return null;
+        };
+        $outAtEnd = max(0, $inAtStart - (int) ($last['inBuildings'] ?? 0));
+        $evacuation = ['atStart' => $inAtStart, 'outAtEnd' => $outAtEnd, 'percent' => (int) round($outAtEnd / $inAtStart * 100),
+            'halfAfter' => $after(0.5), 'ninetyAfter' => $after(0.9)];
+    }
+
+    // Assembly points: the most people at them at one time, and per point.
+    $assembly = null;
+    if ($assemblyPoints) {
+        $best = null;
+        $first = null;
+        $perPoint = [];
+        foreach ($during as $point) {
+            $sum = array_sum($point['assembly']);
+            if ($best === null || $sum > $best['count']) $best = ['count' => $sum, 'at' => $point['t']];
+            if ($first === null && $sum > 0 && $point['t'] > $from) $first = (int) ceil(($point['t'] - $from) / 60);
+            foreach ($point['assembly'] as $id => $count) if ($count > ($perPoint[$id]['most'] ?? -1)) $perPoint[$id] = ['most' => $count, 'at' => $point['t']];
+        }
+        $assembly = ['peak' => $best ?? ['count' => 0, 'at' => null], 'firstAfter' => $first, 'points' => array_map(static fn($p) => $p + [
+            'most' => $perPoint[$p['id']]['most'] ?? 0, 'at' => ($perPoint[$p['id']]['most'] ?? 0) > 0 ? $perPoint[$p['id']]['at'] : null], $assemblyPoints)];
+    }
 
     // Campus alerts sent during the window: reach and how many opened them, counting only the people who were on campus
     // when the alert went out (people off campus aren't part of the drill).
@@ -190,8 +251,47 @@ function drill_report(mysqli $conn, array $buildings, int $from, int $to): array
         'from' => $from, 'to' => $to, 'every' => $every, 'timeline' => $timeline, 'samples' => count($during),
         'atStart' => $start ? ['total' => $start['total'], 'inBuildings' => $start['inBuildings'], 'grounds' => $start['grounds']] : null,
         'atEnd' => $last ? ['total' => $last['total'], 'inBuildings' => $last['inBuildings'], 'grounds' => $last['grounds']] : null,
-        'allClear' => $allClear, 'peakGrounds' => $peak ? ['count' => $peak['grounds'], 'at' => $peak['t']] : null,
+        'allClear' => $allClear, 'evacuation' => $evacuation, 'assembly' => $assembly, 'peakGrounds' => $peak ? ['count' => $peak['grounds'], 'at' => $peak['t']] : null,
         'buildings' => $rows, 'alerts' => $alerts,
         'headcounts' => drill_headcount_compare($conn, $timeline, $names, $lo, $hi),
     ];
+}
+
+/** One paragraph of the report's numbers in plain words, to copy into a report. */
+function drill_summary_text(array $report): string
+{
+    $plural = static fn(int $n, string $one, string $many): string => $n . ' ' . ($n === 1 ? $one : $many);
+    $minutes = static fn(int $m): string => $m < 1 ? 'under a minute' : $m . ' minute' . ($m === 1 ? '' : 's');
+    $start = $report['atStart'];
+    $length = (int) round(($report['to'] - $report['from']) / 60);
+    $text = [];
+    $text[] = 'On ' . date('l, F j, Y', $report['from']) . ', from ' . date('g:i A', $report['from']) . ' to ' . date('g:i A', $report['to']) . ' (' . $minutes($length) . '), CampusPresence counted '
+        . $plural((int) $start['total'], 'person', 'people') . ' on campus at the start, ' . (int) $start['inBuildings'] . ' of them inside buildings.';
+    $ev = $report['evacuation'];
+    if ($ev) {
+        $parts = [];
+        if ($ev['halfAfter'] !== null) $parts[] = 'half had left the buildings after ' . $minutes($ev['halfAfter']);
+        if ($ev['ninetyAfter'] !== null) $parts[] = '90% after ' . $minutes($ev['ninetyAfter']);
+        $text[] = ($parts ? ucfirst(implode(' and ', $parts)) . '; ' : '') . ($report['allClear'] !== null
+            ? 'all buildings were empty after ' . $minutes((int) $report['allClear']) . '.'
+            : $ev['outAtEnd'] . ' of ' . $ev['atStart'] . ' (' . $ev['percent'] . '%) were out of the buildings by the end.');
+    }
+    if ($report['assembly'] && $report['assembly']['peak']['count'] > 0) {
+        $text[] = 'The most people at the assembly points at one time was ' . (int) $report['assembly']['peak']['count'] . ' (at ' . date('g:i A', $report['assembly']['peak']['at']) . ')'
+            . ($report['assembly']['firstAfter'] !== null ? ', with the first arriving within ' . $minutes((int) $report['assembly']['firstAfter']) : '') . '.';
+    } elseif ($report['peakGrounds'] && $report['peakGrounds']['count'] > 0) {
+        $text[] = 'The most people outside buildings at one time was ' . (int) $report['peakGrounds']['count'] . ' (at ' . date('g:i A', $report['peakGrounds']['at']) . ').';
+    }
+    foreach ($report['alerts'] as $alert) {
+        $line = 'The alert "' . $alert['title'] . '" reached ' . $alert['recipients'] . ' of ' . $alert['onCampus'] . ' people on campus';
+        if ($alert['pushSent']) $line .= '; phone notifications arrived on ' . $alert['pushArrived'] . ' of ' . $alert['pushSent'] . ' phones' . ($alert['pushSeconds'] !== null ? ' in ' . number_format($alert['pushSeconds'], 1) . ' seconds on average' : '');
+        $text[] = $line . ', and ' . $alert['openedFast'] . ' opened it within 5 minutes.';
+    }
+    $hs = $report['headcounts']['summary'];
+    if ($hs['compared']) {
+        $text[] = 'Hand headcounts matched the system\'s count exactly in ' . $hs['exact'] . ' of ' . $hs['compared'] . ' checks (average difference ' . number_format((float) $hs['mae'], 2) . ' people'
+            . ($hs['accuracy'] !== null ? ', ' . number_format((float) $hs['accuracy'], 1) . '% accurate' : '') . ').';
+    }
+    if ($report['every']) $text[] = 'Counts were saved about every ' . $minutes((int) $report['every']) . '.';
+    return implode(' ', $text);
 }
