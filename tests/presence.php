@@ -15,7 +15,7 @@ $scenarios = ['token_needs_sign_in', 'token_for_signed_in', 'forged_and_expired_
     'link_needs_consent', 'phone_out_beats_scan_in', 'phone_in_without_scan', 'newer_scan_beats_phone', 'lost_is_not_left', 'off_forgets', 'old_link_refused',
     'open_check_counts', 'open_check_needs_sign_in', 'open_check_rate_limited', 'out_again_after_scan',
     'phone_exit_logged_next_tap_entry', 'flip_flop_forgotten', 'dedicated_scanner_keeps_setting', 'grace_after_tap', 'phone_rows_not_gate_traffic', 'open_check_skip_reason',
-    'area_from_phone', 'area_bad_values_ignored', 'outside_clears_area', 'stale_area_not_shown', 'last_scan_is_a_card_tap',
+    'area_from_phone', 'area_bad_values_ignored', 'area_moves_on_second_reading', 'area_jitter_does_not_hop', 'area_rough_reading_ignored', 'area_ping_endpoint_steadied', 'outside_clears_area', 'stale_area_not_shown', 'last_scan_is_a_card_tap',
     'background_ping_sends_area', 'config_needs_sign_in', 'config_has_fence_buildings_grid',
     'offline_exit_logged_at_real_time', 'offline_burst_in_order', 'late_reading_before_tap_ignored', 'reading_time_checked', 'late_reading_not_counted_now', 'ping_endpoint_reading_time', 'ping_endpoint_too_old',
     'silent_phone_stops_counting', 'card_entry_still_counts', 'first_reading_logs_nothing', 'new_user_first_check_logs_nothing'];
@@ -499,6 +499,49 @@ switch ($scenario) {
         };
         ob_start();
         require __DIR__ . '/../user/presence_here.php';
+        break;
+    case 'area_moves_on_second_reading':
+        [$id] = $linkedUser();
+        presence_area_update($conn, $id, null, '1:1', 10);           // first reading: kept at once
+        $first = $conn->query("SELECT presence_cell FROM users WHERE id = {$id}")->fetch_assoc()['presence_cell'];
+        presence_area_update($conn, $id, null, '1:2', 10);           // a move, seen once: not yet
+        $once = $conn->query("SELECT presence_cell, presence_area_pending FROM users WHERE id = {$id}")->fetch_assoc();
+        presence_area_update($conn, $id, null, '1:2', 10);           // seen again: moves
+        $twice = $conn->query("SELECT presence_cell, presence_area_pending FROM users WHERE id = {$id}")->fetch_assoc();
+        $testCheck = static fn() => [$first === '1:1' && $once === ['presence_cell' => '1:1', 'presence_area_pending' => '|1:2'] && $twice === ['presence_cell' => '1:2', 'presence_area_pending' => null],
+            'the first reading is kept at once; a new square needs a second reading that agrees'];
+        break;
+    case 'area_jitter_does_not_hop':
+        [$id] = $linkedUser();
+        $conn->query("INSERT INTO campus_buildings (name, capacity, readers_json, polygon_geojson) VALUES ('Zz Lib', 50, '[]', '{\"type\":\"Polygon\",\"coordinates\":[[[124.6,11.0],[124.601,11.0],[124.601,11.001],[124.6,11.0]]]}')");
+        $bid = (int) $conn->insert_id;
+        // Sitting in the library; GPS jumps out to the grounds and back, again and again.
+        foreach ([[$bid, '4:4'], [null, '4:5'], [$bid, '4:4'], [null, '5:5'], [$bid, '4:4'], [null, '4:5']] as [$b, $c]) presence_area_update($conn, $id, $b, $c, 15);
+        $row = $conn->query("SELECT presence_building_id, presence_cell FROM users WHERE id = {$id}")->fetch_assoc();
+        $testCheck = static fn() => [(int) $row['presence_building_id'] === $bid && $row['presence_cell'] === '4:4', 'single jumps out of the building and back never move the person'];
+        break;
+    case 'area_rough_reading_ignored':
+        [$id] = $linkedUser();
+        presence_area_update($conn, $id, null, '2:2', 8);
+        presence_area_update($conn, $id, null, '3:3', 60);
+        presence_area_update($conn, $id, null, '3:3', 60);
+        $rough = $conn->query("SELECT presence_cell FROM users WHERE id = {$id}")->fetch_assoc()['presence_cell'];
+        presence_area_update($conn, $id, null, '3:3', 12);
+        presence_area_update($conn, $id, null, '3:3', 12);
+        $good = $conn->query("SELECT presence_cell FROM users WHERE id = {$id}")->fetch_assoc()['presence_cell'];
+        presence_area_update($conn, $id, null, null);
+        $cleared = $conn->query("SELECT presence_cell, presence_area_pending FROM users WHERE id = {$id}")->fetch_assoc();
+        $testCheck = static fn() => [$rough === '2:2' && $good === '3:3' && $cleared === ['presence_cell' => null, 'presence_area_pending' => null],
+            'readings rougher than 30 m never move someone (even twice); accurate ones do; clearing still works at once'];
+        break;
+    case 'area_ping_endpoint_steadied':
+        [$id, $linked] = $linkedUser();
+        presence_ping($conn, $linked, true, '', null, '7:7', null, 10);
+        presence_ping($conn, $linked, true, '', null, '7:8', null, 10);
+        $once = $conn->query("SELECT presence_cell FROM users WHERE id = {$id}")->fetch_assoc()['presence_cell'];
+        presence_ping($conn, $linked, true, '', null, '7:8', null, 10);
+        $twice = $conn->query("SELECT presence_cell FROM users WHERE id = {$id}")->fetch_assoc()['presence_cell'];
+        $testCheck = static fn() => [$once === '7:7' && $twice === '7:8', 'the background ping is steadied the same way'];
         break;
     case 'outside_clears_area':
         $conn->query("INSERT INTO users (username, password_hash, first_name, last_name, email, phone, department_course, presence_cell, presence_area_at) VALUES ('zzarea3', 'x', 'Zz', 'Area', 'zzarea3@example.test', '0', 'BSIT', '1:1', NOW())");

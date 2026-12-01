@@ -21,6 +21,7 @@ if ($at === false) {
     exit;
 }
 $result = presence_ping($conn, (string) ($_POST['token'] ?? ''), ($_POST['inside'] ?? '1') !== '0', (string) ($_POST['why'] ?? ''),
-    isset($_POST['building']) ? (int) $_POST['building'] : null, isset($_POST['cell']) ? (string) $_POST['cell'] : null, $at);
+    isset($_POST['building']) ? (int) $_POST['building'] : null, isset($_POST['cell']) ? (string) $_POST['cell'] : null, $at,
+    isset($_POST['accuracy']) && (int) $_POST['accuracy'] > 0 ? (int) $_POST['accuracy'] : null);
 if ($result === 'invalid') http_response_code(403);
 echo json_encode(['ok' => $result !== 'invalid', 'result' => $result]);

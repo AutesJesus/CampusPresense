@@ -53,6 +53,7 @@ if ($inside === '1') {
     $buildingId = presence_valid_building($conn, (int) ($_POST['building'] ?? 0));
     $cell = presence_valid_cell(isset($_POST['cell']) ? (string) $_POST['cell'] : null);
 }
-presence_area_record($conn, $userId, $buildingId, $cell);
+// Steadied against GPS jitter: a new square or building needs an accurate reading and a second one that agrees.
+presence_area_update($conn, $userId, $buildingId, $cell, $accuracy ?: null);
 // changed: the side differs from the last reading, so a page showing "on campus" should refresh.
 echo json_encode(['ok' => true, 'result' => $inside === '1' ? 'inside' : 'outside', 'changed' => $changed]);
