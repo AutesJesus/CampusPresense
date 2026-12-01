@@ -8,7 +8,7 @@ if (PHP_SAPI !== 'cli') {
     exit;
 }
 
-$scenarios = ['emergencies_paired', 'buildings_clear_times', 'record_every_five_minutes', 'page_renders', 'needs_occupancy_permission', 'adviser_cannot_start_recording', 'alerts_count_only_on_campus'];
+$scenarios = ['emergencies_paired', 'buildings_clear_times', 'record_every_five_minutes', 'page_renders', 'needs_occupancy_permission', 'adviser_cannot_start_recording', 'alerts_count_only_on_campus', 'headcount_compared', 'headcount_saved_from_page', 'adviser_cannot_add_headcount'];
 $scenario = $argv[1] ?? null;
 
 if ($scenario === null) {
@@ -36,6 +36,7 @@ $prefix = 'zzdr' . bin2hex(random_bytes(3));
 $conn->query('DELETE FROM occupancy_history');
 $conn->query('DELETE FROM campus_buildings');
 $conn->query("DELETE FROM admin_audit_logs WHERE action IN ('campus_emergency_started', 'campus_emergency_ended')");
+$conn->query('DELETE FROM drill_headcounts');
 $conn->query("DELETE FROM system_settings WHERE name IN ('" . DRILL_FAST_SETTING . "', 'occupancy.history_slot')");
 
 $testHtml = '';
@@ -124,10 +125,12 @@ switch ($scenario) {
         $start = strtotime('today 10:00');
         $sample($start, [$a => 12], 3);
         $sample($start + 300, [$a => 0], 15);
+        drill_headcount_add($conn, $start + 300, 'grounds', 16, null);
         $_GET = ['date' => date('Y-m-d', $start), 'from' => '10:00', 'to' => '10:05'];
         $page = 'admin/drill_report.php';
-        $testCheck = static fn(string $html) => [str_contains($html, '</html>') && str_contains($html, 'All buildings empty after') && str_contains($html, 'Hall A') && str_contains($html, '5 min'),
-            'DRRM opens the report for a time window: tiles, the building and when it emptied'];
+        $testCheck = static fn(string $html) => [str_contains($html, '</html>') && str_contains($html, 'All buildings empty after') && str_contains($html, 'Hall A') && str_contains($html, '5 min')
+            && str_contains($html, 'Headcount check') && str_contains($html, '<td>16</td>') && str_contains($html, 'Add headcount') && str_contains($html, '93.8% accurate'),
+            'DRRM opens the report for a time window: tiles, the building and when it emptied, and the headcount check (16 counted, 15 by the system)'];
         break;
     case 'needs_occupancy_permission':
         $staff('security');
@@ -170,6 +173,48 @@ switch ($scenario) {
         $alert = $report['alerts'][0] ?? [];
         $testCheck = static fn() => [($alert['onCampus'] ?? null) === 2 && $alert['recipients'] === 2 && $alert['opened'] === 1 && $alert['openedFast'] === 1,
             'only the 2 people on campus are counted (reached 2 of 2, 1 opened); the person who tapped out is left out'];
+        break;
+    case 'headcount_compared':
+        $a = $building('Hall A');
+        $start = strtotime('today 10:00');
+        $sample($start, [$a => 10], 4);
+        $sample($start + 300, [$a => 2], 12);
+        drill_headcount_add($conn, $start + 60, 'b:' . $a, 10, null);      // exact (sample at 10:00)
+        drill_headcount_add($conn, $start + 280, 'grounds', 14, null);      // system 12: 2 fewer
+        drill_headcount_add($conn, $start + 290, 'campus', 13, null);       // system 14: 1 more
+        drill_headcount_add($conn, $start + 3600, 'grounds', 9, null);      // no saved count within 10 minutes
+        $report = drill_report($conn, occupancy_buildings($conn), $start, $start + 3700);
+        $hc = $report['headcounts'];
+        $diffs = array_column($hc['rows'], 'diff');
+        $testCheck = static fn() => [$diffs === [0, -2, 1, null] && $hc['summary']['compared'] === 3 && $hc['summary']['exact'] === 1
+            && $hc['summary']['mae'] === 1.0 && $hc['summary']['accuracy'] === 91.9,
+            'hand counts sit next to the nearest saved count: exact, -2, +1, and one with no count nearby; average difference 1, 91.9% accurate'];
+        break;
+    case 'headcount_saved_from_page':
+        $staff('drrm');
+        $a = $building('Hall A');
+        $start = strtotime('today 10:00');
+        $sample($start, [$a => 6], 0);
+        $_SERVER['REQUEST_METHOD'] = 'POST';
+        $_SERVER['HTTP_REFERER'] = 'http://localhost/CampusPresense_2.0/admin/drill_report.php';
+        $_POST = ['_csrf' => csrf_token(), 'action' => 'headcount_add', 'date' => date('Y-m-d', $start), 'time' => '10:01', 'place' => 'b:' . $a, 'counted' => '7',
+            'view' => ['date' => date('Y-m-d', $start), 'from' => '10:00', 'to' => '10:30', 'evil' => 'x']];
+        $page = 'admin/drill_report.php';
+        $testCheck = static function () use ($conn, $a): array {
+            $row = $conn->query('SELECT place, counted, counted_at FROM drill_headcounts')->fetch_assoc();
+            $location = implode(' ', array_filter(headers_list(), static fn($h) => stripos($h, 'Location:') === 0));
+            return [$row && $row['place'] === 'b:' . $a && (int) $row['counted'] === 7 && str_ends_with($row['counted_at'], '10:01:00')
+                && str_contains($_SESSION['flash']['ok'] ?? '', 'Headcount saved') && !str_contains($location, 'evil'),
+                'DRRM saves a headcount from the page; only the report filters are kept for going back'];
+        };
+        break;
+    case 'adviser_cannot_add_headcount':
+        $staff('adviser');
+        $_SERVER['REQUEST_METHOD'] = 'POST';
+        $_SERVER['HTTP_REFERER'] = 'http://localhost/CampusPresense_2.0/admin/drill_report.php';
+        $_POST = ['_csrf' => csrf_token(), 'action' => 'headcount_add', 'date' => date('Y-m-d'), 'time' => '10:00', 'place' => 'grounds', 'counted' => '3'];
+        $page = 'admin/drill_report.php';
+        $testCheck = static fn() => [(int) $conn->query('SELECT COUNT(*) AS n FROM drill_headcounts')->fetch_assoc()['n'] === 0, 'the view-only adviser can\'t add headcounts'];
         break;
 }
 

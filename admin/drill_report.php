@@ -8,7 +8,35 @@ $canRecord = admin_can_any(['emergency.control', 'map.manage']);
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!$canRecord) { flash('error', 'Your role can\'t change recording.'); redirect('drill_report.php'); }
-    $on = ($_POST['action'] ?? '') === 'fast_on';
+    $action = (string) ($_POST['action'] ?? '');
+    if ($action === 'headcount_add' || $action === 'headcount_delete') {
+        // Back to the same report: only the report's own filters are kept.
+        $back = 'drill_report.php';
+        $query = array_intersect_key((array) ($_POST['view'] ?? []), array_flip(['ev', 'date', 'from', 'to']));
+        if ($query) $back .= '?' . http_build_query(array_map('strval', $query));
+        if ($action === 'headcount_delete') {
+            drill_headcount_delete($conn, (int) ($_POST['id'] ?? 0));
+            admin_audit_log($conn, 'drill_headcount_deleted', 'drill_headcount', (int) ($_POST['id'] ?? 0));
+            flash('ok', 'Headcount removed.');
+            redirect($back);
+        }
+        $date = (string) ($_POST['date'] ?? '');
+        $time = (string) ($_POST['time'] ?? '');
+        $place = (string) ($_POST['place'] ?? '');
+        $counted = filter_var($_POST['counted'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 0, 'max_range' => 100000]]);
+        $at = preg_match('/^\d{4}-\d{2}-\d{2}$/', $date) && preg_match('/^\d{2}:\d{2}$/', $time) ? strtotime("{$date} {$time}") : false;
+        $buildingIds = array_map('intval', array_column(occupancy_buildings($conn), 'id'));
+        $validPlace = in_array($place, ['campus', 'grounds'], true) || (preg_match('/^b:(\d+)$/', $place, $m) && in_array((int) $m[1], $buildingIds, true));
+        if ($at === false || !$validPlace || $counted === false) {
+            flash('error', 'Enter the time, the place and how many people you counted.');
+            redirect($back);
+        }
+        drill_headcount_add($conn, $at, $place, $counted, (int) ($_SESSION['admin']['id'] ?? 0) ?: null);
+        admin_audit_log($conn, 'drill_headcount_added', 'drill_headcount', null, ['place' => $place, 'counted' => $counted, 'at' => date('c', $at)]);
+        flash('ok', 'Headcount saved.');
+        redirect($back);
+    }
+    $on = $action === 'fast_on';
     drill_set_fast($conn, $on ? DRILL_FAST_MINUTES : 0);
     admin_audit_log($conn, $on ? 'occupancy_drill_recording_on' : 'occupancy_drill_recording_off', 'campus_building', null, ['minutes' => $on ? DRILL_FAST_MINUTES : 0]);
     flash('ok', $on ? 'Occupancy now saves counts every 5 minutes for the next ' . (DRILL_FAST_MINUTES / 60) . ' hours. Nothing is sent to anyone.' : 'Back to saving counts every 15 minutes.');
@@ -145,6 +173,45 @@ $line = static fn(string $key) => implode(' ', array_map(static fn($p) => $x($p[
         <?php endforeach; ?>
         </tbody>
     </table></div>
+    <?php endif; ?>
+</section>
+<?php $hc = $report['headcounts']; $hs = $hc['summary'];
+$view = $picked !== null ? ['ev' => $picked] : ['date' => date('Y-m-d', $report['from']), 'from' => date('H:i', $report['from']), 'to' => date('H:i', $report['to'])];
+$defaultTime = time() >= $report['from'] && time() <= $report['to'] + 1200 ? time() : $report['from']; ?>
+<section class="settings-card" aria-labelledby="drill-headcount-title">
+    <header class="drill-card-head"><h3 id="drill-headcount-title">Headcount check</h3><?php if ($hs['compared']): ?><span class="drill-legend"><?php echo (int) $hs['compared']; ?> compared · <?php echo (int) $hs['exact']; ?> exact · average difference <?php echo e(number_format((float) $hs['mae'], 2)); ?> people<?php echo $hs['accuracy'] !== null ? ' · ' . e(number_format((float) $hs['accuracy'], 1)) . '% accurate' : ''; ?></span><?php endif; ?></header>
+    <p class="drill-note">Count the people at a place by hand during the drill and enter it here. The report puts it next to the system's count from the nearest saved count (within 10 minutes).</p>
+    <?php if ($hc['rows']): ?>
+    <div class="app-users-list"><table>
+        <thead><tr><th>Time</th><th>Place</th><th>Counted by hand</th><th>System count</th><th>Difference</th><?php if ($canRecord): ?><th class="no-print"></th><?php endif; ?></tr></thead>
+        <tbody>
+        <?php foreach ($hc['rows'] as $row): ?>
+            <tr>
+                <td><?php echo e(date('g:i A', $row['at'])); ?></td>
+                <td><strong><?php echo e($row['place']); ?></strong></td>
+                <td><?php echo (int) $row['counted']; ?></td>
+                <td><?php echo $row['system'] !== null ? (int) $row['system'] . ' <small>(' . e(date('g:i A', $row['systemAt'])) . ')</small>' : '<span class="drill-bad">No saved count nearby</span>'; ?></td>
+                <td><?php echo $row['diff'] === null ? '—' : ($row['diff'] === 0 ? 'Exact' : ($row['diff'] > 0 ? '+' : '') . (int) $row['diff']); ?></td>
+                <?php if ($canRecord): ?><td class="no-print"><form method="post"><input type="hidden" name="_csrf" value="<?php echo e(csrf_token()); ?>"><input type="hidden" name="action" value="headcount_delete"><input type="hidden" name="id" value="<?php echo (int) $row['id']; ?>"><?php foreach ($view as $k => $v): ?><input type="hidden" name="view[<?php echo e($k); ?>]" value="<?php echo e((string) $v); ?>"><?php endforeach; ?><button type="submit" class="btn-outline btn-sm">Remove</button></form></td><?php endif; ?>
+            </tr>
+        <?php endforeach; ?>
+        </tbody>
+    </table></div>
+    <?php endif; ?>
+    <?php if ($canRecord): ?>
+    <form method="post" class="drill-window no-print">
+        <input type="hidden" name="_csrf" value="<?php echo e(csrf_token()); ?>"><input type="hidden" name="action" value="headcount_add">
+        <?php foreach ($view as $k => $v): ?><input type="hidden" name="view[<?php echo e($k); ?>]" value="<?php echo e((string) $v); ?>"><?php endforeach; ?>
+        <input type="hidden" name="date" value="<?php echo e(date('Y-m-d', $defaultTime)); ?>">
+        <input type="time" name="time" required aria-label="Time counted" value="<?php echo e(date('H:i', $defaultTime)); ?>">
+        <select name="place" required aria-label="Place">
+            <option value="grounds">Grounds (assembly area)</option>
+            <option value="campus">Whole campus</option>
+            <?php foreach (occupancy_buildings($conn) as $b): ?><option value="b:<?php echo (int) $b['id']; ?>"><?php echo e($b['name']); ?></option><?php endforeach; ?>
+        </select>
+        <input type="number" name="counted" min="0" max="100000" required placeholder="People counted" aria-label="People counted">
+        <button type="submit" class="btn-sm">Add headcount</button>
+    </form>
     <?php endif; ?>
 </section>
 <p class="drill-note">Counts only: who was where is never shown. Counts come from gate and door taps and from phones with "Count me on campus" on, so people without either aren't counted.</p>
