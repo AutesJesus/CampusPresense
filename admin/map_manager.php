@@ -17,6 +17,24 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $emergencyActions = ['set_emergency', 'start_preset', 'apply_preset', 'save_hazard', 'clear_hazard'];
     require_permission(in_array($action, $emergencyActions, true) ? 'emergency.control' : 'map.manage', !in_array($action, ['save_fence', 'delete_fence'], true));
 
+    // Lock / unlock the map (the Lock button at the top). JSON.
+    if ($action === 'set_map_lock') {
+        header('Content-Type: application/json');
+        $lock = ($_POST['locked'] ?? '') === '1';
+        $who = (string) (current_admin()['username'] ?? 'admin');
+        map_lock_set($conn, $lock, $who);
+        admin_audit_log($conn, $lock ? 'campus_map_locked' : 'campus_map_unlocked', 'campus_geofence', 1);
+        echo json_encode(['ok' => true, 'lock' => map_lock_state($conn)]);
+        exit;
+    }
+    // While the map is locked nothing on it changes (emergency mode and danger areas still work: see includes/map_lock.php).
+    if (in_array($action, MAP_LOCKED_ACTIONS, true) && map_lock_state($conn)) {
+        if (in_array($action, ['save_fence', 'delete_fence'], true)) { flash('error', MAP_LOCK_MESSAGE); redirect('map_manager.php'); }
+        http_response_code(423); header('Content-Type: application/json');
+        echo json_encode(['ok' => false, 'locked' => true, 'message' => MAP_LOCK_MESSAGE]);
+        exit;
+    }
+
     // ---------- emergency map: places, danger areas and emergency mode (JSON replies) ----------
     if (in_array($action, ['save_marker', 'move_marker', 'delete_marker', 'save_hazard', 'clear_hazard', 'set_emergency', 'save_preset', 'default_preset', 'delete_preset', 'apply_preset', 'start_preset'], true)) {
         header('Content-Type: application/json');
@@ -258,6 +276,8 @@ $savedOsmOutdated = is_array($savedOsmFeatures) && isset($savedOsmFeatures['fenc
 $safetyMarkers = safety_markers($conn);
 // Who gets the emergency alert (beside the Emergency button): only for staff who may also send campus alerts.
 $canPickAudience = admin_can('emergency.control') && admin_can('alerts.send');
+$mapLock = map_lock_state($conn); // includes/map_lock.php
+$canLockMap = admin_can('map.manage');
 $audienceCourses = $canPickAudience ? array_column(run_query($conn, "SELECT DISTINCT u.department_course FROM users u WHERE " . alert_active_where() . " AND u.department_course <> '' ORDER BY u.department_course")->fetch_all(MYSQLI_ASSOC), 'department_course') : [];
 $audienceBuildings = $canPickAudience ? run_query($conn, 'SELECT id, name FROM campus_buildings ORDER BY name')->fetch_all(MYSQLI_ASSOC) : [];
 $safetyHazards = safety_hazards($conn);
@@ -287,6 +307,12 @@ try { if (localStorage.getItem('mm-ui') !== 'classic') document.body.classList.a
 <div class="dashboard-head geo-head">
     <div><h2>Map Manager</h2><p class="page-subtitle">Campus geofence, safety places and emergency mode<?php echo $mapSetup ? ' · Fence saved ' . e(friendly_time($mapSetup['updated_at'])) . ($mapSetup['updated_by'] ? ' by ' . e($mapSetup['updated_by']) : '') : ''; ?></p></div>
     <div class="dashboard-head-actions">
+        <?php // Map lock: while on, nothing on the map can be dragged or edited (emergency mode and danger areas still work). ?>
+        <button type="button" class="mm-lock<?php echo $mapLock ? ' is-locked' : ''; ?>" id="map-lock" aria-pressed="<?php echo $mapLock ? 'true' : 'false'; ?>"<?php echo $canLockMap ? '' : ' disabled'; ?> data-tip="<?php echo $mapLock ? 'Map locked' : 'Lock the map'; ?>" data-tip-desc="<?php echo $mapLock ? e('Nothing on the map can be dragged or edited' . ($mapLock['by'] ? ' (locked by ' . $mapLock['by'] . ')' : '') . '. Emergency mode and danger areas still work. Click to unlock.') : 'Stops anything on the map (fence, places, paths, building areas) from being dragged or edited by accident. Emergency mode and danger areas still work.'; ?>">
+            <svg class="mm-lock-closed" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>
+            <svg class="mm-lock-open" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 7.5-2"/></svg>
+            <span id="map-lock-label"><?php echo $mapLock ? 'Locked' : 'Unlocked'; ?></span>
+        </button>
         <div class="mm-ui-switch" role="group" aria-label="Layout">
             <button type="button" data-mm-ui="pro" data-tip="Compact layout" data-tip-desc="Editor style: tools on the left, details on the right, more room for the map. Hover a tool to see what it does.">Compact</button>
             <button type="button" data-mm-ui="classic" data-tip="Classic layout" data-tip-desc="The original layout with step-by-step cards on the left.">Classic</button>
@@ -1237,6 +1263,54 @@ try { if (localStorage.getItem('mm-ui') !== 'classic') document.body.classList.a
     renderPresets();
     renderPrintSheet();
 
+    // ---------- Map lock (the Lock button at the top; includes/map_lock.php) ----------
+    // While locked, every control that changes the map is turned off here and refused by the server too.
+    // Emergency mode, applying a saved setup and danger areas stay usable.
+    let mapLock = <?php echo json_encode($mapLock, $jsonFlags); ?>;
+    let mapLockHook = null; // set once the map is ready: stops dragging places
+    const LOCKED_CONTROLS = ['#draw-fence', '#edit-fence', '#delete-fence', '#draw-user-area', '#edit-user-area', '#delete-user-area', '#draw-path', '#edit-path', '#clear-path',
+        '#load-osm', '#save-map-data', '#save-fence', '#undo-map-change', '#undo-move', '#marker-save', '#marker-delete', '[data-place-type]',
+        '#preset-save-button', '#preset-delete', '#preset-default', '.geo-remove button',
+        '[data-mm-for="draw-fence"]', '[data-mm-for="edit-fence"]', '[data-mm-for="draw-user-area"]', '[data-mm-for="draw-path"]', '[data-mm-for="load-osm"]'].join(', ');
+    const lockedSay = () => say('The map is locked. Unlock it at the top to make changes.');
+    function applyMapLock() {
+        const on = Boolean(mapLock);
+        document.body.classList.toggle('mm-locked', on);
+        const button = $('map-lock');
+        if (button) {
+            button.classList.toggle('is-locked', on);
+            button.setAttribute('aria-pressed', on ? 'true' : 'false');
+            $('map-lock-label').textContent = on ? 'Locked' : 'Unlocked';
+            button.dataset.tip = on ? 'Map locked' : 'Lock the map';
+            button.dataset.tipDesc = on
+                ? `Nothing on the map can be dragged or edited${mapLock.by ? ` (locked by ${mapLock.by})` : ''}. Emergency mode and danger areas still work. Click to unlock.`
+                : 'Stops anything on the map (fence, places, paths, building areas) from being dragged or edited by accident. Emergency mode and danger areas still work.';
+        }
+        if (mapLockHook) mapLockHook(on);
+    }
+    // Caught before the controls' own handlers (and the tool strip and keyboard shortcuts, which press them).
+    ['click', 'pointerdown'].forEach((type) => document.addEventListener(type, (event) => {
+        if (!mapLock || !event.target.closest || !event.target.closest(LOCKED_CONTROLS)) return;
+        event.preventDefault(); event.stopImmediatePropagation();
+        if (type === 'click') lockedSay();
+    }, true));
+    document.addEventListener('submit', (event) => {
+        if (!mapLock || !event.target.matches('#fence-form, .geo-remove, #marker-form, #preset-save-form')) return;
+        event.preventDefault(); event.stopImmediatePropagation(); lockedSay();
+    }, true);
+    $('map-lock')?.addEventListener('click', async () => {
+        const button = $('map-lock');
+        button.disabled = true;
+        try {
+            const result = await send('set_map_lock', { locked: mapLock ? '0' : '1' });
+            mapLock = result.lock || null;
+            applyMapLock();
+            say(mapLock ? 'Map locked: nothing can be dragged or edited. Emergency mode and danger areas still work.' : 'Map unlocked: you can edit it again.');
+        } catch (error) { say(error.message); }
+        finally { button.disabled = !<?php echo $canLockMap ? 'true' : 'false'; ?>; }
+    });
+    applyMapLock();
+
     if (!window.L || !L.Draw || !window.SafetyMap) {
         say('The map could not load (no internet?). Emergency mode and saved setups still work.');
         return;
@@ -1699,7 +1773,7 @@ try { if (localStorage.getItem('mm-ui') !== 'classic') document.body.classList.a
     function renderMarkers() {
         markerGroup.clearLayers(); markerLayers.clear();
         markers.forEach((marker) => {
-            const layer = L.marker([marker.lat, marker.lng], { icon: safety.markerIcon(marker), draggable: true, title: marker.name, riseOnHover: true, autoPan: true });
+            const layer = L.marker([marker.lat, marker.lng], { icon: safety.markerIcon(marker), draggable: !mapLock, title: marker.name, riseOnHover: true, autoPan: true });
             layer.bindTooltip(`<strong>${esc(marker.name)}</strong> · ${esc(safetyConfig.statuses[marker.status].label)}`, { direction: 'top', className: 'safety-tip' });
             layer.on('click', () => openMarkerDialog(marker));
             layer.on('dragstart', () => layer.closeTooltip());
@@ -2067,6 +2141,12 @@ try { if (localStorage.getItem('mm-ui') !== 'classic') document.body.classList.a
     mapApi.refresh();
     refresh();
     fitAll();
+    // Map lock: places can't be dragged, and any editing, drawing or placing in progress stops.
+    mapLockHook = (on) => {
+        markerLayers.forEach((layer) => { if (layer.dragging) { if (on) layer.dragging.disable(); else layer.dragging.enable(); } });
+        if (on) { stopEditing(); stopPlacing(); if (activeDraw && !drawingHazard) activeDraw.disable(); }
+    };
+    applyMapLock();
 })();
 </script>
 <?php if ($canPickAudience): ?>

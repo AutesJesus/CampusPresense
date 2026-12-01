@@ -69,6 +69,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $id = (int) ($_POST['id'] ?? 0);
     $existing = $id ? (array_values(array_filter($buildings, static fn($b) => $b['id'] === $id))[0] ?? null) : null;
     if ($id && !$existing) $reply(['message' => 'That building no longer exists. Reload the page.'], 404);
+    // Building areas are part of the map: the Map Manager's lock keeps them as they are (includes/map_lock.php).
+    if (in_array($action, ['save_building', 'delete_building'], true) && map_lock_state($conn)) $reply(['locked' => true, 'message' => MAP_LOCK_MESSAGE], 423);
 
     if ($action === 'save_building') {
         [$data, $error] = occupancy_building_input($_POST);

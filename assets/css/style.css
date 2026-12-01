@@ -8079,6 +8079,17 @@ body.mm-pro .geo-layout:fullscreen { padding: 0; background: var(--surface-soft)
 .ca-custom-summary[hidden] { display: none; }
 
 /* ---------- Map Manager: Compact (editor) layout, switched at the top of the page (body.mm-pro) ---------- */
+/* Map Manager lock (admin/map_manager.php): the button, and the controls it turns off */
+.mm-lock { display: inline-flex; align-items: center; gap: 7px; min-height: 36px; padding: 6px 14px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); box-shadow: none; color: var(--muted); font-size: 13px; font-weight: 700; }
+.mm-lock:hover:not(:disabled) { border-color: var(--accent); background: var(--surface); color: var(--text); opacity: 1; }
+.mm-lock svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.mm-lock .mm-lock-closed, .mm-lock.is-locked .mm-lock-open { display: none; }
+.mm-lock.is-locked .mm-lock-closed { display: block; }
+.mm-lock.is-locked { border-color: color-mix(in srgb, #d08a1e 55%, var(--line)); background: color-mix(in srgb, #d08a1e 14%, var(--surface)); color: #a86a10; }
+body[data-theme="dark"] .mm-lock.is-locked { color: #f0b45a; }
+.mm-lock:disabled { cursor: default; opacity: .75; }
+body.mm-locked :is(#draw-fence, #edit-fence, #delete-fence, #draw-user-area, #edit-user-area, #delete-user-area, #draw-path, #edit-path, #clear-path, #load-osm, #save-map-data, #save-fence, #undo-map-change, #undo-move, #marker-save, #marker-delete, [data-place-type], #preset-save-button, #preset-delete, #preset-default, .geo-remove button, [data-mm-for="draw-fence"], [data-mm-for="edit-fence"], [data-mm-for="draw-user-area"], [data-mm-for="draw-path"], [data-mm-for="load-osm"]) { opacity: .4; cursor: not-allowed; filter: grayscale(.6); }
+body.mm-locked .leaflet-marker-draggable { cursor: pointer; }
 .mm-ui-switch { display: inline-flex; gap: 2px; padding: 3px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface-soft); }
 .mm-ui-switch button { min-height: 28px; padding: 0 13px; border: 0; border-radius: 999px; background: transparent; box-shadow: none; color: var(--muted); font-size: 12.5px; font-weight: 600; }
 .mm-ui-switch button:hover { background: transparent; color: var(--text); opacity: 1; }
