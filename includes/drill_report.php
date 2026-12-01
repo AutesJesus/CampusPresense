@@ -50,6 +50,58 @@ function drill_emergencies(mysqli $conn, int $limit = 30): array
     return array_slice(array_reverse($list), 0, $limit);
 }
 
+/** Saves a hand headcount: $counted people at $place ('campus', 'grounds' or 'b:<id>') at $at (unix). */
+function drill_headcount_add(mysqli $conn, int $at, string $place, int $counted, ?int $adminId): void
+{
+    $when = date('Y-m-d H:i:s', $at);
+    $stmt = $conn->prepare('INSERT INTO drill_headcounts (counted_at, place, counted, admin_id) VALUES (?, ?, ?, ?)');
+    $stmt->bind_param('ssii', $when, $place, $counted, $adminId);
+    $stmt->execute();
+    $stmt->close();
+}
+
+function drill_headcount_delete(mysqli $conn, int $id): void
+{
+    $stmt = $conn->prepare('DELETE FROM drill_headcounts WHERE id = ?');
+    $stmt->bind_param('i', $id);
+    $stmt->execute();
+    $stmt->close();
+}
+
+/**
+ * Hand headcounts in the window next to the system's count from the nearest saved sample (within 10 minutes).
+ * Returns ['rows' => [...], 'summary' => compared, exact matches, average error, accuracy %] .
+ */
+function drill_headcount_compare(mysqli $conn, array $timeline, array $names, string $lo, string $hi): array
+{
+    $stmt = $conn->prepare('SELECT id, counted_at, place, counted FROM drill_headcounts WHERE counted_at >= ? AND counted_at <= ? ORDER BY counted_at, id');
+    $stmt->bind_param('ss', $lo, $hi);
+    $stmt->execute();
+    $counts = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+    $stmt->close();
+    $rows = [];
+    foreach ($counts as $count) {
+        $at = strtotime($count['counted_at']);
+        $near = null;
+        foreach ($timeline as $point) if (abs($point['t'] - $at) <= 600 && ($near === null || abs($point['t'] - $at) < abs($near['t'] - $at))) $near = $point;
+        $place = (string) $count['place'];
+        if ($place === 'campus') { $label = 'Whole campus'; $system = $near['total'] ?? null; }
+        elseif ($place === 'grounds') { $label = 'Grounds (assembly area)'; $system = $near['grounds'] ?? null; }
+        else { $id = (int) substr($place, 2); $label = $names[$id] ?? 'A building'; $system = $near ? (int) ($near['buildings'][$id] ?? 0) : null; }
+        $rows[] = ['id' => (int) $count['id'], 'at' => $at, 'place' => $label, 'counted' => (int) $count['counted'],
+            'system' => $system, 'systemAt' => $near['t'] ?? null, 'diff' => $system !== null ? $system - (int) $count['counted'] : null];
+    }
+    $compared = array_values(array_filter($rows, static fn($r) => $r['diff'] !== null));
+    $errors = array_map(static fn($r) => abs($r['diff']), $compared);
+    $people = array_sum(array_column($compared, 'counted'));
+    return ['rows' => $rows, 'summary' => [
+        'compared' => count($compared),
+        'exact' => count(array_filter($errors, static fn($e) => $e === 0)),
+        'mae' => $compared ? round(array_sum($errors) / count($compared), 2) : null,
+        'accuracy' => $people > 0 ? max(0, round((1 - array_sum($errors) / $people) * 100, 1)) : null,
+    ]];
+}
+
 /** People per building in a saved sample: [building id => count]. */
 function drill_building_counts(array $sample): array
 {
@@ -140,5 +192,6 @@ function drill_report(mysqli $conn, array $buildings, int $from, int $to): array
         'atEnd' => $last ? ['total' => $last['total'], 'inBuildings' => $last['inBuildings'], 'grounds' => $last['grounds']] : null,
         'allClear' => $allClear, 'peakGrounds' => $peak ? ['count' => $peak['grounds'], 'at' => $peak['t']] : null,
         'buildings' => $rows, 'alerts' => $alerts,
+        'headcounts' => drill_headcount_compare($conn, $timeline, $names, $lo, $hi),
     ];
 }

@@ -8959,7 +8959,7 @@ li.eaud-none { justify-content: flex-start; color: var(--muted); font-size: 13px
 .drill-report { display: grid; gap: 14px; }
 .drill-report .drill-when, .drill-report .drill-tiles { margin: 0; }
 @media (max-width: 900px) { .drill-pick-row { grid-template-columns: 1fr; } .drill-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@media print { .drill-pick { display: none; } .drill-tiles > div, .drill-chart-card { break-inside: avoid; } }
+@media print { .drill-pick, .drill-report .no-print { display: none; } .drill-tiles > div, .drill-chart-card { break-inside: avoid; } }
 /* Advanced settings (locked area): the roll call, hidden behind an eye button */
 .adv-roll-head { align-items: center; }
 .adv-roll-head h4 { display: flex; align-items: center; gap: 8px; }

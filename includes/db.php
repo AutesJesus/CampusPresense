@@ -841,6 +841,17 @@ try {
         data_json MEDIUMTEXT NOT NULL,
         UNIQUE KEY uniq_occupancy_history_slot (slot_at)
     ) ENGINE=InnoDB');
+    // Drill report headcounts (includes/drill_report.php): people staff counted by hand at a place and time during a
+    // drill, to compare with the saved Occupancy counts. place: 'campus', 'grounds' or 'b:<building id>'. Counts only.
+    $conn->query('CREATE TABLE IF NOT EXISTS drill_headcounts (
+        id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+        counted_at DATETIME NOT NULL,
+        place VARCHAR(20) NOT NULL,
+        counted INT UNSIGNED NOT NULL,
+        admin_id INT UNSIGNED NULL,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        INDEX idx_drill_headcounts_at (counted_at)
+    ) ENGINE=InnoDB');
 
     // Departments and programs for the Department / Course dropdown (includes/programs.php). Filled with the
     // campus's current offerings only when the table is first created; administrators edit it after that.
