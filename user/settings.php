@@ -688,9 +688,24 @@ $icon = static fn(string $name): string => '<svg viewBox="0 0 24 24" aria-hidden
                     <?php endif; ?>
                 </div>
                 <?php // Requesting a replacement ID is done on a separate site (not Campus Presence): the app opens it in the phone's browser. ?>
-                <div class="settings-danger-row settings-id-request">
-                    <span class="settings-note"><strong>Need a new ID?</strong> Request one on the EVSU ID System website. It opens in your browser.<small>The EVSU ID System is not part of Campus Presence and is not associated with it. It was made by another team, LARP, and all credit goes to them.</small></span>
-                    <a class="btn btn-outline" href="https://evsu-id-system.onrender.com/" target="_blank" rel="noopener noreferrer external" data-native>Request ID<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg></a>
+                <div class="id-request">
+                    <div class="id-request-head">
+                        <span class="id-request-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2.5"/><circle cx="9" cy="11" r="2"/><path d="M6.5 16c.5-1.5 1.5-2.2 2.5-2.2s2 .7 2.5 2.2M14 10h4M14 13.5h3"/></svg></span>
+                        <div>
+                            <strong>Need a new ID?</strong>
+                            <p>Request a replacement on the EVSU ID System website.</p>
+                        </div>
+                    </div>
+                    <a class="id-request-button" href="https://evsu-id-system.onrender.com/" target="_blank" rel="noopener noreferrer external" data-native>
+                        <svg class="id-request-button-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18Z"/><path d="M3.6 9h16.8M3.6 15h16.8M12 3c2.3 2.4 3.5 5.4 3.5 9s-1.2 6.6-3.5 9c-2.3-2.4-3.5-5.4-3.5-9s1.2-6.6 3.5-9Z"/></svg>
+                        <span>Request ID<small>evsu-id-system.onrender.com</small></span>
+                        <svg class="id-request-button-go" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>
+                    </a>
+                    <p class="id-request-hint"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7h10v10M17 7 7 17"/></svg>Opens in your phone's browser, outside the app.</p>
+                    <div class="id-request-credit">
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg>
+                        <p>The EVSU ID System is <strong>not part of Campus Presence</strong> and is not associated with it. It was made by another team, <strong>LARP</strong>, and all credit goes to them.</p>
+                    </div>
                 </div>
             </section>
         </div>
