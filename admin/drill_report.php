@@ -110,12 +110,37 @@ require __DIR__ . '/../includes/admin_layout_start.php';
 <?php else: $start = $report['atStart']; $end = $report['atEnd']; ?>
 <p class="drill-when"><strong><?php echo e(date('l, M j, Y', $report['from'])); ?></strong> · <?php echo e(date('g:i A', $report['from']) . ' – ' . date('g:i A', $report['to'])); ?> (<?php echo $minutes($report['to'] - $report['from']); ?>) · <?php echo (int) $report['samples']; ?> saved counts<?php echo $report['every'] ? ', about every ' . (int) $report['every'] . ' min, so times are rounded to that' : ''; ?></p>
 
-<section class="drill-tiles" aria-label="Summary">
+<section class="settings-card drill-summary" aria-labelledby="drill-summary-title">
+    <header class="drill-card-head"><h3 id="drill-summary-title">Summary</h3><button type="button" class="btn-outline btn-sm no-print" data-drill-copy>Copy</button></header>
+    <p id="drill-summary-text"><?php echo e(drill_summary_text($report)); ?></p>
+</section>
+<script>
+document.querySelector('[data-drill-copy]')?.addEventListener('click', async (event) => {
+    const button = event.currentTarget;
+    try { await navigator.clipboard.writeText(document.getElementById('drill-summary-text').textContent.trim()); button.textContent = 'Copied'; }
+    catch (_) { const range = document.createRange(); range.selectNodeContents(document.getElementById('drill-summary-text')); getSelection().removeAllRanges(); getSelection().addRange(range); button.textContent = 'Selected: press Ctrl+C'; }
+    setTimeout(() => { button.textContent = 'Copy'; }, 2500);
+});
+</script>
+
+<section class="drill-tiles" aria-label="Summary numbers">
     <div><small>On campus at the start</small><strong><?php echo (int) $start['total']; ?></strong><span><?php echo (int) $start['inBuildings']; ?> in buildings · <?php echo (int) $start['grounds']; ?> on the grounds</span></div>
     <div><small>All buildings empty after</small><strong><?php echo $start['inBuildings'] === 0 ? '—' : ($report['allClear'] !== null ? (int) $report['allClear'] . ' min' : 'Not empty'); ?></strong><span><?php echo $start['inBuildings'] === 0 ? 'Nobody was in a building' : ($report['allClear'] !== null ? 'from the start of the drill' : (int) $end['inBuildings'] . ' still inside at the end'); ?></span></div>
-    <div><small>Most at the assembly area</small><strong><?php echo (int) ($report['peakGrounds']['count'] ?? 0); ?></strong><span><?php echo $report['peakGrounds'] ? 'on the grounds at ' . e(date('g:i A', $report['peakGrounds']['at'])) : '—'; ?></span></div>
+    <?php if ($report['assembly']): $asm = $report['assembly']; ?>
+    <div><small>Most at the assembly points</small><strong><?php echo (int) $asm['peak']['count']; ?></strong><span><?php echo $asm['peak']['count'] > 0 ? 'at ' . e(date('g:i A', $asm['peak']['at'])) . ($asm['firstAfter'] !== null ? ' · first after ' . (int) $asm['firstAfter'] . ' min' : '') : 'Nobody with location near one'; ?></span></div>
+    <?php else: ?>
+    <div><small>Most outside buildings</small><strong><?php echo (int) ($report['peakGrounds']['count'] ?? 0); ?></strong><span><?php echo $report['peakGrounds'] ? 'on the grounds at ' . e(date('g:i A', $report['peakGrounds']['at'])) . ' · no assembly points mapped' : '—'; ?></span></div>
+    <?php endif; ?>
     <div><small>Still in buildings at the end</small><strong><?php echo (int) $end['inBuildings']; ?></strong><span><?php echo (int) $end['total']; ?> on campus in all</span></div>
 </section>
+<?php if ($ev = $report['evacuation']): ?>
+<section class="drill-tiles" aria-label="Evacuation">
+    <div><small>Out of buildings by the end</small><strong><?php echo (int) $ev['percent']; ?>%</strong><span><?php echo (int) $ev['outAtEnd']; ?> of <?php echo (int) $ev['atStart']; ?> who were inside at the start</span></div>
+    <div><small>Half out after</small><strong><?php echo $ev['halfAfter'] !== null ? (int) $ev['halfAfter'] . ' min' : '—'; ?></strong><span><?php echo $ev['halfAfter'] !== null ? 'from the start' : 'not reached'; ?></span></div>
+    <div><small>90% out after</small><strong><?php echo $ev['ninetyAfter'] !== null ? (int) $ev['ninetyAfter'] . ' min' : '—'; ?></strong><span><?php echo $ev['ninetyAfter'] !== null ? 'from the start' : 'not reached'; ?></span></div>
+    <div><small>All out after</small><strong><?php echo $report['allClear'] !== null ? (int) $report['allClear'] . ' min' : '—'; ?></strong><span><?php echo $report['allClear'] !== null ? 'every building empty' : 'not reached'; ?></span></div>
+</section>
+<?php endif; ?>
 
 <?php // Timeline: people in buildings and on the grounds, with the drill shaded.
 $points = $report['timeline'];
@@ -152,6 +177,21 @@ $line = static fn(string $key) => implode(' ', array_map(static fn($p) => $x($p[
     </table></div>
     <?php endif; ?>
 </section>
+
+<?php if ($report['assembly']): ?>
+<section class="settings-card" aria-labelledby="drill-assembly-title">
+    <header class="drill-card-head"><h3 id="drill-assembly-title">Assembly points</h3></header>
+    <div class="app-users-list"><table>
+        <thead><tr><th>Assembly point</th><th>Most there at one time</th><th>When</th></tr></thead>
+        <tbody>
+        <?php foreach ($report['assembly']['points'] as $point): ?>
+            <tr><td><strong><?php echo e($point['name']); ?></strong></td><td><?php echo (int) $point['most']; ?></td><td><?php echo $point['at'] ? e(date('g:i A', $point['at'])) : '—'; ?></td></tr>
+        <?php endforeach; ?>
+        </tbody>
+    </table></div>
+    <p class="drill-note">People whose phone was within <?php echo (int) DRILL_ASSEMBLY_METRES; ?> m of an assembly point mapped in the Map Manager. Only phones with location on are placed, so people counted by card taps alone aren't in these numbers.</p>
+</section>
+<?php endif; ?>
 
 <section class="settings-card" aria-labelledby="drill-alerts-title">
     <header class="drill-card-head"><h3 id="drill-alerts-title">Alerts sent</h3></header>
