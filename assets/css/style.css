@@ -3539,6 +3539,11 @@ a.settings-status-chip:hover { text-decoration: none; filter: brightness(.97); }
 .settings-danger-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
 .settings-danger-row .settings-readonly { min-height: 0; padding: 7px 12px; font-weight: 600; }
 .settings-danger-row .settings-note { flex: 1; padding: 0; background: none; }
+.settings-id-request { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
+.settings-id-request .settings-note strong { color: var(--text); }
+.settings-id-request .settings-note small { display: block; margin-top: 4px; font-size: 12px; }
+.settings-id-request .btn { display: inline-flex; align-items: center; gap: 6px; }
+.settings-id-request .btn svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .btn-outline-danger, button.btn-outline-danger { border: 1px solid color-mix(in srgb, var(--danger) 45%, transparent); background: var(--surface); color: var(--danger); }
 .btn-outline-danger:hover, button.btn-outline-danger:hover { background: var(--accent-soft); color: var(--danger); }
 .settings-dialog { width: min(520px, calc(100vw - 32px)); }
