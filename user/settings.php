@@ -689,7 +689,7 @@ $icon = static fn(string $name): string => '<svg viewBox="0 0 24 24" aria-hidden
                 </div>
                 <?php // Requesting a replacement ID is done on a separate site (not Campus Presence): the app opens it in the phone's browser. ?>
                 <div class="settings-danger-row settings-id-request">
-                    <span class="settings-note"><strong>Need a new ID?</strong> Request one on the EVSU ID System website. It opens in your browser and isn't part of Campus Presence.<small>Made by: LARP</small></span>
+                    <span class="settings-note"><strong>Need a new ID?</strong> Request one on the EVSU ID System website. It opens in your browser.<small>The EVSU ID System is not part of Campus Presence and is not associated with it. It was made by another team, LARP, and all credit goes to them.</small></span>
                     <a class="btn btn-outline" href="https://evsu-id-system.onrender.com/" target="_blank" rel="noopener noreferrer external" data-native>Request ID<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg></a>
                 </div>
             </section>
