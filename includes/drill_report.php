@@ -102,23 +102,37 @@ function drill_report(mysqli $conn, array $buildings, int $from, int $to): array
     $peak = null;
     foreach ($during as $point) if ($peak === null || $point['grounds'] > $peak['grounds']) $peak = $point;
 
-    // Campus alerts sent during the window: reach and how many opened them in the app.
+    // Campus alerts sent during the window: reach and how many opened them, counting only the people who were on campus
+    // when the alert went out (people off campus aren't part of the drill).
     $alerts = [];
-    $stmt = $conn->prepare("SELECT a.id, a.title, a.alert_type, a.recipient_count, a.app_count, a.push_sent, a.sms_sent, a.created_at,
-            (SELECT COUNT(*) FROM user_notifications n WHERE n.announcement_id = a.id AND n.read_at IS NOT NULL) AS opened,
-            (SELECT COUNT(*) FROM user_notifications n WHERE n.announcement_id = a.id AND n.read_at IS NOT NULL AND n.read_at <= a.created_at + INTERVAL 5 MINUTE) AS opened_fast,
-            (SELECT COUNT(*) FROM push_receipts r WHERE r.announcement_id = a.id) AS push_arrived,
-            (SELECT ROUND(AVG(r.delay_ms) / 1000, 1) FROM push_receipts r WHERE r.announcement_id = a.id) AS push_seconds
+    $stmt = $conn->prepare("SELECT a.id, a.title, a.alert_type, a.sms_sent, a.created_at
         FROM campus_announcements a WHERE a.created_at >= FROM_UNIXTIME(?) AND a.created_at <= FROM_UNIXTIME(?) ORDER BY a.created_at");
     $alertFrom = $from - 60;
     $stmt->bind_param('ii', $alertFrom, $to);
     $stmt->execute();
-    foreach ($stmt->get_result()->fetch_all(MYSQLI_ASSOC) as $row) {
-        $alerts[] = ['title' => $row['title'], 'type' => $row['alert_type'], 'at' => strtotime($row['created_at']), 'recipients' => (int) $row['recipient_count'],
-            'pushSent' => (int) $row['push_sent'], 'pushArrived' => (int) $row['push_arrived'], 'pushSeconds' => $row['push_seconds'] !== null ? (float) $row['push_seconds'] : null,
-            'smsSent' => (int) $row['sms_sent'], 'opened' => (int) $row['opened'], 'openedFast' => (int) $row['opened_fast']];
-    }
+    $rowsAlerts = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
     $stmt->close();
+    foreach ($rowsAlerts as $row) {
+        $at = strtotime($row['created_at']);
+        $inside = array_map('intval', array_column(occupancy_snapshot($conn, $buildings, $at)['people'], 'id'));
+        $counts = ['reached' => 0, 'opened' => 0, 'opened_fast' => 0, 'push_sent' => 0, 'push_arrived' => 0, 'push_seconds' => null];
+        if ($inside) {
+            $ids = implode(',', $inside);
+            $announcement = (int) $row['id'];
+            $counts = $conn->query("SELECT
+                    (SELECT COUNT(DISTINCT n.user_id) FROM user_notifications n WHERE n.announcement_id = {$announcement} AND n.user_id IN ({$ids})) AS reached,
+                    (SELECT COUNT(DISTINCT n.user_id) FROM user_notifications n WHERE n.announcement_id = {$announcement} AND n.user_id IN ({$ids}) AND n.read_at IS NOT NULL) AS opened,
+                    (SELECT COUNT(DISTINCT n.user_id) FROM user_notifications n JOIN campus_announcements a ON a.id = n.announcement_id
+                        WHERE n.announcement_id = {$announcement} AND n.user_id IN ({$ids}) AND n.read_at IS NOT NULL AND n.read_at <= a.created_at + INTERVAL 5 MINUTE) AS opened_fast,
+                    (SELECT COUNT(*) FROM user_push_tokens t WHERE t.user_id IN ({$ids})
+                        AND EXISTS (SELECT 1 FROM user_notifications n WHERE n.announcement_id = {$announcement} AND n.user_id = t.user_id)) AS push_sent,
+                    (SELECT COUNT(*) FROM push_receipts r JOIN user_push_tokens t ON t.token_hash = r.token_hash WHERE r.announcement_id = {$announcement} AND t.user_id IN ({$ids})) AS push_arrived,
+                    (SELECT ROUND(AVG(r.delay_ms) / 1000, 1) FROM push_receipts r JOIN user_push_tokens t ON t.token_hash = r.token_hash WHERE r.announcement_id = {$announcement} AND t.user_id IN ({$ids})) AS push_seconds")->fetch_assoc();
+        }
+        $alerts[] = ['title' => $row['title'], 'type' => $row['alert_type'], 'at' => $at, 'onCampus' => count($inside), 'recipients' => (int) $counts['reached'],
+            'pushSent' => (int) $counts['push_sent'], 'pushArrived' => (int) $counts['push_arrived'], 'pushSeconds' => $counts['push_seconds'] !== null ? (float) $counts['push_seconds'] : null,
+            'smsSent' => (int) $row['sms_sent'], 'opened' => (int) $counts['opened'], 'openedFast' => (int) $counts['opened_fast']];
+    }
 
     return [
         'from' => $from, 'to' => $to, 'every' => $every, 'timeline' => $timeline, 'samples' => count($during),

@@ -127,6 +127,7 @@ $line = static fn(string $key) => implode(' ', array_map(static fn($p) => $x($p[
 
 <section class="settings-card" aria-labelledby="drill-alerts-title">
     <header class="drill-card-head"><h3 id="drill-alerts-title">Alerts sent</h3></header>
+    <p class="drill-note">Only people on campus when each alert was sent are counted. People off campus aren't part of the drill.</p>
     <?php if (!$report['alerts']): ?>
     <p class="mobile-app-empty">No campus alerts were sent during this window.</p>
     <?php else: ?>
@@ -137,7 +138,7 @@ $line = static fn(string $key) => implode(' ', array_map(static fn($p) => $x($p[
             <tr>
                 <td><strong><?php echo e($alert['title']); ?></strong><?php echo $alert['type'] === 'emergency' ? ' <small class="drill-bad">Emergency</small>' : ''; ?></td>
                 <td><?php echo e(date('g:i A', $alert['at'])); ?></td>
-                <td><?php echo (int) $alert['recipients']; ?> people<?php echo $alert['smsSent'] ? ' · ' . (int) $alert['smsSent'] . ' texts' : ''; ?></td>
+                <td><?php echo (int) $alert['recipients']; ?> of <?php echo (int) $alert['onCampus']; ?> on campus</td>
                 <td><?php echo (int) $alert['pushArrived']; ?> of <?php echo (int) $alert['pushSent']; ?> arrived<?php echo $alert['pushSeconds'] !== null ? ' · ' . e(number_format($alert['pushSeconds'], 1)) . ' s on average' : ''; ?></td>
                 <td><?php echo (int) $alert['opened']; ?><?php echo $alert['recipients'] ? ' (' . round($alert['opened'] / $alert['recipients'] * 100) . '%)' : ''; ?> · <?php echo (int) $alert['openedFast']; ?> within 5 min</td>
             </tr>
