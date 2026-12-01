@@ -678,13 +678,33 @@ $icon = static fn(string $name): string => '<svg viewBox="0 0 24 24" aria-hidden
             <section class="settings-card settings-card-danger" id="missing-id-settings" aria-labelledby="missing-id-title">
                 <header class="settings-card-head"><span class="settings-card-icon"><?php echo $icon('alert'); ?></span><div><h3 id="missing-id-title"><?php echo $activeMissingReport ? 'Missing ID report' : 'Lost your ID?'; ?></h3>
                     <p><?php if ($activeMissingReport): ?>Reported <?php echo e(friendly_time($activeMissingReport['created_at'])); ?>. <?php echo !empty($activeMissingReport['card_disabled']) ? 'The card is blocked, so any scan of it is flagged.' : 'The card is still active.'; ?><?php elseif (!empty($profile['rfid_number'])): ?>Report it so nobody else can use your card at the gates.<?php else: ?>No card is linked, but you can still let an administrator know.<?php endif; ?></p></div></header>
-                <div class="settings-danger-row">
+                <?php // Report a missing ID (or, once reported, update it): a card matching "Need a new ID?" below. ?>
+                <div class="id-report<?php echo $activeMissingReport ? ' is-reported' : ''; ?>">
+                    <div class="id-request-head">
+                        <span class="id-request-icon" aria-hidden="true"><?php if ($activeMissingReport): ?><svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3M12 15v2"/></svg><?php else: ?><svg viewBox="0 0 24 24"><path d="M10.3 4.2 2.6 17.5A2 2 0 0 0 4.3 20.5h15.4a2 2 0 0 0 1.7-3L13.7 4.2a2 2 0 0 0-3.4 0Z"/><path d="M12 9.5v4M12 17h.01"/></svg><?php endif; ?></span>
+                        <div>
+                            <strong><?php echo $activeMissingReport ? 'Your ID is reported missing' : 'Lost or stolen card?'; ?></strong>
+                            <p><?php if ($activeMissingReport): ?>Reported <?php echo e(friendly_time($activeMissingReport['created_at'])); ?>.<?php elseif (!empty($profile['rfid_number'])): ?>Report it so nobody else can use your card at the gates.<?php else: ?>No card is linked, but you can still let an administrator know.<?php endif; ?></p>
+                        </div>
+                    </div>
                     <?php if ($activeMissingReport): ?>
-                        <?php if (!empty($activeMissingReport['rfid_number'])): ?><span class="settings-readonly settings-mono">Card <?php echo e($activeMissingReport['rfid_number']); ?></span><?php endif; ?>
-                        <button type="button" id="open-recovery-dialog">Found it or got a new one?</button>
+                    <div class="id-report-chips">
+                        <?php if (!empty($activeMissingReport['rfid_number'])): ?><span class="id-report-chip settings-mono"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M3 10h18"/></svg>Card <?php echo e($activeMissingReport['rfid_number']); ?></span><?php endif; ?>
+                        <span class="id-report-chip <?php echo !empty($activeMissingReport['card_disabled']) ? 'is-blocked' : 'is-active'; ?>"><svg viewBox="0 0 24 24" aria-hidden="true"><?php echo !empty($activeMissingReport['card_disabled']) ? '<circle cx="12" cy="12" r="9"/><path d="m5.7 5.7 12.6 12.6"/>' : '<circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/>'; ?></svg><?php echo !empty($activeMissingReport['card_disabled']) ? 'Blocked at the gates' : 'Still active'; ?></span>
+                    </div>
+                    <button type="button" class="id-report-button is-recover" id="open-recovery-dialog">
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v5h-5"/></svg>
+                        <span>Found it or got a new one?<small>Unblock your card or switch to a replacement</small></span>
+                        <svg class="id-request-button-go" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
+                    </button>
+                    <p class="id-request-hint"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg><?php echo !empty($activeMissingReport['card_disabled']) ? 'Any scan of this card is flagged, so nobody else can use it.' : 'The card still works at the gates.'; ?></p>
                     <?php else: ?>
-                        <span class="settings-note">Reporting is quick and you can undo it when you find the card.</span>
-                        <button type="button" class="btn-outline-danger" id="open-lost-id-dialog">Report missing ID</button>
+                    <button type="button" class="id-report-button" id="open-lost-id-dialog">
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 4.5 6v5.5c0 4.5 3.2 8.2 7.5 9.5 4.3-1.3 7.5-5 7.5-9.5V6L12 3Z"/><path d="M12 8v4.5M12 16h.01"/></svg>
+                        <span>Report missing ID<small>An administrator is notified right away</small></span>
+                        <svg class="id-request-button-go" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
+                    </button>
+                    <p class="id-request-hint"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v5h-5"/></svg>Quick to do, and you can undo it when you find your card.</p>
                     <?php endif; ?>
                 </div>
                 <?php // Requesting a replacement ID is done on a separate site (not Campus Presence): the app opens it in the phone's browser. ?>
