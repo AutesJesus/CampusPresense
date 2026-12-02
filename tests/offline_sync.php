@@ -206,7 +206,7 @@ switch ($scenario) {
         $makeUser();
         $first = scan_record($conn, $adminId, $card, 'auto', 'entry', 'Main Gate', ['started' => hrtime(true)]);
         $repeat = scan_record($conn, $adminId, $card, 'auto', 'entry', 'Main Gate', ['started' => hrtime(true)]);
-        $conn->query("UPDATE rfid_scans SET scanned_at = scanned_at - INTERVAL 1 MINUTE WHERE rfid_number = '{$card}'");
+        $conn->query("UPDATE rfid_scans SET scanned_at = scanned_at - INTERVAL " . (SCAN_REPEAT_COOLDOWN_SECONDS + 60) . " SECOND WHERE rfid_number = '{$card}'");
         $second = scan_record($conn, $adminId, $card, 'auto', 'entry', 'Main Gate', ['started' => hrtime(true)]);
         $unknown = scan_record($conn, $adminId, $card . 'X', 'manual', 'exit', 'Main Gate');
         $testCheck = static fn() => [$first['result'] === 'recognized' && $first['direction'] === 'entry' && $second['direction'] === 'exit' && $first['duration_ms'] !== null

@@ -38,7 +38,7 @@ try {
     $check(scan_entry_expired($conn, $row), 'Scan History marks the forgotten entry "No exit recorded"');
     $todayRow = $conn->query("SELECT id, user_id AS scan_user_id, rfid_number, scanned_at FROM rfid_scans WHERE id = {$today['id']}")->fetch_assoc();
     $check(!scan_entry_expired($conn, $todayRow), "today's entry is not marked while it can still get an exit");
-    $conn->query("UPDATE rfid_scans SET scanned_at = scanned_at - INTERVAL 1 MINUTE WHERE rfid_number = '{$card}'");
+    $conn->query("UPDATE rfid_scans SET scanned_at = scanned_at - INTERVAL " . (SCAN_REPEAT_COOLDOWN_SECONDS + 60) . " SECOND WHERE rfid_number = '{$card}'");
     $out = scan_record($conn, $adminId, $card, 'auto', 'entry', 'Main Gate');
     $check($out['direction'] === 'exit', 'a normal day still goes entry, then exit');
 
