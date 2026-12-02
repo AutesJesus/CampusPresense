@@ -140,7 +140,7 @@ function scan_history_params(array $source): array
     $to = scan_history_date($source['to'] ?? '');
     if ($from !== '' && $to !== '' && $from > $to) [$from, $to] = [$to, $from];
     return [
-        'type' => in_array($type, ['all', 'entry', 'exit', 'flagged', 'unrecognized'], true) ? $type : 'all',
+        'type' => in_array($type, ['all', 'entry', 'exit', 'flagged', 'unrecognized', 'repeat'], true) ? $type : 'all',
         'q' => is_string($source['q'] ?? null) ? substr(trim($source['q']), 0, 100) : '',
         'from' => $from,
         'to' => $to,
@@ -176,6 +176,9 @@ if ($params['type'] === 'entry' || $params['type'] === 'exit') {
     $where[] = "s.result = 'recognized' AND s.direction = ?";
     $types .= 's';
     $values[] = $params['type'];
+} elseif ($params['type'] === 'repeat') {
+    // Marked during data cleaning (the same card tapped again a few seconds later); these taps still count.
+    $where[] = 's.review_flag IS NOT NULL';
 } elseif ($params['type'] !== 'all') {
     $where[] = 's.result = ?';
     $types .= 's';
@@ -191,7 +194,7 @@ if ($params['from'] !== '') { $where[] = 's.scanned_at >= ?'; $types .= 's'; $va
 if ($params['to'] !== '') { $where[] = 's.scanned_at < ? + INTERVAL 1 DAY'; $types .= 's'; $values[] = $params['to']; }
 if ($params['reader'] !== '') { $where[] = "COALESCE(NULLIF(s.reader_location, ''), 'Main Gate') = ?"; $types .= 's'; $values[] = $params['reader']; }
 $whereSql = implode(' AND ', $where);
-$columns = "s.id, s.user_id AS scan_user_id, s.rfid_number, s.client_uuid, s.synced_at, s.result, s.direction, s.scanned_at, s.reader_location, s.processing_duration_ms,
+$columns = "s.id, s.user_id AS scan_user_id, s.rfid_number, s.client_uuid, s.synced_at, s.result, s.direction, s.scanned_at, s.reader_location, s.processing_duration_ms, s.review_flag,
     s.temporary_profile_id, tp.profile_picture AS temporary_photo, tp.full_name AS temporary_name, tp.student_id AS temporary_student_id, tp.course AS temporary_course, tp.year_level AS temporary_year, tp.sex AS temporary_sex,
     COALESCE(u.id, mu.id) AS person_id, COALESCE(u.first_name, mu.first_name, tp.full_name) AS first_name, COALESCE(u.last_name, mu.last_name, '') AS last_name,
     COALESCE(u.username, mu.username, 'Temporary user') AS username, COALESCE(u.id_number, mu.id_number, tp.student_id) AS id_number, COALESCE(u.department_course, mu.department_course, IF(tp.id IS NOT NULL, CONCAT('Temporary user ? ', tp.student_id), NULL)) AS department_course,
@@ -209,6 +212,7 @@ if (($_GET['export'] ?? '') === 'csv') {
     fputcsv($out, ['Date and time', 'Result', 'Name', 'Username', 'Student / employee number', 'Department / Course', 'RFID number', 'Reader', 'Operator']);
     while ($row = $export->fetch_assoc()) {
         $result = $row['result'] === 'recognized' ? ucfirst($row['direction'] ?? 'entry') : ($row['result'] === 'flagged' ? 'Flagged (missing ID)' : 'Unrecognized');
+        if ($row['review_flag']) $result .= ' (repeat tap)';
         fputcsv($out, [$row['scanned_at'], $result, trim(($row['first_name'] ?? '') . ' ' . ($row['last_name'] ?? '')), $row['username'] ?? '', $row['id_number'] ?? '', $row['department_course'] ?? '', $row['rfid_number'], $row['reader_location'] ?: 'Main Gate', $row['scanned_by'] ?? '']);
     }
     fclose($out);
@@ -261,7 +265,7 @@ $tiles = [
     'flagged' => ['Flagged today', 'danger', 'Cards reported missing'],
     'unrecognized' => ['Unknown cards today', 'warn', 'Not linked to an account'],
 ];
-$typeLabels = ['all' => 'All', 'entry' => 'Entries', 'exit' => 'Exits', 'flagged' => 'Flagged', 'unrecognized' => 'Unknown'];
+$typeLabels = ['all' => 'All', 'entry' => 'Entries', 'exit' => 'Exits', 'flagged' => 'Flagged', 'unrecognized' => 'Unknown', 'repeat' => 'Repeat taps'];
 // The "Latest entry / exit" cards can be folded away; the choice is remembered (cookie) so the page loads that way.
 $latestHidden = ($_COOKIE['scan_latest_hidden'] ?? '') === '1';
 ?>
@@ -407,6 +411,7 @@ $latestHidden = ($_COOKIE['scan_latest_hidden'] ?? '') === '1';
                     <td>
                         <span class="scan-badge <?php echo $isRecognized ? 'scan-badge-' . $direction : ($isFlagged ? 'scan-badge-error' : 'scan-badge-warn'); ?>"><?php echo $isRecognized ? ucfirst($direction) : ($isFlagged ? 'Flagged · Missing ID' : 'Unrecognized'); ?></span>
                         <?php if ($isRecognized && $direction === 'entry' && scan_entry_expired($conn, $row)): ?><small class="muted scan-no-exit" title="No exit within <?php echo SCAN_ENTRY_EXPIRES_HOURS; ?> hours. They stopped counting as inside, and their next tap counted as an entry.">No exit recorded</small><?php endif; ?>
+                        <?php if ($row['review_flag']): ?><small class="muted" title="Data cleaning: the same card was tapped again 6 to 10 seconds after its previous tap. The tap is kept and still counts.">Repeat tap</small><?php endif; ?>
                         <?php if ($isFlagged && $row['report_id']): ?><a class="scan-row-link" href="security.php?report=<?php echo (int) $row['report_id']; ?>">View report</a><?php endif; ?>
                     </td>
                     <td><?php echo rfid_masked($row['rfid_number']); ?></td>
