@@ -7,8 +7,11 @@
 /** How far back an offline tap may be synced, and how far ahead of the server clock one may claim to be. */
 const SCAN_SYNC_MAX_AGE_DAYS = 30;
 const SCAN_SYNC_FUTURE_SECONDS = 300;
-/** Cooldown: the same card again within this many seconds is not saved again (no extra entry / exit, no repeat alert). */
-const SCAN_REPEAT_COOLDOWN_SECONDS = 5;
+/**
+ * Cooldown: the same card again within this many seconds is not saved again (no extra entry / exit, no repeat alert).
+ * Raised from 5 s to 60 s on Dec 3, 2026: the pilot still stored 26 repeat taps 6-10 s apart (people tapping again to be sure).
+ */
+const SCAN_REPEAT_COOLDOWN_SECONDS = 60;
 /** An entry with no exit counts as inside for this long (as OCCUPANCY_WINDOW_HOURS and ALERT_PRESENCE_HOURS). After it,
  * the entry has expired: the person forgot to tap out, so their next tap in auto mode is an entry again, not an exit. */
 const SCAN_ENTRY_EXPIRES_HOURS = 16;

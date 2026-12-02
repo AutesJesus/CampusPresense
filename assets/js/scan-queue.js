@@ -15,7 +15,7 @@
     const OPEN_KEY = 'campus-scan-queue-open';
     const BATCH = 50;
     const ROSTER_EVERY = 10 * 60 * 1000;
-    const REPEAT_IGNORE_MS = 5000; // same as SCAN_REPEAT_COOLDOWN_SECONDS on the server
+    const REPEAT_IGNORE_MS = 60000; // same as SCAN_REPEAT_COOLDOWN_SECONDS on the server
     const KEEP_SYNCED_DAYS = 7;
     const NEVER = Number.MAX_SAFE_INTEGER;
 
@@ -177,7 +177,7 @@
 
         /**
          * Saves one tap. Returns what the device knows: { id, name, department, state: known|flagged|unknown, direction }
-         * or { ignored: true } for the same card again within 5 seconds (the cooldown). Pass id to reuse one already sent to the server.
+         * or { ignored: true } for the same card again within 60 seconds (the cooldown). Pass id to reuse one already sent to the server.
          */
         async record({ rfid, mode = 'auto', reader = 'Main Gate', id = null }) {
             rfid = String(rfid || '').trim();
