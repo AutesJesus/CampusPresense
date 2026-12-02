@@ -242,6 +242,10 @@ try {
     if (!isset($scanColumns['processing_duration_ms'])) {
         $conn->query('ALTER TABLE rfid_scans ADD COLUMN processing_duration_ms DECIMAL(10,2) NULL');
     }
+    // Data-cleaning mark for analysis only (e.g. 'repeat_tap_6_10s': same card tapped again 6-10 s later). The tap is kept.
+    if (!isset($scanColumns['review_flag'])) {
+        $conn->query('ALTER TABLE rfid_scans ADD COLUMN review_flag VARCHAR(40) NULL DEFAULT NULL');
+    }
     // Offline scanner: each tap has an ID made on the device, so a tap sent twice is saved once; synced_at is when it arrived.
     if (!isset($scanColumns['client_uuid'])) {
         $conn->query('ALTER TABLE rfid_scans ADD COLUMN client_uuid CHAR(36) NULL, ADD COLUMN synced_at DATETIME NULL, ADD UNIQUE KEY uq_rfid_scans_client_uuid (client_uuid)');
