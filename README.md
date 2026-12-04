@@ -43,7 +43,7 @@ uploads/    profile photos and app files (not in Git)
 
 ## Requirements
 
-- PHP 8.0 or newer with mysqli, mbstring, openssl, sodium, curl, gd, zip, zlib
+- PHP 8.0 or newer with mysqli, mbstring, openssl, curl, zip, zlib
 - MariaDB 10.11 (or MySQL-compatible)
 - Apache 2.4 (HTTPS in production)
 - For large backups and app uploads: `upload_max_filesize = 1024M`, `post_max_size = 1100M`
