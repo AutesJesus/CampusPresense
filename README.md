@@ -41,31 +41,39 @@ storage/    runtime keys and backups (not in Git)
 uploads/    profile photos and app files (not in Git)
 ```
 
-## Requirements
+## The deployed system
 
-- PHP 8.0 or newer with mysqli, mbstring, openssl, curl, zip, zlib
-- MariaDB 10.11 (or MySQL-compatible)
-- Apache 2.4 (HTTPS in production)
-- For large backups and app uploads: `upload_max_filesize = 1024M`, `post_max_size = 1100M`
+| | |
+|---|---|
+| Server | Amazon Lightsail, Singapore region |
+| Software | Debian 12, Apache 2.4.71 with HTTPS (Let's Encrypt), PHP 8.5.11, MariaDB 10.11.19 |
+| Address | https://evsu-campuspresence.duckdns.org/CampusPresense_2.0/ |
+| Website folder | `/var/www/html/CampusPresense_2.0` |
+| Private settings | `/etc/campuspresense/secrets.php` (readable only by root and the web server) |
+| Upload limits | `upload_max_filesize = 1024M`, `post_max_size = 1100M` (for backups and app files) |
 
-## Local installation (Windows, XAMPP)
+Required PHP extensions: mysqli, mbstring, openssl, curl, zip, zlib.
 
-1. Install XAMPP and start Apache and MySQL.
-2. Clone this repository into `C:\xampp\htdocs\CampusPresense_2.0`.
-3. Open http://localhost/CampusPresense_2.0/ . On the first visit the app creates the `campus_presense`
-   database and all of its tables.
-4. Create the first administrator (there is no default admin/admin account):
+## Setting up a new server
 
-   ```powershell
-   $env:CAMPUSPRESENSE_ADMIN_USERNAME = 'campus-admin'
-   $env:CAMPUSPRESENSE_ADMIN_PASSWORD = '<a unique password>'
-   & C:\xampp\php\php.exe scripts\bootstrap_admin.php
-   Remove-Item Env:CAMPUSPRESENSE_ADMIN_USERNAME
-   Remove-Item Env:CAMPUSPRESENSE_ADMIN_PASSWORD
+1. Install Apache, MariaDB, PHP with the extensions above, Git, rsync and Certbot; turn on HTTPS with
+   `sudo certbot --apache -d <domain>`.
+2. Clone this repository to `/home/admin/campus-repo` and run `campus-deploy` (see Deployment) to copy it to
+   `/var/www/html/CampusPresense_2.0`.
+3. Write the private settings file (see Configuration) and add
+   `SetEnv CAMPUSPRESENSE_PRIVATE_CONFIG /etc/campuspresense/secrets.php` to the Apache site; reload Apache.
+4. Open the site once. The system creates the `campus_presense` database and all of its tables by itself.
+5. Create the first administrator (there is no default admin/admin account). Starting the line with a
+   space keeps the password out of the shell history:
+
+   ```bash
+    sudo -u www-data env CAMPUSPRESENSE_PRIVATE_CONFIG=/etc/campuspresense/secrets.php \
+      CAMPUSPRESENSE_ADMIN_USERNAME=campus-admin CAMPUSPRESENSE_ADMIN_PASSWORD='<a unique password>' \
+      php /var/www/html/CampusPresense_2.0/scripts/bootstrap_admin.php
    ```
 
-5. Sign in at http://localhost/CampusPresense_2.0/admin/login.php and set up the campus map, buildings,
-   gates and staff accounts (see the Administrator's Guide).
+6. Sign in at `/admin/login.php` and set up the campus map, buildings, gates and staff accounts
+   (see the Administrator's Guide).
 
 ## Configuration
 
@@ -76,7 +84,7 @@ path is given in `CAMPUSPRESENSE_PRIVATE_CONFIG` (on the server: `/etc/campuspre
 | Setting | Purpose | Default |
 |---|---|---|
 | `CAMPUSPRESENSE_DB_HOST`, `_DB_USER`, `_DB_PASSWORD`, `_DB_NAME` | Database connection | `127.0.0.1`, `root`, empty, `campus_presense` |
-| `CAMPUSPRESENSE_BASE_URL` | Address of the site, used in emails and links | `http://localhost/CampusPresense_2.0` |
+| `CAMPUSPRESENSE_BASE_URL` | Address of the site, used in emails and links | must be set to the live address |
 | `CAMPUSPRESENSE_TIMEZONE` | Campus time zone | `Asia/Manila` |
 | `CAMPUSPRESENSE_SMTP_HOST`, `_PORT`, `_USER`, `_PASSWORD`, `_FROM_EMAIL`, `_FROM_NAME` | Email (SMTP) | |
 | `CAMPUSPRESENSE_SES_SMTP_*`, `CAMPUSPRESENSE_SES_FROM_*`, `CAMPUSPRESENSE_AWS_REGION` | Email through Amazon SES instead | |
@@ -91,6 +99,36 @@ Which email service sends is chosen in **Advanced settings › Email service**. 
 The live server keeps a clone in `/home/admin/campus-repo`. `campus-deploy` pulls the latest code, backs up
 the database (keeps 10), saves the current site for rollback, copies the code (leaving out `tests/`, `*.md`,
 `storage/`, `uploads/`), and reloads Apache. `campus-rollback` restores the previous code.
+
+## Backup and restore (built into the system)
+
+Backups are made and restored inside the system itself, on the deployed site, by an Admin:
+**Advanced settings** (`/admin/backup.php`).
+
+**Create a backup**
+1. Sign in as Admin and open Advanced settings.
+2. Under *Create a backup*, enter a backup password (at least 12 characters) twice.
+3. Tick *Include profile and cover photos* to save the photos too.
+4. Click *Download backup*. A `.cpbackup` file is downloaded. Keep it, and the password, somewhere safe.
+   The password cannot be recovered; without it nobody can open the backup.
+
+**Restore a backup**
+1. Under *Restore from a backup*, choose the `.cpbackup` file (up to 1 GB) and enter its password.
+   The system shows what is inside without changing anything.
+2. Enter your own admin password, tick *Replace the current data with this backup*, and click *Restore backup*.
+3. Before replacing anything, the system saves a safety copy of the current data on the server (the newest
+   five are kept, listed under *Safety copies*). If the safety copy cannot be saved, the restore stops.
+
+**What a backup holds:** accounts, staff, roles and permissions, settings, gate scans, temporary cards,
+reports, tickets, notifications, alerts, map and emergency setup, buildings, hotlines, audit log, and
+(optionally) profile photos. Sign-in codes, reset links, sign-in attempts and phone inside/outside readings
+are not saved and are cleared on restore. Each file is compressed and encrypted with AES-256-GCM, with the
+key made from the password by PBKDF2-SHA256 (600,000 rounds); a wrong password or an edited file is
+rejected before anything is restored.
+
+**Data reset** (*Advanced database settings*, same page) removes chosen data, for example before a new
+pilot. It opens only after the admin password is entered (for 10 minutes), asks the admin to type `RESET`,
+saves a safety copy first, and is recorded in the audit log.
 
 ## Tests
 
