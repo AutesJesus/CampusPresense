@@ -57,6 +57,7 @@ const AUDIT_ACTIONS = [
     'system_data_reset' => ['reset data', true],
     'occupancy_building_saved' => ['set up a building for occupancy', false], 'occupancy_building_deleted' => ['removed a building from occupancy', true],
     'occupancy_roll_call_exported' => ['exported the on-campus roll call', true],
+    'rfid_linked_at_signup' => ["linked a temporary user's card at sign-up (same school ID)", true],
     'occupancy_drill_recording_on' => ['started saving Occupancy counts every 5 minutes (drill)', false], 'occupancy_drill_recording_off' => ['stopped saving counts every 5 minutes', false],
     'rbac_permissions_updated' => ['changed role permissions', true], 'rbac_permissions_reset' => ['reset a role to its default permissions', true],
     'staff_account_created' => ['created a staff account', true], 'staff_role_changed' => ["changed a staff member's role", true], 'staff_password_reset' => ['reset a staff password', true],

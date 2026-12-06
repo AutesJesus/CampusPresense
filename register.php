@@ -213,6 +213,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
     $newUserId = (int) $conn->insert_id;
     $insert->close();
+    // No card typed in, but staff added this person as a temporary user with the same school ID: that card is theirs now.
+    $linkedCard = $rfidNumber === '' ? temporary_card_claim_at_signup($conn, $newUserId) : null;
     temporary_cards_settle($conn); // A card that had a temporary user: its taps move to this account.
     accessibility_save($conn, $newUserId, $accessibility);
     unset($_SESSION['old']);
@@ -222,6 +224,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $accountNote = $roleStatus === 'pending' ? 'Registration successful. Your requested role is pending administrator approval.' : 'Registration successful. Your student account is ready.';
     // No code at sign-up: people sign in right away, and the portal asks them to verify their email
     // (a bar at the top of every page) until they do.
+    if ($linkedCard !== null) $accountNote .= ' Your school ID card was already registered at the gate, so it is now linked to your account.';
     flash('ok', $accountNote . ' You can now sign in.');
     redirect('login.php');
 }

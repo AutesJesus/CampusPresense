@@ -209,6 +209,45 @@ function temporary_cards_settle(mysqli $conn): int
     return count($owned);
 }
 
+/**
+ * Sign-up: a new account with no card whose school ID number matches exactly one temporary user gets that card.
+ * Only the number is compared (names are typed differently at the gate and at sign-up). If more than one temporary
+ * user has the number, staff choose (Temporary users). A card that is already someone's or reported missing (blocked)
+ * is left alone. Call temporary_cards_settle() afterwards: the temporary user's taps then move to the account.
+ * Returns the linked card, or null.
+ */
+function temporary_card_claim_at_signup(mysqli $conn, int $userId): ?string
+{
+    $stmt = $conn->prepare("SELECT id_number, COALESCE(rfid_number, '') AS rfid_number FROM users WHERE id = ? AND deleted_at IS NULL");
+    $stmt->bind_param('i', $userId);
+    $stmt->execute();
+    $user = $stmt->get_result()->fetch_assoc();
+    $stmt->close();
+    $number = id_number_normalize((string) ($user['id_number'] ?? ''));
+    if (!$user || $number === '' || $user['rfid_number'] !== '') return null;
+
+    $candidates = $conn->query("SELECT t.id, t.rfid_number, t.student_id FROM temporary_rfid_profiles t
+        WHERE NOT EXISTS (SELECT 1 FROM users u WHERE u.rfid_number = t.rfid_number AND u.deleted_at IS NULL)")->fetch_all(MYSQLI_ASSOC);
+    $sameNumber = array_values(array_filter($candidates, static fn(array $row): bool => id_number_normalize((string) $row['student_id']) === $number));
+    if (count($sameNumber) !== 1) return null; // none, or more than one card for this ID: staff choose (Temporary users)
+
+    $profile = $sameNumber[0];
+    $card = (string) $profile['rfid_number'];
+    $blocked = $conn->prepare("SELECT card_disabled FROM security_reports WHERE rfid_number = ? AND report_type = 'lost_id' ORDER BY created_at DESC, id DESC LIMIT 1");
+    $blocked->bind_param('s', $card);
+    $blocked->execute();
+    $report = $blocked->get_result()->fetch_assoc();
+    $blocked->close();
+    if ($report && (int) $report['card_disabled'] === 1) return null;
+
+    $link = $conn->prepare("UPDATE users SET rfid_number = ?, rfid_supported = 1 WHERE id = ? AND COALESCE(rfid_number, '') = ''");
+    $link->bind_param('si', $card, $userId);
+    if (!rfid_claim_execute($link) || $link->affected_rows !== 1) { $link->close(); return null; }
+    $link->close();
+    admin_audit_log($conn, 'rfid_linked_at_signup', 'user', $userId, ['card' => rfid_mask_text($card), 'temporary_user' => (int) $profile['id'], 'matched' => 'school ID']);
+    return $card;
+}
+
 /** Registered accounts without a card whose ID number matches the temporary user's school ID: [profile id => user row]. */
 function temporary_account_matches(mysqli $conn, array $profiles): array
 {
