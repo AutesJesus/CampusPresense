@@ -31,6 +31,33 @@
         badge.textContent = count > 99 ? '99+' : String(count);
     }
 
+    // The banner shows two lines of the message. A longer message scrolls up slowly inside them (a pause at the
+    // start and at the end, then again from the top) so all of it can be read; touching it pauses the scroll.
+    function fitBanner(banner) {
+        const box = banner && banner.querySelector('p');
+        const text = box && box.querySelector('.emergency-banner-text');
+        if (!text) return;
+        const extra = Math.ceil(text.scrollHeight - box.clientHeight);
+        const scrolls = extra > 2;
+        box.classList.toggle('is-scrolling', scrolls);
+        if (!scrolls) return;
+        // About 6 px a second while moving (roughly a line every 2.5 seconds); never shorter than 16 seconds a round.
+        box.style.setProperty('--banner-scroll', `-${extra}px`);
+        box.style.setProperty('--banner-time', `${Math.max(16, Math.round(extra / 6 / 0.6))}s`);
+    }
+    function setBannerText(banner, message) {
+        const box = banner.querySelector('p');
+        let text = box.querySelector('.emergency-banner-text');
+        if (!text) { text = document.createElement('span'); text.className = 'emergency-banner-text'; box.replaceChildren(text); }
+        if (text.textContent !== message) text.textContent = message; // unchanged text keeps scrolling where it is
+        fitBanner(banner);
+    }
+    const fitPageBanner = () => fitBanner(document.querySelector('[data-emergency-banner]'));
+    fitPageBanner();
+    window.addEventListener('load', fitPageBanner);
+    let fitTimer = null;
+    window.addEventListener('resize', () => { clearTimeout(fitTimer); fitTimer = setTimeout(fitPageBanner, 200); });
+
     function syncBanner(emergency) {
         const main = document.querySelector('main.app-content');
         if (!main) return;
@@ -41,12 +68,12 @@
             banner.className = 'emergency-banner is-new';
             banner.setAttribute('role', 'alert');
             banner.dataset.emergencyBanner = '';
-            banner.innerHTML = '<span class="emergency-banner-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 4 21 20H3L12 4Zm0 6v4.5m0 2.5v.5"/></svg></span><div><strong>Emergency</strong><p></p></div>'
+            banner.innerHTML = '<span class="emergency-banner-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 4 21 20H3L12 4Zm0 6v4.5m0 2.5v.5"/></svg></span><div><strong>Emergency</strong><p><span class="emergency-banner-text"></span></p></div>'
                 + (page === 'campus_map.php' ? '<button type="button" class="emergency-banner-link" data-route-to-safety>Route to safety</button>' : '<a class="emergency-banner-link" href="campus_map.php?route=1">Route to safety</a>');
             main.prepend(banner);
             if (navigator.vibrate) navigator.vibrate([200, 100, 200]);
         }
-        banner.querySelector('p').textContent = emergency.message;
+        setBannerText(banner, emergency.message);
     }
 
     // Avoid swapping the page while someone is typing, has a dialog open, or is mid-route on the map.

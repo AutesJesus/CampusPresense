@@ -7800,7 +7800,24 @@ body.is-place-dragging, body.is-place-dragging * { cursor: grabbing !important; 
 /* ===== Emergency banner: one slim row (it took a third of the phone screen) ===== */
 .emergency-banner { flex-wrap: nowrap; }
 .emergency-banner > div { min-width: 0; }
-.emergency-banner p { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+/* Two lines tall; a longer message scrolls up slowly inside them (assets/js/live-updates.js sets the distance and time). */
+.emergency-banner p { display: block; max-height: 2.9em; overflow: hidden; }
+.emergency-banner-text { display: block; }
+.emergency-banner-compact p { display: -webkit-box; max-height: none; -webkit-box-orient: vertical; -webkit-line-clamp: 2; } /* staff console: unchanged */
+.emergency-banner p.is-scrolling .emergency-banner-text { animation: banner-text-scroll var(--banner-time, 16s) linear infinite; will-change: transform; }
+.emergency-banner p.is-scrolling:hover .emergency-banner-text, .emergency-banner p.is-scrolling:active .emergency-banner-text { animation-play-state: paused; }
+@keyframes banner-text-scroll {
+    0%, 18% { transform: translateY(0); opacity: 1; }
+    78%, 92% { transform: translateY(var(--banner-scroll, 0)); opacity: 1; }
+    96% { transform: translateY(var(--banner-scroll, 0)); opacity: 0; }
+    97% { transform: translateY(0); opacity: 0; }
+    100% { transform: translateY(0); opacity: 1; }
+}
+/* With reduced motion it does not move: the message can be swiped up inside the banner instead. */
+@media (prefers-reduced-motion: reduce) {
+    .emergency-banner p.is-scrolling { overflow-y: auto; overscroll-behavior: contain; }
+    .emergency-banner p.is-scrolling .emergency-banner-text { animation: none; }
+}
 .emergency-banner .emergency-banner-link { flex: none; margin-left: 0; }
 button.emergency-banner-link { border: 0; box-shadow: none; cursor: pointer; }
 @media (max-width: 600px) {
@@ -7808,7 +7825,7 @@ button.emergency-banner-link { border: 0; box-shadow: none; cursor: pointer; }
     .emergency-banner-icon { width: 26px; height: 26px; flex-basis: 26px; }
     .emergency-banner-icon svg { width: 15px; height: 15px; }
     .emergency-banner strong { font-size: 13px; line-height: 1.2; }
-    .emergency-banner p { font-size: 11.5px; line-height: 1.3; }
+    .emergency-banner p { font-size: 11.5px; line-height: 1.3; max-height: 2.6em; }
     .emergency-banner .emergency-banner-link { padding: 7px 10px; border-radius: 9px; font-size: 12px; }
 }
 :root body.is-app .emergency-banner { gap: 8px; margin-bottom: 8px; padding: 8px 10px; border-radius: 12px; }

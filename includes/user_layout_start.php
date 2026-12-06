@@ -106,7 +106,7 @@ if (empty($layoutVerified) && ($activeNav ?? '') !== 'campus-map'): // not on th
 <?php $layoutEmergency = safety_emergency($conn); if ($layoutEmergency['active']): ?>
             <div class="emergency-banner" role="alert" data-emergency-banner>
                 <span class="emergency-banner-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 4 21 20H3L12 4Zm0 6v4.5m0 2.5v.5"/></svg></span>
-                <div><strong>Emergency</strong><p><?php echo e($layoutEmergency['message']); ?></p></div>
+                <div><strong>Emergency</strong><p><span class="emergency-banner-text"><?php echo e($layoutEmergency['message']); ?></span></p></div>
                 <?php if (user_can('user.campus_map')): // finds them and draws the walking route to the nearest open safe place ?>
                 <?php if (($activeNav ?? '') === 'campus-map'): ?><button type="button" class="emergency-banner-link" data-route-to-safety>Route to safety</button><?php else: ?><a class="emergency-banner-link" href="campus_map.php?route=1">Route to safety</a><?php endif; ?>
                 <?php endif; ?>
