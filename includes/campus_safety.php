@@ -194,8 +194,17 @@ function safety_set_emergency(mysqli $conn, int $adminId, bool $active, string $
     $stmt->close();
     if (!$active || $wasActive || !$notify) return 0;
     require_once __DIR__ . '/campus_alerts.php';
-    $delivery = alert_deliver($conn, $adminId, 'emergency', 'all', $audience ? 'custom' : 'all', 'Emergency mode is on', $message . "\n\nOpen the Campus Map to see open assembly points and areas to avoid.", null, null, 'campus_send_push_many', $audience ?? []);
+    // The pointer to the map is added only when users can be routed somewhere. With every assembly point, shelter
+    // and exit closed (a lockdown: stay where you are) it would contradict the message, so the alert is the message alone.
+    $body = safety_has_open_safe_place($conn) ? $message . "\n\nOpen the Campus Map to see open assembly points and areas to avoid." : $message;
+    $delivery = alert_deliver($conn, $adminId, 'emergency', 'all', $audience ? 'custom' : 'all', 'Emergency mode is on', $body, null, null, 'campus_send_push_many', $audience ?? []);
     return $delivery['app'];
+}
+
+/** Whether users' "Route to safety" has somewhere to go: an open assembly point, shelter or exit they can see (as in assets/js/evac-route.js). */
+function safety_has_open_safe_place(mysqli $conn): bool
+{
+    return (bool) $conn->query("SELECT 1 FROM campus_map_markers WHERE is_public = 1 AND status = 'open' AND marker_type IN ('assembly', 'shelter', 'exit') LIMIT 1")->fetch_row();
 }
 
 /** The map's emergency state right now: every place's status plus every danger area. */

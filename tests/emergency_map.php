@@ -7,7 +7,7 @@ if (PHP_SAPI !== 'cli') {
     exit;
 }
 
-$scenarios = ['add_marker', 'marker_validation', 'capacity_only_where_it_fits', 'edit_marker', 'move_marker', 'delete_marker', 'save_hazard', 'invalid_hazard_rejected', 'clear_hazard', 'emergency_start_notifies', 'emergency_end', 'admin_page_renders', 'user_map_public_only', 'user_banner',
+$scenarios = ['add_marker', 'marker_validation', 'capacity_only_where_it_fits', 'edit_marker', 'move_marker', 'delete_marker', 'save_hazard', 'invalid_hazard_rejected', 'clear_hazard', 'emergency_start_notifies', 'emergency_alert_no_route_line', 'emergency_end', 'admin_page_renders', 'user_map_public_only', 'user_banner',
     'preset_save', 'preset_single_default', 'preset_apply', 'preset_start_default', 'preset_end_restores', 'preset_no_default', 'preset_edit_keeps_map', 'preset_delete', 'preset_quick_start_renders', 'preset_templates_fit', 'emergency_custom_audience', 'emergency_custom_empty_refused',
     'map_lock_toggle', 'map_lock_blocks_place_changes', 'map_lock_keeps_emergency_tools', 'map_lock_blocks_fence', 'map_lock_blocks_building_areas', 'map_lock_page_renders'];
 $scenario = $argv[1] ?? null;
@@ -183,13 +183,38 @@ switch ($scenario) {
         $insertUser->bind_param('sss', $username, $testHash, $email);
         $insertUser->execute();
         $userId = (int) $conn->insert_id;
+        $clearMap();
+        $seedMarker('assembly', "{$testPrefix} Field");
         $post(['action' => 'set_emergency', 'active' => '1', 'message' => 'Earthquake drill. Go to the main field.', 'notify' => '1']);
         $testCheck = static function () use ($json, $conn, $userId): array {
             $reply = $json();
             $state = safety_emergency($conn);
-            $notice = $conn->query("SELECT title, tone FROM user_notifications WHERE user_id = {$userId}")->fetch_assoc();
-            return [$state['active'] && $state['message'] === 'Earthquake drill. Go to the main field.' && $state['startedAt'] !== null && ($reply['notified'] ?? 0) >= 1 && $notice && str_contains($notice['title'], 'Emergency mode is on') && $notice['tone'] === 'danger',
+            $notice = $conn->query("SELECT title, tone, body FROM user_notifications WHERE user_id = {$userId}")->fetch_assoc();
+            return [$state['active'] && $state['message'] === 'Earthquake drill. Go to the main field.' && $state['startedAt'] !== null && ($reply['notified'] ?? 0) >= 1 && $notice && str_contains($notice['title'], 'Emergency mode is on') && $notice['tone'] === 'danger'
+                && str_contains($notice['body'], 'Open the Campus Map to see open assembly points'),
                 'starting emergency mode saves the message and alerts users in the app'];
+        };
+        break;
+    case 'emergency_alert_no_route_line':
+        // Lockdown-style setup: every assembly point, shelter and exit closed. The alert must not send people to the map.
+        $clearMap();
+        $seedMarker('assembly', "{$testPrefix} Field", 1, 'closed');
+        $seedMarker('shelter', "{$testPrefix} Hall", 1, 'closed');
+        $seedMarker('exit', "{$testPrefix} Gate", 1, 'closed');
+        $seedMarker('utility', "{$testPrefix} Shutoff", 0, 'open');
+        $insertUser = $conn->prepare("INSERT INTO users (username, password_hash, first_name, last_name, email, phone, department_course, receive_email_notifications) VALUES (?, ?, 'Safe', 'Tester', ?, '0000000000', 'Test Department', 0)");
+        $username = $testPrefix . '-lock';
+        $email = $username . '@example.test';
+        $insertUser->bind_param('sss', $username, $testHash, $email);
+        $insertUser->execute();
+        $userId = (int) $conn->insert_id;
+        $post(['action' => 'set_emergency', 'active' => '1', 'message' => 'LOCKDOWN: Stay where you are.', 'notify' => '1']);
+        $testCheck = static function () use ($conn, $userId): array {
+            $closedBody = (string) ($conn->query("SELECT body FROM user_notifications WHERE user_id = {$userId}")->fetch_assoc()['body'] ?? '');
+            $conn->query("UPDATE campus_map_markers SET status = 'open' WHERE marker_type = 'exit'");
+            $openNow = safety_has_open_safe_place($conn);
+            return [str_contains($closedBody, 'LOCKDOWN: Stay where you are.') && !str_contains($closedBody, 'Open the Campus Map') && $openNow,
+                'with every safe place closed the alert is the message alone; an open exit counts as somewhere to go'];
         };
         break;
     case 'emergency_custom_audience':
