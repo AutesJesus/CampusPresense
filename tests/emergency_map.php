@@ -8,7 +8,7 @@ if (PHP_SAPI !== 'cli') {
 }
 
 $scenarios = ['add_marker', 'marker_validation', 'capacity_only_where_it_fits', 'edit_marker', 'move_marker', 'delete_marker', 'save_hazard', 'invalid_hazard_rejected', 'clear_hazard', 'emergency_start_notifies', 'emergency_end', 'admin_page_renders', 'user_map_public_only', 'user_banner',
-    'preset_save', 'preset_single_default', 'preset_apply', 'preset_start_default', 'preset_end_restores', 'preset_no_default', 'preset_edit_keeps_map', 'preset_delete', 'preset_quick_start_renders', 'emergency_custom_audience', 'emergency_custom_empty_refused',
+    'preset_save', 'preset_single_default', 'preset_apply', 'preset_start_default', 'preset_end_restores', 'preset_no_default', 'preset_edit_keeps_map', 'preset_delete', 'preset_quick_start_renders', 'preset_templates_fit', 'emergency_custom_audience', 'emergency_custom_empty_refused',
     'map_lock_toggle', 'map_lock_blocks_place_changes', 'map_lock_keeps_emergency_tools', 'map_lock_blocks_fence', 'map_lock_blocks_building_areas', 'map_lock_page_renders'];
 $scenario = $argv[1] ?? null;
 
@@ -383,6 +383,18 @@ switch ($scenario) {
         $presetId = $seedPreset('Lockdown', ['statuses' => [], 'hazards' => []]);
         $post(['action' => 'delete_preset', 'id' => (string) $presetId]);
         $testCheck = static fn() => [safety_preset($conn, $presetId) === null && ($json()['presets'] ?? null) === [], 'a saved setup can be deleted'];
+        break;
+    case 'preset_templates_fit':
+        $clearMap();
+        $_GET = ['tab' => 'safety'];
+        $testCheck = static function (): array {
+            $html = $GLOBALS['testHtml'];
+            $ok = count(SAFETY_PRESET_TEMPLATES) === 7;
+            foreach (SAFETY_PRESET_TEMPLATES as $name => $message) {
+                $ok = $ok && mb_strlen($message) <= 255 && safety_text($message, 255) === $message && str_contains($html, 'data-template="' . $name . '"');
+            }
+            return [$ok, 'every ready-made setup message fits the 255-character limit and has its quick-name button'];
+        };
         break;
     case 'preset_quick_start_renders':
         $clearMap();

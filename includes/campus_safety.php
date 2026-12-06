@@ -271,13 +271,19 @@ function safety_preset(mysqli $conn, int $id): ?array
     return null;
 }
 
-/** Ready-made names and messages offered when saving a setup. */
+/**
+ * Ready-made names and messages offered when saving a setup (each at most 255 characters, the message limit).
+ * The message only tells people what to do: the route still follows which places are open, so a Lockdown
+ * setup must be saved with every assembly point, shelter and exit closed.
+ */
 const SAFETY_PRESET_TEMPLATES = [
-    'Earthquake' => 'Earthquake. Drop, cover and hold on. When the shaking stops, leave buildings calmly and go to the nearest open assembly point.',
-    'Fire' => 'Fire on campus. Leave by the nearest safe exit, do not use elevators, and go to the nearest open assembly point.',
-    'Typhoon' => 'Typhoon warning. Stay indoors or go to the nearest safe shelter. Avoid flooded areas and fallen power lines.',
-    'Flood' => 'Flooding on campus. Move to higher ground and stay away from the marked danger areas.',
-    'Lockdown' => 'Security lockdown. Stay where you are, lock the doors and stay out of sight until staff give the all-clear.',
+    'Earthquake' => 'EARTHQUAKE: Drop, cover and hold on. When the shaking stops, leave the building calmly using the stairs. Stay away from walls, glass and power lines. Go to the nearest open assembly point and wait for campus staff. Expect aftershocks.',
+    'Fire' => 'FIRE: Fire on campus. Leave the building now by the nearest safe exit. Do not use elevators and do not go back for belongings. Stay low if there is smoke. Go to the nearest open assembly point and wait for campus staff.',
+    'Flood' => 'FLOOD: Floodwater on campus. Go to the upper floor of the nearest open shelter. Do not walk or drive through floodwater and stay away from power lines and drainage canals. Avoid the marked danger areas and wait for campus staff.',
+    'Typhoon' => 'TYPHOON: Typhoon warning for Ormoc. Stay indoors or go to the nearest open shelter. Keep away from windows, trees and power lines. Do not cross flooded areas. Classes and activities may be suspended; wait for campus staff instructions.',
+    'Lockdown' => 'LOCKDOWN: Armed intruder reported on campus. Do NOT go outside or to assembly points. Lock or block the door, turn off lights, silence your phone and stay out of sight. Wait for the all-clear from campus security.',
+    'Bomb threat' => 'BOMB THREAT: Leave the building calmly now and go to the nearest open assembly point. Do not touch suspicious items and do not use radios near them. Keep away from parked vehicles. Wait for the all-clear from campus security.',
+    'Gas leak' => 'GAS OR CHEMICAL LEAK: Leave the area now and move upwind. Do not switch lights or devices on or off near the leak and do not smoke. Avoid the marked danger area and go to the nearest open assembly point. Wait for campus staff.',
 ];
 
 /** Escaped inline SVG for a marker type, for server-rendered lists. */
