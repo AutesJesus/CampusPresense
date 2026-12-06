@@ -6,7 +6,8 @@ require_admin();
 require_permission('alerts.send');
 
 $mailReady = campus_mail_ready();
-$smsReady = campus_sms_ready();
+$smsShown = sms_experimental_on($conn); // experimental switch in Advanced settings' locked area
+$smsReady = $smsShown && campus_sms_ready();
 $pushReady = campus_push_ready();
 
 // ---------- live status of each delivery channel (the page asks every minute) ----------
@@ -535,13 +536,13 @@ $recentShown = 6;
             <div class="ca-channels">
                 <label class="ca-channel is-fixed"><input type="checkbox" checked disabled><span><strong>In the app</strong><small>Always on · every account's notification bell</small></span></label>
                 <label class="ca-channel<?php echo $mailReady ? '' : ' is-unavailable'; ?>" data-channel-label="email"<?php echo $mailReady ? '' : ' data-issue="Not set up: the server\'s private config has no email (SMTP) login yet."'; ?>><input type="checkbox" name="channels[]" value="email" <?php echo $mailReady && in_array('email', $draftChannels, true) ? 'checked' : ''; ?> <?php echo $mailReady ? '' : 'disabled'; ?>><span><strong>Email</strong><small><?php echo $mailReady ? 'People with email alerts on' : 'Not set up'; ?></small></span></label>
-                <label class="ca-channel<?php echo $smsReady ? '' : ' is-unavailable'; ?>" data-channel-label="sms"<?php echo $smsReady ? '' : ' data-issue="Not set up: the server\'s private config has no SMS gateway or Amazon SNS login yet."'; ?>><input type="checkbox" name="channels[]" value="sms" data-sms-channel <?php echo $smsReady && in_array('sms', $draftChannels, true) ? 'checked' : ''; ?> <?php echo $smsReady ? '' : 'disabled'; ?>><span><strong>Text (SMS)</strong><small><?php echo $smsReady ? 'Mobile numbers · costs load' : 'Not set up'; ?></small></span></label>
+                <?php if ($smsShown): ?><label class="ca-channel<?php echo $smsReady ? '' : ' is-unavailable'; ?>" data-channel-label="sms"<?php echo $smsReady ? '' : ' data-issue="Not set up: the server\'s private config has no SMS gateway or Amazon SNS login yet."'; ?>><input type="checkbox" name="channels[]" value="sms" data-sms-channel <?php echo $smsReady && in_array('sms', $draftChannels, true) ? 'checked' : ''; ?> <?php echo $smsReady ? '' : 'disabled'; ?>><span><strong>Text (SMS)</strong><small><?php echo $smsReady ? 'Mobile numbers · costs load' : 'Not set up'; ?></small></span></label><?php endif; ?>
                 <label class="ca-channel<?php echo $pushReady ? '' : ' is-unavailable'; ?>" data-channel-label="push"<?php echo $pushReady ? '' : ' data-issue="Not set up: the server\'s private config has no Firebase service account yet."'; ?>><input type="checkbox" name="channels[]" value="push" <?php echo $pushReady && in_array('push', $draftChannels, true) ? 'checked' : ''; ?> <?php echo $pushReady ? '' : 'disabled'; ?>><span><strong>Push</strong><small><?php echo $pushReady ? ($appInstalls . ' ' . ($appInstalls === 1 ? 'phone has' : 'phones have') . ' the app') : 'Not set up'; ?></small></span></label>
             </div>
         </fieldset>
         <details class="ca-more">
             <summary>How delivery works</summary>
-            <p>“On campus now” means the person's latest gate scan is an entry from the last <?php echo (int) ALERT_PRESENCE_HOURS; ?> hours. Everyone in the audience sees the alert in their notifications. Text messages are shortened to fit about two texts, and SMS is ticked automatically for emergencies.</p>
+            <p>“On campus now” means the person's latest gate scan is an entry from the last <?php echo (int) ALERT_PRESENCE_HOURS; ?> hours. Everyone in the audience sees the alert in their notifications. <?php if ($smsShown): ?>Text messages are shortened to fit about two texts, and SMS is ticked automatically for emergencies.<?php endif; ?></p>
         </details>
         </section>
     </form>
@@ -550,7 +551,7 @@ $recentShown = 6;
         <header class="ca-compose-head ca-send-head"><h3 id="ca-send-title">Send</h3></header>
         <div class="ca-send-total"><strong data-recipient-total>0</strong><span>people will see this in the app</span></div>
         <p class="ca-send-email" data-email-line></p>
-        <p class="ca-send-email" data-sms-line></p>
+        <p class="ca-send-email" data-sms-line<?php echo $smsShown ? '' : ' hidden'; ?>></p>
         <p class="ca-send-email" data-push-line></p>
         <button type="button" class="ca-send-button" data-review-send title="Review and send (Ctrl + Enter)"><?php echo $svg('<path d="M4 12 20 4l-4 16-4-7-8-1Z"/>'); ?>Review &amp; send</button>
         <p class="ca-send-hint" data-send-hint></p>
@@ -566,7 +567,7 @@ $recentShown = 6;
             <ul>
                 <li data-state="ok"><i aria-hidden="true"></i><span><strong>In the app</strong><small>Ready</small></span></li>
                 <li data-status="email" data-state="<?php echo $mailReady ? 'checking' : 'off'; ?>"><i aria-hidden="true"></i><span><strong>Email</strong><small><?php echo $mailReady ? 'Checking…' : 'Not set up'; ?></small></span></li>
-                <li data-status="sms" data-state="<?php echo $smsReady ? 'checking' : 'off'; ?>"><i aria-hidden="true"></i><span><strong>Text (SMS)</strong><small><?php echo $smsReady ? 'Checking…' : 'Not set up'; ?></small></span></li>
+                <?php if ($smsShown): ?><li data-status="sms" data-state="<?php echo $smsReady ? 'checking' : 'off'; ?>"><i aria-hidden="true"></i><span><strong>Text (SMS)</strong><small><?php echo $smsReady ? 'Checking…' : 'Not set up'; ?></small></span></li><?php endif; ?>
                 <li data-status="push" data-state="<?php echo $pushReady ? 'checking' : 'off'; ?>"><i aria-hidden="true"></i><span><strong>Push (app)</strong><small><?php echo $pushReady ? 'Checking…' : 'Not set up'; ?></small></span></li>
             </ul>
             <button type="button" class="ca-tests-open" data-tests-open><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12 20 4l-4 16-4-7-8-1Z"/></svg>Send a test…</button>
@@ -659,7 +660,7 @@ $deliveryIcons = [
         <label><span>Sent by</span><select data-history-channel>
             <option value="">Any way</option>
             <option value="email">Email</option>
-            <option value="sms">Text (SMS)</option>
+            <?php if ($smsShown): ?><option value="sms">Text (SMS)</option><?php endif; ?>
             <option value="push">Push (app)</option>
             <option value="app">App only</option>
             <option value="failed">Had failures</option>

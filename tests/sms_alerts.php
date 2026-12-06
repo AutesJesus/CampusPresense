@@ -8,7 +8,7 @@ if (PHP_SAPI !== 'cli') {
     exit;
 }
 
-$scenarios = ['number_formats', 'sms_text_is_short', 'alert_by_sms_only', 'alert_by_email_only', 'alert_by_both', 'sms_skips_people_without_numbers', 'test_text_needs_valid_number', 'opted_out_only_get_emergencies', 'new_accounts_texts_off', 'delivery_is_timed', 'delivery_reports_are_collected', 'analytics_shows_delivery', 'test_history_tab', 'failed_test_email_is_logged'];
+$scenarios = ['number_formats', 'sms_text_is_short', 'alert_by_sms_only', 'alert_by_email_only', 'alert_by_both', 'sms_skips_people_without_numbers', 'test_text_needs_valid_number', 'opted_out_only_get_emergencies', 'new_accounts_texts_off', 'delivery_is_timed', 'delivery_reports_are_collected', 'analytics_shows_delivery', 'test_history_tab', 'failed_test_email_is_logged', 'sms_hidden_when_switched_off'];
 $scenario = $argv[1] ?? null;
 
 if ($scenario === null) {
@@ -33,6 +33,9 @@ $GLOBALS['campus_db_outer_transaction'] = true;
 $prefix = 'zzsms' . bin2hex(random_bytes(3));
 // Only this test's people are in the audience.
 $conn->query("UPDATE users SET is_banned = 1 WHERE username NOT LIKE 'zzsms%'");
+// SMS in Campus Alerts is experimental and off by default; these checks run with it switched on.
+$conn->query("INSERT INTO system_settings (name, value) VALUES ('alerts.sms_experimental', '1') ON DUPLICATE KEY UPDATE value = '1'");
+unset($GLOBALS['system_settings_cache']);
 
 $testCheck = static fn(): array => [false, 'scenario did not finish'];
 register_shutdown_function(static function () use (&$testCheck, $conn): void {
@@ -205,6 +208,15 @@ switch ($scenario) {
         $testCheck = static fn() => [str_contains($html, 'data-history-view="tests"') && str_contains($html, 'to •••• 4567') && str_contains($html, 'Sent to the phone gateway')
             && str_contains($html, 'Failed at &quot;SMTP password authentication&quot; (SMTP 535)') && str_contains($html, 'class="ca-test-list"'),
             'Campus Alerts has a Test messages tab listing each test with a masked recipient, the result and the failing step'];
+        break;
+    case 'sms_hidden_when_switched_off':
+        // Switched off in Advanced settings: the SMS choice is gone and a forged "sms" channel sends nothing.
+        $conn->query("UPDATE system_settings SET value = '0' WHERE name = 'alerts.sms_experimental'");
+        unset($GLOBALS['system_settings_cache']);
+        $makeUser('a', '09171234567');
+        $testCheck = static fn() => [!sms_experimental_on($conn) && $texts() === [] && (int) ($latest()['sms_count'] ?? -1) === 0,
+            'with the experimental SMS switch off, Campus Alerts sends no texts even if "sms" is posted'];
+        $sendAlert(['sms']);
         break;
     case 'failed_test_email_is_logged':
         // A closed local port: sending really fails, and nothing can leave this computer.

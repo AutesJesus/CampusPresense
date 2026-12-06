@@ -160,6 +160,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         unset($_SESSION['data_reset_unlock']);
         redirect('backup.php#reset');
     }
+    // ---------- experimental: Text (SMS) in Campus Alerts (locked area only) ----------
+    if ($action === 'sms_experimental') {
+        if (!data_reset_unlocked($adminId)) {
+            flash('error', 'Advanced database settings closed after ' . (DATA_RESET_UNLOCK_SECONDS / 60) . ' minutes. Enter your password again to change this.');
+            redirect('backup.php#reset');
+        }
+        $on = ($_POST['enabled'] ?? '') === '1';
+        if ($on !== sms_experimental_on($conn)) {
+            system_settings_save($conn, ['alerts.sms_experimental' => $on ? '1' : '0'], $adminId);
+            admin_audit_log($conn, 'sms_experimental_changed', 'system', null, ['sms_in_campus_alerts' => $on ? 'shown' : 'hidden']);
+        }
+        flash('ok', $on ? 'Text (SMS) is now shown in Campus Alerts (experimental).' : 'Text (SMS) is now hidden in Campus Alerts.');
+        redirect('backup.php#adv-sms');
+    }
     if ($action === 'reset') {
         if (!data_reset_unlocked($adminId)) {
             flash('error', 'Reset data closed after ' . (DATA_RESET_UNLOCK_SECONDS / 60) . ' minutes. Enter your password again to continue.');
@@ -579,6 +593,18 @@ $accountsTotal = (int) $conn->query('SELECT COUNT(*) FROM users WHERE deleted_at
         <script>(() => { const toggle = document.querySelector('[data-roll-toggle]'), list = document.getElementById('adv-roll'); if (!toggle || !list) return;
             toggle.addEventListener('click', () => { const open = list.hidden; list.hidden = !open; toggle.setAttribute('aria-expanded', String(open)); toggle.classList.toggle('is-on', open);
                 const label = open ? 'Hide the roll call' : 'Show the roll call'; toggle.setAttribute('aria-label', label); toggle.title = label; }); })();</script>
+        <?php $smsExperimental = sms_experimental_on($conn); ?>
+        <div class="adv-subhead" id="adv-sms"><span><?php echo $svg('<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12Z"/><path d="M8.5 12h.01M12 12h.01M15.5 12h.01"/>'); ?></span><div><h4>Experimental: Text (SMS) <span class="tab-count"><?php echo $smsExperimental ? 'On' : 'Off'; ?></span></h4><p>When ticked, Campus Alerts shows Text (SMS) as a way to send alerts. When not ticked, SMS is hidden there and no texts are sent.</p></div></div>
+        <form method="post" action="backup.php#adv-sms" class="adv-sms-form" data-native>
+            <input type="hidden" name="_csrf" value="<?php echo e(csrf_token()); ?>">
+            <input type="hidden" name="action" value="sms_experimental">
+            <input type="hidden" name="enabled" value="0">
+            <label class="adv-group">
+                <input type="checkbox" name="enabled" value="1" <?php echo $smsExperimental ? 'checked' : ''; ?> onchange="this.form.requestSubmit()">
+                <span class="adv-group-text"><strong>Show Text (SMS) in Campus Alerts</strong><small>Experimental. Texts also need an SMS gateway or Amazon SNS login in the server's private config.</small></span>
+            </label>
+            <noscript><button type="submit" class="btn-outline btn-sm">Save</button></noscript>
+        </form>
         <?php if ($latestReset): ?><p class="adv-note">Last reset <?php echo e(friendly_time($latestReset['created_at'])); ?> by <?php echo e($latestReset['username'] ?? 'a deleted admin'); ?>.</p><?php endif; ?>
         <div class="adv-subhead"><span><?php echo $svg($icons['trash']); ?></span><div><h4>Reset data</h4><p>Permanently remove the kinds of data you tick. <strong>Admin and staff accounts are always kept</strong>, so you can still sign in afterwards.</p></div></div>
         <form method="post" action="backup.php#reset" class="adv-reset-form" data-native data-adv-reset>
