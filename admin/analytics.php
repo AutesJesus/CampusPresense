@@ -548,7 +548,7 @@ require __DIR__ . '/../includes/admin_layout_start.php';
     <?php $sus = $report['usability']; ?>
     <div class="an-grid">
         <article class="card an-card an-span-2 an-sus">
-            <header class="an-card-head"><h3>System Usability Scale (SUS)</h3><p>Ten statements people answer from 1 (strongly disagree) to 5 (strongly agree), scored 0 to 100; 68 is the usual average. Students and employees answer under <b>Rate Campus Presence</b> in the portal, staff in the admin portal. Latest answer per person, given in this period.</p></header>
+            <header class="an-card-head"><h3>System Usability Scale (SUS)</h3><p>Ten statements people answer from 1 (strongly disagree) to 5 (strongly agree), scored 0 to 100; 68 is the usual average. Students and employees answer under <b>Rate Campus Presence</b> in the portal. Latest answer per person, given in this period.</p></header>
             <?php if (!$sus['responses']): ?><p class="an-empty">No answers in this period yet. Ask testers to open <b>Rate Campus Presence</b> in the portal.</p><?php else: ?>
             <div class="an-sus-top">
                 <div class="an-sus-score"><strong><?php echo number_format($sus['mean'], 1); ?></strong><span>out of 100</span><em class="is-<?php echo strtolower(sus_grade($sus['mean'])); ?>"><?php echo e(sus_grade($sus['mean'])); ?></em></div>
