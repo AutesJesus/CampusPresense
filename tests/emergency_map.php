@@ -386,12 +386,19 @@ switch ($scenario) {
         break;
     case 'preset_quick_start_renders':
         $clearMap();
-        $seedPreset('Earthquake', ['statuses' => [], 'hazards' => []], true);
+        $quakeId = $seedPreset('Earthquake', ['statuses' => [], 'hazards' => []], true);
+        $floodId = $seedPreset('Flood', ['statuses' => [], 'hazards' => []]);
+        $lockId = $seedPreset('Lockdown', ['statuses' => [], 'hazards' => []]);
         $_GET = ['tab' => 'safety'];
-        $testCheck = static function (): array {
+        $testCheck = static function () use ($quakeId, $floodId, $lockId): array {
             $html = $GLOBALS['testHtml'];
-            return [str_contains($html, 'Start emergency: Earthquake') && !preg_match('/id="emergency-quick"[^>]*hidden/', $html) && preg_match('/id="emergency-no-default"[^>]*hidden/', $html) && str_contains($html, 'id="preset-save-dialog"') && str_contains($html, 'id="panic-button"'),
-                'with a default setup, the emergency card offers the one-click start'];
+            $everySetup = true;
+            foreach ([$quakeId, $floodId, $lockId] as $presetId) $everySetup = $everySetup && str_contains($html, 'data-quick-preset="' . $presetId . '"');
+            return [$everySetup && str_contains($html, 'Start emergency: Earthquake') && str_contains($html, 'Start emergency: Flood') && str_contains($html, 'Start emergency: Lockdown')
+                && strpos($html, 'data-quick-preset="' . $quakeId . '"') < strpos($html, 'data-quick-preset="' . $floodId . '"')
+                && substr_count($html, 'Default (red button) · Shows the banner') === 1
+                && preg_match('/id="emergency-no-default"[^>]*hidden/', $html) && str_contains($html, 'id="preset-save-dialog"') && str_contains($html, 'id="panic-button"'),
+                'the emergency card offers a start button for every saved setup, the default first and marked'];
         };
         break;
     case 'user_map_public_only':

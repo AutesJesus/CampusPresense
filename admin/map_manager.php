@@ -474,12 +474,17 @@ try { if (localStorage.getItem('mm-ui') !== 'classic') document.body.classList.a
                         <div><h3>Emergency mode</h3><p id="emergency-status"><?php echo $emergency['active'] ? 'On' . ($emergency['startedAt'] ? ' for ' . e(emergency_duration_text(intdiv(max(0, time() - strtotime($emergency['startedAt'])), 60))) : '') . ' · users see the emergency banner · it stays on until someone ends it' : 'Off · the campus map looks normal'; ?></p></div>
                     </div>
                     <div id="emergency-off" <?php echo $emergency['active'] ? 'hidden' : ''; ?>>
-                        <button type="button" class="safety-quick-start" id="emergency-quick" <?php echo $defaultPreset ? '' : 'hidden'; ?>>
-                            <span class="safety-quick-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 4 21 20H3L12 4Zm0 6v4.5m0 2.5v.5"/></svg></span>
-                            <span><strong id="emergency-quick-label">Start emergency: <?php echo e($defaultPreset['name'] ?? ''); ?></strong><small id="emergency-quick-help">Applies the default setup and shows the banner<?php echo !empty($defaultPreset['notify']) ? ' · alerts everyone' : ''; ?></small></span>
-                        </button>
-                        <p class="safety-quick-hint" id="emergency-no-default" <?php echo $defaultPreset ? 'hidden' : ''; ?>>No default setup yet. Save one below and make it the default for a one-click start.</p>
-                        <details class="safety-custom-start" <?php echo $defaultPreset ? '' : 'open'; ?>>
+                        <?php // One start button per saved setup (the default first); the script redraws them when setups change. ?>
+                        <div class="safety-quick-list" id="emergency-quick-list">
+                            <?php foreach ($presets as $quickPreset): ?>
+                            <button type="button" class="safety-quick-start" data-quick-preset="<?php echo (int) $quickPreset['id']; ?>">
+                                <span class="safety-quick-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 4 21 20H3L12 4Zm0 6v4.5m0 2.5v.5"/></svg></span>
+                                <span><strong>Start emergency: <?php echo e($quickPreset['name']); ?></strong><small><?php echo $quickPreset['isDefault'] ? 'Default (red button) · ' : ''; ?><?php echo $quickPreset['notify'] ? 'Shows the banner · sends the alert' : 'Shows the banner · no alert'; ?></small></span>
+                            </button>
+                            <?php endforeach; ?>
+                        </div>
+                        <p class="safety-quick-hint" id="emergency-no-default" <?php echo $presets ? 'hidden' : ''; ?>>No saved setups yet. Save one below for a one-click start.</p>
+                        <details class="safety-custom-start" <?php echo $presets ? '' : 'open'; ?>>
                             <summary>Start with a custom message</summary>
                             <div class="safety-custom-body">
                                 <label for="emergency-message">Message for users</label>
@@ -1037,28 +1042,41 @@ try { if (localStorage.getItem('mm-ui') !== 'classic') document.body.classList.a
             emergencyStarted(await send('set_emergency', { active: '1', message: $('emergency-message').value, notify: $('emergency-notify').checked ? '1' : '' }), 'Emergency mode is on.');
         } catch (error) { say(error.message); } finally { button.disabled = false; }
     });
-    // One-click start with the default setup: the first click arms it, the second starts.
+    // One start button per saved setup: the first click arms that button, a second click on it within 5 seconds starts it.
     let quickTimer = null;
+    function renderQuickStarts() {
+        clearTimeout(quickTimer);
+        $('emergency-quick-list').innerHTML = presets.map((preset) => `<button type="button" class="safety-quick-start" data-quick-preset="${preset.id}">
+            <span class="safety-quick-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 4 21 20H3L12 4Zm0 6v4.5m0 2.5v.5"/></svg></span>
+            <span><strong>Start emergency: ${esc(preset.name)}</strong><small>${preset.isDefault ? 'Default (red button) · ' : ''}${preset.notify ? 'Shows the banner · sends the alert' : 'Shows the banner · no alert'}</small></span>
+        </button>`).join('');
+        $('emergency-no-default').hidden = presets.length > 0;
+    }
     function disarmQuickStart() {
         clearTimeout(quickTimer);
-        const button = $('emergency-quick'), preset = presets.find((item) => item.isDefault);
-        button.classList.remove('is-armed');
-        $('emergency-quick-label').textContent = preset ? `Start emergency: ${preset.name}` : '';
+        document.querySelectorAll('#emergency-quick-list .safety-quick-start.is-armed').forEach((button) => {
+            const preset = presets.find((item) => item.id === Number(button.dataset.quickPreset));
+            button.classList.remove('is-armed');
+            button.querySelector('strong').textContent = preset ? `Start emergency: ${preset.name}` : '';
+        });
     }
-    $('emergency-quick').addEventListener('click', async (event) => {
-        const button = event.currentTarget, preset = presets.find((item) => item.isDefault);
+    $('emergency-quick-list').addEventListener('click', async (event) => {
+        const button = event.target.closest('[data-quick-preset]');
+        if (!button || button.disabled) return;
+        const preset = presets.find((item) => item.id === Number(button.dataset.quickPreset));
         if (!preset) return;
         if (!button.classList.contains('is-armed')) {
+            disarmQuickStart();
             button.classList.add('is-armed');
-            $('emergency-quick-label').textContent = 'Click again to start now';
+            button.querySelector('strong').textContent = `Click again to start: ${preset.name}`;
             quickTimer = setTimeout(disarmQuickStart, 5000);
             return;
         }
         clearTimeout(quickTimer);
         button.disabled = true;
-        $('emergency-quick-label').textContent = 'Starting…';
+        button.querySelector('strong').textContent = 'Starting…';
         try {
-            emergencyStarted(await send('start_preset', { use_default: '1' }), `Emergency mode is on with the "${preset.name}" setup.`);
+            emergencyStarted(await send('start_preset', { id: preset.id }), `Emergency mode is on with the "${preset.name}" setup.`);
         } catch (error) { say(error.message); disarmQuickStart(); } finally { button.disabled = false; }
     });
     async function endEmergency(restore) {
@@ -1130,11 +1148,7 @@ try { if (localStorage.getItem('mm-ui') !== 'classic') document.body.classList.a
             <span class="safety-row-copy"><strong>${esc(preset.name)}</strong><small>${preset.isDefault ? 'Default · ' : ''}${esc(setupSummary(preset.snapshot))}</small></span>
         </button></li>`).join('')
             : '<li class="safety-empty">Set the map up for each kind of emergency (earthquake, fire, typhoon), then save it here. Make one the default so a real emergency can be started in one click.</li>';
-        const preset = presets.find((item) => item.isDefault);
-        $('emergency-quick').hidden = !preset;
-        $('emergency-no-default').hidden = Boolean(preset);
-        $('emergency-quick-help').textContent = preset ? `Applies the default setup and shows the banner${preset.notify ? ' · alerts everyone' : ''}` : '';
-        disarmQuickStart();
+        renderQuickStarts();
         resetPanic();
     }
     $('preset-list').addEventListener('click', (event) => {

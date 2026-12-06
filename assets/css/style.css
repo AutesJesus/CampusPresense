@@ -3194,6 +3194,8 @@ body[data-theme="dark"] .emergency-banner-compact .emergency-banner-link { color
 }
 
 /* Emergency map: saved setups and the one-click start ---------------------- */
+.safety-quick-list { display: grid; gap: 8px; }
+.safety-quick-list:empty { display: none; }
 .safety-quick-start, button.safety-quick-start { display: flex; align-items: center; justify-content: flex-start; gap: 12px; width: 100%; min-height: 0; padding: 12px 14px; border: 0; border-radius: 12px; background: var(--danger); box-shadow: 0 2px 8px color-mix(in srgb, var(--danger) 35%, transparent); color: #fff; text-align: left; }
 .safety-quick-start:hover, button.safety-quick-start:hover { background: color-mix(in srgb, var(--danger) 88%, #000); color: #fff; }
 body[data-theme="dark"] .safety-quick-start, body[data-theme="dark"] button.safety-quick-start { background: #a8404a; color: #fff; }
