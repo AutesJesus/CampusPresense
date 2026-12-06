@@ -716,9 +716,9 @@ $icon = static fn(string $name): string => '<svg viewBox="0 0 24 24" aria-hidden
                             <p>Request a replacement on the EVSU ID System website.</p>
                         </div>
                     </div>
-                    <a class="id-request-button" href="https://evsu-id-system.onrender.com/" target="_blank" rel="noopener noreferrer external" data-native>
+                    <a class="id-request-button" href="https://evsuid.com/" target="_blank" rel="noopener noreferrer external" data-native>
                         <svg class="id-request-button-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18Z"/><path d="M3.6 9h16.8M3.6 15h16.8M12 3c2.3 2.4 3.5 5.4 3.5 9s-1.2 6.6-3.5 9c-2.3-2.4-3.5-5.4-3.5-9s1.2-6.6 3.5-9Z"/></svg>
-                        <span>Request ID<small>evsu-id-system.onrender.com</small></span>
+                        <span>Request ID<small>evsuid.com</small></span>
                         <svg class="id-request-button-go" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>
                     </a>
                     <p class="id-request-hint"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7h10v10M17 7 7 17"/></svg>Opens in your phone's browser, outside the app.</p>
