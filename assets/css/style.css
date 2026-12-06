@@ -9943,3 +9943,40 @@ body { opacity: 1; animation: none; }
     .ov-table h4 { margin-bottom: 3px; font-size: 12px; }
     .ov-table .table-wrap { overflow: visible; }
 }
+
+/* ===== Date fields that mark days with scans (Scan History From/To, assets/js/date-activity.js) ===== */
+.da-trigger, button.da-trigger { display: inline-flex; align-items: center; justify-content: space-between; gap: 10px; width: 138px; min-height: 36px; margin: 0; padding: 4px 8px 4px 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; color: var(--text); font: inherit; font-size: 13px; font-variant-numeric: tabular-nums; cursor: pointer; }
+.da-trigger:hover, button.da-trigger:hover { background: transparent; color: var(--text); }
+.da-trigger.is-empty span { color: var(--muted); }
+.da-trigger svg { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; opacity: .8; }
+.da-pop { position: fixed; z-index: 2000; width: 284px; padding: 12px; border: 1px solid var(--line-strong); border-radius: 16px; background: var(--surface); box-shadow: var(--shadow-lg); color: var(--text); font-size: 13px; }
+.da-head { display: grid; grid-template-columns: 32px 1fr 32px; align-items: center; gap: 6px; margin-bottom: 8px; }
+.da-nav, button.da-nav { display: grid; width: 32px; height: 32px; min-height: 0; padding: 0; place-items: center; border: 0; border-radius: 8px; background: transparent; box-shadow: none; color: var(--muted); }
+.da-nav:hover, button.da-nav:hover { background: var(--surface-soft); color: var(--text); }
+.da-nav svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.da-pop select.da-month { width: 100%; min-height: 32px; padding: 4px 8px; font-size: 13px; font-weight: 700; text-align: center; }
+.da-week, .da-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; }
+.da-week span { padding: 4px 0; color: var(--muted); font-size: 11.5px; font-weight: 600; text-align: center; }
+.da-week span.is-weekend { color: var(--danger); }
+.da-day, button.da-day { position: relative; display: grid; height: 34px; min-height: 0; padding: 0; place-items: center; border: 1.5px solid transparent; border-radius: 8px; background: transparent; box-shadow: none; color: var(--text); font-size: 13px; font-weight: 500; font-variant-numeric: tabular-nums; }
+.da-day:hover, button.da-day:hover { background: var(--surface-soft); color: var(--text); }
+.da-day.is-weekend { color: var(--danger); }
+.da-day.is-outside { opacity: .38; }
+/* A day with scans: tinted, bold, with a dot under the number */
+.da-day.has-activity, button.da-day.has-activity { border-color: color-mix(in srgb, var(--accent) 55%, transparent); background: color-mix(in srgb, var(--accent) 26%, var(--surface)); color: var(--text); font-weight: 800; }
+.da-day.has-activity:hover, button.da-day.has-activity:hover { background: color-mix(in srgb, var(--accent) 38%, var(--surface)); color: var(--text); }
+.da-day i { position: absolute; bottom: 3px; left: 50%; width: 4px; height: 4px; border-radius: 50%; background: var(--accent); transform: translateX(-50%); }
+.da-day.is-today { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 3px; }
+.da-day.is-selected, button.da-day.is-selected { border-color: var(--accent); background: var(--accent); color: #fff; }
+.da-day.is-selected i { background: #fff; }
+.da-day:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.da-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
+.da-legend { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 11.5px; }
+.da-legend i { width: 10px; height: 10px; flex: none; border-radius: 3px; background: color-mix(in srgb, var(--accent) 26%, var(--surface)); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--accent) 55%, transparent); }
+.da-actions { display: inline-flex; gap: 6px; }
+.da-actions button { min-height: 28px; padding: 3px 10px; border: 1px solid var(--line-strong); border-radius: 8px; background: transparent; box-shadow: none; color: var(--text); font-size: 12px; font-weight: 600; }
+.da-actions button:hover { background: var(--surface-soft); color: var(--text); }
+@media (max-width: 760px) { .da-trigger, button.da-trigger { width: 100%; } }
+.security-date .da-trigger span { padding: 0; color: var(--text); font-size: 13px; font-weight: 500; }
+.security-date .da-trigger.is-empty span { color: var(--muted); }
+@media (max-width: 760px) { .security-date .da-trigger { flex: 1; } }

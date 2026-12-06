@@ -239,6 +239,11 @@ foreach (['entry', 'exit'] as $direction) {
         WHERE s.result = 'recognized' AND s.direction = ? ORDER BY s.scanned_at DESC, s.id DESC LIMIT 2", 's', [$direction])->fetch_all(MYSQLI_ASSOC);
 }
 $readers = $conn->query("SELECT COALESCE(NULLIF(reader_location, ''), 'Main Gate') AS reader, COUNT(*) AS total FROM rfid_scans GROUP BY reader ORDER BY total DESC LIMIT 50")->fetch_all(MYSQLI_ASSOC);
+// Days that have scans, for the From/To calendar (assets/js/date-activity.js marks them): {"2026-11-17": [scans, entries, exits]}.
+$activityDays = [];
+foreach ($conn->query("SELECT DATE(scanned_at) AS day, COUNT(*) AS scans, SUM(direction = 'entry') AS entries, SUM(direction = 'exit') AS exits FROM rfid_scans GROUP BY day ORDER BY day")->fetch_all(MYSQLI_ASSOC) as $activityRow) {
+    $activityDays[$activityRow['day']] = [(int) $activityRow['scans'], (int) $activityRow['entries'], (int) $activityRow['exits']];
+}
 
 $historyScanMode = $_SESSION['scanner_direction_mode'] ?? 'auto';
 if (!in_array($historyScanMode, ['auto', 'manual'], true)) $historyScanMode = 'auto';
@@ -359,13 +364,13 @@ $latestHidden = ($_COOKIE['scan_latest_hidden'] ?? '') === '1';
 </div>
 
 <section class="card security-board">
-    <form class="security-filters" method="get" action="scan_history.php" role="search">
+    <form class="security-filters" method="get" action="scan_history.php" role="search" data-activity-days="<?php echo e(json_encode((object) $activityDays)); ?>">
         <?php if ($params['temporary']): ?><input type="hidden" name="temporary" value="<?php echo $params['temporary']; ?>"><?php endif; ?>
         <?php if ($params['type'] !== 'all'): ?><input type="hidden" name="type" value="<?php echo e($params['type']); ?>"><?php endif; ?>
         <label class="user-filter-search"><span class="visually-hidden">Search scans</span><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 5 5"/></svg><input type="search" name="q" value="<?php echo e($params['q']); ?>" placeholder="Search name, card number, reader or operator"></label>
         <label><span class="visually-hidden">Reader</span><select name="reader" data-auto-submit><option value="">All readers</option><?php foreach ($readers as $reader): ?><option value="<?php echo e($reader['reader']); ?>" <?php echo $params['reader'] === $reader['reader'] ? 'selected' : ''; ?>><?php echo e($reader['reader']); ?></option><?php endforeach; ?></select></label>
-        <label class="security-date"><span>From</span><input type="date" name="from" value="<?php echo e($params['from']); ?>"></label>
-        <label class="security-date"><span>To</span><input type="date" name="to" value="<?php echo e($params['to']); ?>"></label>
+        <label class="security-date"><span>From</span><input type="date" name="from" data-activity-picker value="<?php echo e($params['from']); ?>"></label>
+        <label class="security-date"><span>To</span><input type="date" name="to" data-activity-picker value="<?php echo e($params['to']); ?>"></label>
         <button type="submit">Apply</button>
         <?php if ($hasFilters): ?><a class="btn btn-outline" href="scan_history.php">Reset</a><?php endif; ?>
     </form>
@@ -497,4 +502,6 @@ $latestHidden = ($_COOKIE['scan_latest_hidden'] ?? '') === '1';
     })();
 </script>
 <?php require __DIR__ . '/../includes/temporary_user_dialog.php';
-require __DIR__ . '/../includes/admin_layout_end.php'; ?>
+?>
+<script src="../assets/js/date-activity.js?v=<?php echo (int) filemtime(__DIR__ . '/../assets/js/date-activity.js'); ?>"></script>
+<?php require __DIR__ . '/../includes/admin_layout_end.php'; ?>
