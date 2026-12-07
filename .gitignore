@@ -32,3 +32,10 @@ Thumbs.db
 
 # The Android app offered on download.php (uploaded on the server, can be large)
 uploads/app/
+
+# App sources in apps/: never commit signing keys, their passwords, or build output
+apps/**/signing/
+apps/**/password.txt
+apps/**/build/
+apps/**/.gradle/
+apps/**/dist/

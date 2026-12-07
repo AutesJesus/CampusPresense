@@ -1,0 +1,31 @@
+CAMPUS PRESENSE STAFF - Windows app for admins, security and DRRM staff
+=========================================================================
+
+Two ways to use it (they are the same program):
+
+1. Campus Presense Staff Setup.exe
+   Double-click to install for your Windows user. It adds "Campus Presense Staff"
+   to the Start menu and the desktop. No administrator rights needed.
+   To remove it: Settings > Apps > Installed apps > Campus Presense Staff > Uninstall.
+
+2. Campus Presense Staff Portable.exe
+   Nothing to install: run it from any folder or a USB drive. It keeps its data
+   (sign-in, offline scans) in a "Campus Presense Staff Data" folder next to it.
+   Don't delete that folder while offline scans are still waiting to sync.
+
+Windows may say "Windows protected your PC" the first time, because the app is
+not signed with a paid certificate. Click "More info", then "Run anyway".
+
+Using the app
+- It opens the staff portal. Sign in with your staff account as usual.
+- No internet? It offers the Offline Scanner: gate taps are saved on the PC
+  and sync by themselves when the connection is back (green = synced,
+  yellow = waiting, red = failed and retrying). Open the Offline Scanner once
+  while online on each PC so it is saved there.
+- Right-click the title bar for: Open offline scanner, Reload (F5),
+  Full screen (F11, good for gate kiosks; Esc to leave), Server address, About.
+
+Needs Windows 10 or 11 (64-bit) with Microsoft Edge WebView2, which Windows
+already includes. Microsoft's WebView2 licence is in WebView2-LICENSE.txt.
+
+Campus Presense capstone project - pilot testing.
